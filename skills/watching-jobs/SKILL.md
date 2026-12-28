@@ -44,7 +44,7 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 2. On the owner's task, or a teammate's task with the owner's yes, call tune_job with one more ignore regex that matches the noisy lines and nothing else. A wide regex can hide a real change.
 3. Read the job back after the change and say what it now ignores.
 4. When a job wakes you with real changes, leave it alone. The wake is the point.
-5. A probe that fails keeps retrying and pings the asker after a few misses. Fix the command with tune_job from a person's task. A monitor is never stopped on its own.
+5. A probe that fails keeps retrying and, after a few misses, pings the asker. In the owner's DM it wakes this job once a day to repair it instead. Fix the command with tune_job from a person's task. A monitor is never stopped on its own.
 6. When the source a timed job watches goes idle, suggest a slower schedule in the run's report and say when to speed it back up. A fast check on an idle source spends turns on nothing.
 7. When a run fails, its post names the job in plain words (whose job, what it is for), says in one sentence what broke and what that blocks, and ends with the one fix being done now. Never post a bare event name or a counter. A failure the reader cannot place costs them a turn to ask which one.
 
@@ -52,7 +52,8 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 
 1. Open every alert with what the job watches and why the owner asked for it, in plain words. An alert the owner cannot place costs them a turn to ask what it means.
 2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
-3. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
+3. In the owner's DM, set `alert` on the reply only when they must act now or customers are hurt now. Anything else waits for the daily roundup by itself, so its first sentence must make sense alone.
+4. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
 
 ## Tell the asker how it wakes
 

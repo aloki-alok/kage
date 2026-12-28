@@ -105,6 +105,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/card-marks.ts` | Changes a posted approval card to what happened to it, wherever it was answered, and what a late answer is told. |
 | `src/hub/waiting-upkeep.ts` | Runs `settle.ts` and `card-marks.ts` in the hub: when they look, and where their edits go. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
+| `src/hub/calm.ts` | The gate on what reaches the owner unasked (`owner.notices`): it holds a notice for the daily roundup or only logs it, by the table in `src/core/messages.ts`, keeps what waits, and answers `more`. |
+| `src/hub/connector-asks.ts` | One waiting request per connector only the owner can fix. It closes by itself when the connector is back. |
+| `src/hub/progress.ts` | The "On it" line of long work in the owner's DM, edited in place with the time and the current step. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
 | `src/hub/phones-up.ts` | After a start of the hub with phones on, starts the app's server when nobody opened the app, so a paired phone reaches Kage after the computer restarts. It tries 5 times, a minute apart, and leaves a server the person closes alone until the hub starts again. |
 | `src/hub/app-reload.ts` | On a Mac, after an update, starts the app's server again when it still runs the code from before. It never does so during a voice call, leaves a closed app closed, and stops after 5 tries. On Linux the service would end that server at its next restart, so the job does not run there. A second job, on every system, builds the app's screens again when an update changed only them. |
@@ -174,6 +177,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | File | Rule |
 |---|---|
 | `gate.ts` | Who may start a task, the task line Claude reads, quoting the thread, teammates. |
+| `roundup.ts` | The daily roundup: one line per source with its newest headline, five lines at most, and what `more` shows. |
 | `agents.ts` | Talking to another agent: the tag on every part of a post that must reach it (only with `tag_agent`), and the loop guard. |
 | `leftovers.ts` | What a session left running (#276): a process whose folder is gone, a test run past 10 minutes, a container its restart policy restarted within the hour, and the line that names the command that stops each. `src/runtime/host.ts` reads `ps` and the working folders, `src/cli/doctor/leftovers.ts` adds Docker or Podman, and `src/cli/top-leftovers.ts` counts them each minute for the `kage top` banner. Kage only reports, and the owner decides. |
 | `host.ts` | The host snapshot (#728): every metric with its unit and source or the reason it is missing, rates from two samples on one boot (none across a restart, a counter reset, a sleep or a clock jump), the pressure level from OS pressure, paging and CPU (never from used swap alone), and ok, partial or unavailable. `src/runtime/host.ts` reads the machine. |
@@ -350,6 +354,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `pane-turn.ts` | Who a tmux pane's turn runs for: the sender file the plugin hook reads, and Kage's owner-only tools in that pane. |
 | `kage-tools.ts` | A session's tools (about 28): the state they share about its tasks (where each came from, who sent it, what Kage posted), and the approval card. The instructions every session reads are `src/core/instructions.ts`. |
 | `src/runtime/tools/slack-tools.ts` | The Slack tools every session gets, in order: edits and deletes of Kage's own posts, attaching a file, the waiting list, the prod log, and a post as Kage where no task came from. |
+| `src/runtime/tools/owner-reply.ts` | What `reply` does in the owner's DM with `owner.notices` on `calm`: a scheduled run's news is kept for the roundup unless `alert` is set, and a long answer is sent back to be cut. |
 | `src/runtime/tools/slack-reply.ts` | The `reply` tool: its refusals (secrets, other agents, unseen mentions, a private DM link), one table for each connector that answers outside Slack (voice, SMS, WhatsApp, email, a GitHub pull request), and the Slack post with its waiting line and reaction. |
 | `src/runtime/tools/db-read-tools.ts` | `db_read`: a kagelet's read through the install's read command, and a Slack session's read through a named route. The route's command stays in the hub, the owner reads freely, a teammate needs a live `prod-read` line for that route when `trust.mode` is `on`, and each read leaves one `db-reads` row (who, route, a hash of the query, rows) and a counts-only event. |
 | `src/runtime/tools/phone-tools.ts` | `phone`: rings the owner or a name in `connectors.call.people` through the install's call command, only on the owner's own task or a run of a job the owner made, at most once per person per 20 minutes, with one `phone-calls` row per attempt. |

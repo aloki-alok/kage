@@ -1,0 +1,47 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { calmNotices } from '../calm.ts'
+import { ownerLines, ownerNotice } from '../../core/messages.ts'
+
+function setup(on = true, saves = true) {
+  const kept = new Map<string, unknown>(), logged: string[] = []
+  const saved = { load: (k: string) => kept.get(k), save: (k: string, v: unknown) => { if (!saves) throw new Error('disk full'); kept.set(k, v) } }
+  return { logged, calm: calmNotices({ saved, on: () => on, now: () => 1000, logged: (what, reach) => void logged.push(`${reach} ${what}`) }) }
+}
+
+test('a notice the owner must act on is not quiet', () => {
+  assert.equal(setup().calm.quiet(ownerLines.smsAuthFailed('401')), false)
+})
+
+test('a log notice is quiet, leaves one log line, and is not in the roundup', () => {
+  const s = setup()
+  assert.equal(s.calm.quiet(ownerNotice('whatsappBack', 'WhatsApp is back')), true)
+  assert.deepEqual(s.logged, ['log whatsappBack'])
+  assert.equal(s.calm.note(), undefined)
+})
+
+test('a roundup notice waits, and one kind is one line however often it came', () => {
+  const s = setup()
+  s.calm.quiet(ownerLines.githubNeedsPerson('acme/app#7: big', 'https://gh/7'))
+  s.calm.quiet(ownerLines.githubNeedsPerson('acme/app#8: big', 'https://gh/8'))
+  assert.match(s.calm.note()!.text, /1\. acme\/app#8: big\. \(2 updates\)/)
+})
+
+test('with the setting on all, every notice goes out as before', () => {
+  assert.equal(setup(false).calm.quiet(ownerNotice('whatsappBack', 'WhatsApp is back')), false)
+})
+
+test('a roundup line that could not be saved goes out now, so nothing is lost', () => {
+  assert.equal(setup(true, false).calm.quiet(ownerLines.githubNeedsPerson('acme/app#7: big', 'https://gh/7')), false)
+})
+
+test('once a roundup is sent, more reads it, and only news that came later is in the next one', () => {
+  const s = setup()
+  s.calm.keep('job a', 'First.\nfull first')
+  const note = s.calm.note()!
+  s.calm.keep('job b', 'Second.')
+  s.calm.sent(note)
+  assert.equal(s.calm.more(1), 'First.\nfull first')
+  assert.match(s.calm.note()!.text, /1\. Second\./)
+  assert.doesNotMatch(s.calm.note()!.text, /First/)
+})

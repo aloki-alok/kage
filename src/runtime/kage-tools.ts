@@ -130,6 +130,7 @@ type SessionOptions = {
   follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
+  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string) => boolean }
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string; handedOnly: () => boolean
   dreaming?: string
@@ -254,7 +255,7 @@ async function post(t: Thread, key: string, channel: string, thread_ts: string |
     if (!r) { o.ledgers.event(postEvent('ack-skipped', 'none', channel)); return NOBODY }
     append('posted', [channel, r.ts, r.by, key, ...t.job && key === t.jobThread && key.startsWith(`${channel}:`) ? [t.job] : []])
     if (r.by === 'owner') footers.set(`${channel}:${r.ts}`, signer)
-    sent.push(r.ts)
+    sent.push(r.ts); if (ack && channel === o.botDm() && r.by === 'bot') o.onAck?.(channel, r.ts, part)
     thread_ts ??= r.ts
     if (r.by === 'owner') via = `your account (${Title} is not in this conversation)`
   }

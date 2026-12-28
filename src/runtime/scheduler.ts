@@ -42,6 +42,7 @@ type Options = {
   now?: () => number
   soon?: (fn: (now: number) => void, ms: number) => void
   owner?: (text: string) => unknown
+  repairs?: (s: Schedule) => boolean
   pause?: (id: string) => boolean
   waiting?: (s: Schedule, what: string) => void
   jobStateDir?: string
@@ -249,7 +250,7 @@ function clockOf(o: Options): Clock {
     dueSince: new Map(), heardFor: new Map(), burst: new Map(), retrying: new Set(), woken: new Map(), reading: new Map(), wakeSince: new Map(), handing: new Set(), nextLate: -Infinity,
   } as Omit<Clock, 'probes'> as Clock
   k.probes = probeJobs({
-    store, trusted: o.trusted, pausable: s => !!o.pause && !!o.waiting && !!o.owner && retirable(store, s), offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
+    store, trusted: o.trusted, repairs: s => o.repairs?.(s) ?? false, pausable: s => !!o.pause && !!o.waiting && !!o.owner && retirable(store, s), offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
     wake: (s, text, now) => probeWake(k, s, text, now),
   })
   return k

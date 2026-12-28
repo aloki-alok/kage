@@ -1,3 +1,5 @@
+import { oneLine } from './text.ts'
+
 const cut = (e: unknown) => String(e).slice(0, 120)
 
 export type DeadJob = { job: string; place: string; tools: string[]; wake: boolean; share: boolean }
@@ -97,6 +99,8 @@ const lines = {
   ].join('\n'),
   whatsappReadBlocked: () => 'I could not read WhatsApp for tags the webhook may have missed, several checks in a row. Run `docker logs kage-waha` to see why. I will not say this again until it has worked.',
   catchUpBlocked: (what: string, code: string) => `I could not look for ${what} sent while I was not connected: Slack said ${code}. Fix it with \`kage slack upgrade\` or \`kage slack save\`. I will not say this again until it has worked.`,
+  signInAgain: (connectors: string[], jobs: number) => `Please sign in to ${connectors.join(', ')} again (claude.ai, Settings, Connectors, or /mcp in Claude Code). ${jobs === 1 ? '1 job waits for it, and goes on by itself once it is back' : `${jobs} jobs wait for it, and go on by themselves once it is back`}.`,
+  watchBlind: (watch: string, ms: number) => `A watch has seen nothing for ${Math.round(ms / 3600_000)} hours, and I could not repair it: “${oneLine(watch.split(/(?<=[.!?])\s|\n/)[0]!).slice(0, 120)}”. Tell me here to look at it with you.`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -114,7 +118,7 @@ export const ownerLines = Object.fromEntries(Object.entries(lines).map(([id, lin
   [id, (...a: never[]) => remember(id, (line as (...a: never[]) => string)(...a))])) as typeof lines
 
 export type NoticeKind = 'incident' | 'setup' | 'update' | 'result' | 'notice'
-const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update', diskLow: 'incident' } as const satisfies Record<string, NoticeKind>
+const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', dailyRoundup: 'notice', weeklyRetro: 'notice', probeFailing: 'incident', probeRefused: 'incident', watchDone: 'result', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update', diskLow: 'incident' } as const satisfies Record<string, NoticeKind>
 type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
@@ -126,9 +130,17 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident', smsReplyBlocked: 'incident', whatsappSendFailed: 'incident', whatsappStandInFailed: 'incident', whatsappTakenOver: 'notice', whatsappEnded: 'incident', whatsappUnanswered: 'incident', privateNote: 'notice', callOver: 'result', githubNoAccess: 'setup',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', nothingSent: 'notice', handedResult: 'result', resultUntold: 'incident', draftWarned: 'incident', handedAlone: 'result', limitsUnread: 'setup', onceCut: 'incident', jobsMissed: 'incident', messagesLost: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', nothingSent: 'notice', handedResult: 'result', resultUntold: 'incident', draftWarned: 'incident', handedAlone: 'result', limitsUnread: 'setup', watchBlind: 'incident', signInAgain: 'setup', onceCut: 'incident', jobsMissed: 'incident', messagesLost: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice', noticeRefused: 'incident',
 }
+
+export type Reach = 'now' | 'roundup' | 'log'
+const REACH: Partial<Record<NoticeId, Reach>> = {
+  failuresRepeat: 'log', doctorRecovered: 'log', whatsappBack: 'log', githubFailed: 'log', githubCommentFailed: 'log',
+  githubNeedsPerson: 'roundup', githubSweepNeedsPerson: 'roundup', githubOverCap: 'roundup', githubStillFailing: 'roundup', released: 'roundup', releaseHeld: 'roundup', updated: 'roundup',
+  probeFailing: 'log', probeRefused: 'log', watchDone: 'roundup', jobEnded: 'roundup', runLost: 'roundup', jobsMissed: 'roundup', weeklyRetro: 'roundup',
+}
+export const reachOf = (text: string): Reach => REACH[said.get(text) as NoticeId] ?? 'now'
 
 export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)
 export const noticeOf = (text: string) => said.get(text) ?? 'other'

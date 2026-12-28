@@ -27,13 +27,16 @@ import type { Task } from '../core/task.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import type { Inbox, Store } from '../runtime/store.ts'
 import { taskAsOwner } from '../core/gate.ts'
-import { ownerLines } from '../core/messages.ts'
+import { noticeOf, ownerLines } from '../core/messages.ts'
+import type { ConnectorAsks } from './connector-asks.ts'
+import { repairBridge, whatsappLink } from './whatsapp-link.ts'
 import { safeReply } from '../core/outbound.ts'
 
 type Options = {
   secrets: Secrets; conn: NonNullable<Config['connectors']>; store: Store; slack: Awaited<ReturnType<typeof connectSlack>>; bot: WebClient
   ping: Parameters<typeof startJobEvents>[0]['ping']
   say: (text: string) => Promise<boolean>
+  asks?: ConnectorAsks & { on: () => boolean }
   ownerAnswer: (a: { code: string; behavior: 'allow' | 'deny' }) => void
   ownerSpoke?: (at: number) => void
   NAME: string; CODE: string; DIR: string; d: Dispatcher<ToSession>; inbox: Inbox; emails: string[]
@@ -63,8 +66,11 @@ export function startConnectors(o: Options) {
   const siri = startSiri(o)
 
   const url = wahaUrl(conn.whatsapp?.wahaUrl)
+  const asks = o.asks?.on() ? o.asks : undefined
   const clock = bridgeClock({
-    on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, notify: slack.notifyOwner, heard: whatsapp?.catchUp,
+    on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, heard: whatsapp?.catchUp,
+    notify: text => !asks ? slack.notifyOwner(text) : noticeOf(text) === 'whatsappBack' ? (asks.back(['whatsapp']), Promise.resolve(true)) : asks.need(['whatsapp'], text),
+    ...asks && whatsapp && { repair: repairBridge(CODE, whatsappLink({ url, key: secrets.waha!.WAHA_API_KEY! })) },
   })
 
   const sms = startSms(o)

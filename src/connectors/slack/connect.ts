@@ -14,6 +14,7 @@ import { filesFolderName, parseSessionKey, sessionKey, slackConversation, type C
 import { askedFrom, cardAt } from '../../core/ledgers.ts'
 import type { Delivery } from '../../core/sessions.ts'
 import type { Task } from '../../core/task.ts'
+import type { InboxCommand } from '../../core/inbox.ts'
 import { startAfk } from './afk.ts'
 import { startFollows, type FollowOptions } from './follow.ts'
 import { mentionEvent, type MentionEvent } from '../../core/mentions.ts'
@@ -46,7 +47,7 @@ export type Hub = {
   ownerSpoke?(at: number): void
   mention?(e: MentionEvent): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
-  ownerInbox?(c: { action: 'send' | 'skip'; n: number }): Promise<string>
+  ownerInbox?(c: InboxCommand): Promise<string>
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
