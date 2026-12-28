@@ -20,6 +20,12 @@ const history = (posts: ChannelPost[]): ChannelHistory => ({
   fetch: async (_c, oldest) => ({ posts: posts.filter(p => Number(p.ts) > Number(oldest)), truncated: false }),
 })
 const at = (s: string) => new Date(s).getTime()
+const caughtUp = async (events: string[], times: number) => {
+  for (const until = Date.now() + 10_000; events.filter(e => e.includes('catchup channel=CTEST9')).length < times;) {
+    assert.ok(Date.now() < until, `no catch-up ${times} in ${events.join(' | ')}`)
+    await new Promise(r => setImmediate(r))
+  }
+}
 
 const open: { close(): void }[] = []
 after(() => open.forEach(h => h.close()))
@@ -57,8 +63,7 @@ describe('event job drills', () => {
       const h = await hub({ posts })
       h.j.add('CTEST1:5.5', channelJob, 0)
       const unreadable: ChannelHistory = { newest: async () => '9.9', fetch: async () => { throw new Error('channel_not_found') } }
-      for (let i = 0; i < 2; i++) { h.j.channelGap(); await h.j.channelCatchUp(unreadable) }
-      await new Promise(r => setTimeout(r, 10))
+      for (let i = 0; i < 2; i++) { h.j.channelGap(); h.j.channelCatchUp(unreadable); await caughtUp(h.events, i + 1) }
       assert.deepEqual(h.pings.map(p => p.replace(/ .*/, '')), [posts ? 'I' : 'owner:'])
     }
   })
@@ -72,7 +77,7 @@ describe('event job drills', () => {
     h.j.channelGap()
     h.j.channelCatchUp(history([post('1.1'), post('2.2'), post('3.3'), post('4.4')]))
     h.j.channelPost(post('4.4'))
-    await new Promise(r => setTimeout(r, 20))
+    await caughtUp(h.events, 2)
     h.tick('2026-11-03T10:00:00')
     assert.equal(h.sent.length, 1)
     const body = h.sent[0]![1].content
@@ -88,7 +93,7 @@ describe('event job drills', () => {
     await first.j.channelCatchUp(history([post('1.1')]))
     const second = await hub({ store: first.store })
     second.j.channelCatchUp(history([post('1.1'), post('2.2')]))
-    await new Promise(r => setTimeout(r, 20))
+    await caughtUp(second.events, 1)
     second.tick('2026-11-03T10:00:00')
     assert.equal(second.sent.length, 1)
     assert.match(second.sent[0]![1].content, /> alert 2\.2/)
