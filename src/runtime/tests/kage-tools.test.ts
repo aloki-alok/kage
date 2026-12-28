@@ -3170,9 +3170,9 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       asTeammate(s)
       await read(s, 'prod', 'select id, calls from t')
       const row = s.ledgers.text('db-reads').trim().split('\t')
-      assert.deepEqual([row[1], row[2], row[4], row[6]], ['UTEAM0001', 'prod', '3', 'ok'])
-      assert.equal(row[3], createHash('sha256').update('select id, calls from t').digest('hex').slice(0, 16))
-      assert.doesNotMatch(row.slice(1).join('\t'), /select|40/)
+      const hash = createHash('sha256').update('select id, calls from t').digest('hex').slice(0, 16)
+      assert.deepEqual(row.slice(1), ['UTEAM0001', 'prod', hash, '3', row[5], 'ok'])
+      assert.match(row[5]!, /^\d+ms$/)
       assert.ok(s.events.includes('tool db_read ok rows=3'), s.events.join('|'))
     })
     test('rows are capped by maxRows and the answer says when it may be capped', async () => {
