@@ -6,6 +6,7 @@ import { throughDoor } from '../hub-client/door.ts';
 import { checkOwnBuild, holdReload, openLive } from '../hub-client/live.ts';
 import { firstTrouble, withAnswer, withTrouble, type Troubles } from '../hub-client/list-trouble.ts';
 import { tellReached } from '../hub-client/reached.ts';
+import { keeping } from '../hub-client/same.ts';
 import { online, watchOnline } from '../host/online.ts';
 import { logoName, shownName, titled } from '../hub-client/kage-name.ts';
 import { MAIN_ROW, readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
@@ -46,7 +47,7 @@ function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string, f
 
 function useHealth() {
   const [health, setHealth] = useState<Health>();
-  const [look] = useState(() => latestAnswer(fetchHealth, setHealth));
+  const [look] = useState(() => latestAnswer(fetchHealth, got => setHealth(keeping(got))));
   const [checking, setChecking] = useState(false);
   const [troubles, setTroubles] = useState<Troubles>({});
   const check = useCallback(() => {
