@@ -16,6 +16,7 @@ const MAX_BODY = 5_000_000
 const CMD_MS = 5 * 60_000
 const RECENT = 40, LOST_MS = 120_000
 const IN_CALL_MS = 10 * 60_000
+const STATUS = { done: 202, bad: 400, retry: 503 }
 
 type Options = {
   startError?: () => string | undefined
@@ -55,7 +56,7 @@ export function connectMeeting(o: Options) {
       const source = `meeting:${createHash('sha256').update(body).digest('hex').slice(0, 32)}`
       if (!o.inbox.take(source, 'meeting', body)) { res.writeHead(202).end(); return }
       run(body, source)
-        .then(r => res.writeHead(r === 'bad' ? 400 : 202).end())
+        .then(r => res.writeHead(STATUS[r]).end())
         .catch(e => {
           log('meeting transcript failed', e)
           o.notify(ownerLines.meetingFailed(e))
