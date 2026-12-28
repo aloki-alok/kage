@@ -11,7 +11,7 @@ Status: Accepted
 | `src/core/` does no I/O, reads no environment, sets no timers, and imports only `src/core/` | ADR 0001: rules a test drives with plain inputs |
 | `src/runtime/` and `src/connectors/` never import a root file | the root files wire the hub. A module below them must not reach up |
 | A source file is 300 lines or fewer, not counting import lines | one file, one job. Imports do not count, so splitting a module never counts against its importers |
-| Every `src/core/` and `src/runtime/` file is in the `MAP.md` of its folder | a newcomer, human or agent, finds code from the map |
+| Every `src/core/`, `src/runtime/` and `src/hub/` file has one row in the `MAP.md` of its folder, and no row is left for a file that is gone | a newcomer, human or agent, finds code from the map |
 | An export in `src/core/`, `src/runtime/`, `src/connectors/`, `src/hub/`, `src/cli/`, `plugin/`, `metabot/`, `meetbot/` or `evals/` is used by another file (a shell script counts), or by its own file and a test that drives it | an export nobody needs reads like an API, and code only a test calls is dead |
 | `compat: remove after YYYY-MM-DD` code is gone by its date | migrations end |
 
