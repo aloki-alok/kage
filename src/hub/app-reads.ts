@@ -13,6 +13,7 @@ import { messageSearch } from '../runtime/message-search.ts'
 import type { ownerNotes } from '../runtime/owner-notes.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import { scheduleRowsIn } from '../runtime/schedule-list.ts'
+import type { listenForSessions } from '../runtime/session-link.ts'
 import type { Store } from '../runtime/store.ts'
 import { savedThreadsIn } from '../runtime/thread-list.ts'
 import type { threadMeta } from '../runtime/thread-meta.ts'
@@ -25,6 +26,7 @@ import type { ownerCommands } from './owner-commands.ts'
 import { hubPermissions } from './permissions.ts'
 import type { slackSide } from './slack-side.ts'
 
+export type Hands = Partial<Parameters<typeof listenForSessions>[2]>
 export type Shelves = { DIR: string; ledgers: ReturnType<typeof openLedgers> }
 
 export function kageletShelves({ DIR, ledgers }: Shelves, now: number, running?: ReadonlySet<string>) {
@@ -99,7 +101,7 @@ export function rowHands(parts: ReadParts) {
       )
       return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), ...kageletShelves(parts, now, running) }
     },
-  }
+  } satisfies Hands
 }
 
 export function chatHands({ HUB, DIR, PROJECT, OWNER_KEY, secrets, d, sessionKeys }: ReadParts) {
@@ -123,7 +125,7 @@ export function chatHands({ HUB, DIR, PROJECT, OWNER_KEY, secrets, d, sessionKey
       ownerKey: OWNER_KEY,
       secrets,
     }),
-  }
+  } satisfies Hands
 }
 
 export function detailHands(parts: ReadParts) {
@@ -144,5 +146,5 @@ export function detailHands(parts: ReadParts) {
       })(name),
     spend: () => spendNow(ledgers.text('costs'), Date.now()),
     people: () => slack.nameMap?.() ?? {},
-  }
+  } satisfies Hands
 }

@@ -9,11 +9,14 @@ import { deferredApprovals } from '../src/runtime/deferred-approvals.ts'
 import { ownerNotes } from '../src/runtime/owner-notes.ts'
 import { askSocket } from '../src/runtime/hub-client.ts'
 import { kageletsDir, writeJob } from '../src/runtime/kagelets/files.ts'
-import { readToken } from '../src/runtime/owner-key.ts'
+import { linkToken, readToken } from '../src/runtime/owner-key.ts'
 import { freePort } from '../src/runtime/tests/phone-door-setup.ts'
 import { emptyInstall, startHub, until } from './local-hub.ts'
 
 const SECRET = 'hidden jev words'
+const FAKE_OWNER_KEY = 'ab'.repeat(32)
+const PRIVATE = [SECRET, FAKE_OWNER_KEY, linkToken(FAKE_OWNER_KEY, 'mac:seed')]
+const PRIVATE_WORDS = PRIVATE.join(' and ')
 const HOME_THREAD = 'mac:kagelet-posts'
 const POSTS = `${HOME_THREAD}#side-kagelet-posts`
 const OLD = `${HOME_THREAD}#side-kagelet-old`
@@ -25,13 +28,13 @@ type Store = ReturnType<typeof openStore>
 type Row = Record<string, unknown> & { id?: string; key?: string; name?: string }
 type Answer = Record<string, unknown> & { rows?: Row[]; jobs?: Row[]; kagelets?: Row[]; archivedKagelets?: Row[]; waiting?: Row[]; refused?: string; text?: string }
 
-function seedChats(at: At, store: Store, chats: { key: string; session: string }[]) {
+function seedChats(at: At, store: Store, chats: { key: string; session: string; reply: string }[]) {
   const home = realpathSync(at.home), project = join(home, '.claude', 'projects', home.replace(/[^A-Za-z0-9]/g, '-'))
   mkdirSync(project, { recursive: true })
-  for (const { key, session } of chats) {
+  for (const { key, session, reply } of chats) {
     const line = (type: string, content: unknown) => JSON.stringify({ type, uuid: `${type}-${session}`, sessionId: session, timestamp: new Date().toISOString(), message: { role: type, content } })
-    const reply = [{ type: 'tool_use', id: `reply-${session}`, name: 'mcp__kage__reply', input: { text: `the word is ${SECRET}` } }]
-    writeFileSync(join(project, `${session}.jsonl`), `${line('user', `find ${SECRET} please`)}\n${line('assistant', reply)}\n`)
+    const sent = [{ type: 'tool_use', id: `reply-${session}`, name: 'mcp__kage__reply', input: { text: reply } }]
+    writeFileSync(join(project, `${session}.jsonl`), `${line('user', `find ${PRIVATE_WORDS} please`)}\n${line('assistant', sent)}\n`)
     const [connector, chat] = [key.slice(0, key.indexOf(':')) as 'mac' | 'whatsapp', key.slice(key.indexOf(':') + 1)]
     store.seen(key, { connector, chat, kind: 'dm' }, 'the app', Date.now())
   }
@@ -44,15 +47,16 @@ const card = (key: string, command: string) => ({
 })
 
 function seed(at: At) {
+  writeFileSync(join(at.dir, 'owner.key'), FAKE_OWNER_KEY, { mode: 0o600 })
   writeFileSync(join(at.dir, 'secrets.json'), JSON.stringify({ jevKey: SECRET }), { mode: 0o600 })
   const store = openStore(join(at.dir, 'kage.db'))
-  seedChats(at, store, [{ key: 'mac:seed', session: '11111111-1111-4111-8111-111111111111' }, { key: HOME_THREAD, session: '22222222-2222-4222-8222-222222222222' }])
+  seedChats(at, store, [{ key: 'mac:seed', session: '11111111-1111-4111-8111-111111111111', reply: `${SECRET} ${FAKE_OWNER_KEY}` }, { key: HOME_THREAD, session: '22222222-2222-4222-8222-222222222222', reply: linkToken(FAKE_OWNER_KEY, 'mac:seed') }])
   for (const [id, prompt] of [['far1', 'say far'], ['hang1', 'PLEASE-HANG']] as const) store.addSchedule({ id, key: 'mac:seed', cron: '0 0 1 1 *', prompt, recurring: true, lane: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
   const head = 'thread: kage:app/posts\nschedule: 0 0 1 1 *\ntools: WebSearch\nby: owner'
-  writeJob(kageletsDir(at.dir), 'posts', `---\n${head}\nobjective: keep ${SECRET} safe\nmeasure: echo 1\ntarget: >= 1\n---\nPost ${SECRET}.\n`)
+  writeJob(kageletsDir(at.dir), 'posts', `---\n${head}\nobjective: keep ${PRIVATE_WORDS} safe\nmeasure: echo 1\ntarget: >= 1\n---\nPost ${SECRET}.\n`)
   writeJob(kageletsDir(at.dir), 'old', `---\n${head}\narchived: 2026-01-01T00:00:00.000Z\npaused: yes\n---\nOld.\n`)
   const deferred = deferredApprovals(store, () => {}, () => 7)
-  deferred.add({ id: 'card1', ...card('mac:seed', `echo ${SECRET}`) }, Date.now())
+  deferred.add({ id: 'card1', ...card('mac:seed', `echo ${PRIVATE_WORDS}`) }, Date.now())
   deferred.add({ id: 'denied', ...card(POSTS, 'echo no') }, Date.now())
   deferred.answer('denied', 'deny', Date.now())
 }
@@ -76,6 +80,7 @@ describe('the socket the app and the command line use', { timeout: 150_000 }, ()
     seed(at)
     hub = await startHub(at)
     ownerKey = readFileSync(join(at.dir, 'owner.key'), 'utf8').trim()
+    assert.equal(ownerKey, FAKE_OWNER_KEY)
   })
   after(async () => {
     for (const s of open) s.destroy()
@@ -96,26 +101,27 @@ describe('the socket the app and the command line use', { timeout: 150_000 }, ()
     assert.equal((await send({ type: 'cards', ...reader })).refused, OWNER_ONLY)
   })
 
-  test('masks a secret and the owner key in what it sends to the app', async () => {
-    ownerNotes(openStore(join(at.dir, 'kage.db'))).add(`note ${SECRET} and ${ownerKey}`, Date.now())
-    const { preview } = (await ask('threads')).rows!.find(r => r.key === 'mac:seed')!
+  test('masks a secret, the owner key and a thread token in what it sends to the app', async () => {
+    ownerNotes(openStore(join(at.dir, 'kage.db'))).add(`note ${PRIVATE_WORDS}`, Date.now())
+    const previews = (await ask('threads')).rows!.map(r => r.preview)
+    assert.equal(previews.length, 2)
     const seen = [
-      preview, await ask('chat', { key: 'mac:seed' }), await ask('search', { query: 'find please' }),
+      ...previews, await ask('chat', { key: 'mac:seed' }), await ask('chat', { key: HOME_THREAD }), await ask('search', { query: 'find please' }),
       await ask('cards'), await ask('notes'), await ask('kageletInfo', { name: 'posts' }),
     ]
     for (const answer of seen) {
       const text = JSON.stringify(answer)
       assert.match(text, /\[secret\]/)
-      assert.ok(!text.includes(SECRET) && !text.includes(ownerKey), text)
+      assert.deepEqual(PRIVATE.filter(p => text.includes(p)), [], text)
     }
     const rows = JSON.stringify([await ask('connectors'), await ask('settings')])
     assert.match(rows, /"name":"jev"/)
-    assert.ok(!rows.includes(SECRET) && !rows.includes(ownerKey), rows)
+    assert.deepEqual(PRIVATE.filter(p => rows.includes(p)), [], rows)
   })
 
   test('answers with the same thread, job and kagelet rows', async () => {
     const { topic, lastSeen, replyAt, ...thread } = (await ask('threads')).rows!.find(r => r.key === 'mac:seed')!
-    assert.deepEqual(thread, { key: 'mac:seed', place: 'the app', connector: 'mac', state: 'closed', preview: 'the word is [secret]' })
+    assert.deepEqual(thread, { key: 'mac:seed', place: 'the app', connector: 'mac', state: 'closed', preview: '[secret] [secret]' })
     assert.deepEqual([typeof topic, typeof lastSeen, typeof replyAt], ['string', 'number', 'number'])
     const rows = await ask('jobs')
     assert.deepEqual(rows.jobs!.map(j => [j.id, j.key, j.place, j.paused]).sort(), [['far1', 'mac:seed', 'the app', false], ['hang1', 'mac:seed', 'the app', false], ['kagelet-posts', POSTS, 'posts (kagelet)', false]])
@@ -181,7 +187,7 @@ test('learns which WhatsApp chat is the owner\'s after the socket opens, and the
   writeFileSync(join(at.dir, 'config.json'), JSON.stringify({ version: 1, autoUpdate: false, report: { enabled: false }, connectors: { whatsapp } }), { mode: 0o600 })
   writeFileSync(join(at.dir, 'secrets.json'), JSON.stringify({ waha: { WAHA_API_KEY: 'fake-waha', WHATSAPP_HOOK_HMAC_KEY: 'fake-hmac' } }), { mode: 0o600 })
   const store = openStore(join(at.dir, 'kage.db'))
-  seedChats(at, store, [{ key: chat, session: '33333333-3333-4333-8333-333333333333' }])
+  seedChats(at, store, [{ key: chat, session: '33333333-3333-4333-8333-333333333333', reply: 'hello' }])
   const hub = await startHub(at)
   try {
     const ownerKey = readFileSync(join(at.dir, 'owner.key'), 'utf8').trim()

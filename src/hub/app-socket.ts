@@ -16,7 +16,7 @@ import { listenForSessions } from '../runtime/session-link.ts'
 import { checkSlackToken } from '../runtime/slack-scopes.ts'
 import type { Store } from '../runtime/store.ts'
 import { eraseThread, threadMeta as threadMetaStore } from '../runtime/thread-meta.ts'
-import { chatHands, detailHands, kageletShelves, rowHands, type Shelves } from './app-reads.ts'
+import { chatHands, detailHands, kageletShelves, rowHands, type Hands, type Shelves } from './app-reads.ts'
 import { appSettings, isNewInstall } from './app-settings.ts'
 import type { startBrowser } from './browser-start.ts'
 import { connectorSetupRows } from './config.ts'
@@ -131,7 +131,7 @@ function accountHands({ ENV_FILE, CODE, conn, github, google, slackLogin, watche
     }),
     ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }),
     reload: watcher.check,
-  }
+  } satisfies Hands
 }
 
 function settingsHands({ ENV_FILE, config, off, slack, profile, runnerNow, sessionKeys }: Parts) {
@@ -161,7 +161,7 @@ function connectorHands(parts: Wired) {
       const f = facts()
       return withCan(connectorSetupRows(ENV_FILE, { config, secrets, trouble: slackLogin.atStart }, { ...google.trouble(), ...slackLogin.trouble() }, f), f)
     },
-  }
+  } satisfies Hands
 }
 
 function actionHands({
@@ -208,7 +208,7 @@ function actionHands({
       return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal')
     },
     callCode: voice?.issueCode,
-  } satisfies Partial<Parameters<typeof listenForSessions>[2]>
+  } satisfies Hands
 }
 
 export function openAppSocket(parts: Parts) {
