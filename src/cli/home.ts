@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { placeFor } from '../core/conversations.ts'
 import { tilde } from '../core/config.ts'
 import { envFilePath, hasSettings, hubFiles, readSettings } from '../runtime/config-files.ts'
@@ -24,7 +24,7 @@ export const TRANSCRIPTS = `${process.env.HOME}/.claude/projects/${CWD.replace(/
 
 export function placeNamer(): (key: string) => string {
   try {
-    const db = new DatabaseSync(DB, { readOnly: true })
+    const db = openReadOnly(DB)
     const names = new Map((db.prepare('select key, place from conversations').all() as { key: string; place: string }[]).map(r => [r.key, r.place]))
     db.close()
     return k => placeFor(k2 => names.get(k2), k)

@@ -1,10 +1,10 @@
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { matchThreads, slackLinkKey, type ThreadRow } from '../core/conversations.ts'
 import { RELAY_CHANNEL } from '../core/ssm.ts'
 import { DB } from './home.ts'
 
 function threadRows(): ThreadRow[] {
-  const db = new DatabaseSync(DB, { readOnly: true })
+  const db = openReadOnly(DB)
   const rows = db.prepare(`select s.key, coalesce(c.place, s.key) as place, c.chat, c.agent_dm from sessions s
     left join conversations c using (key) order by c.last_seen desc nulls last`).all() as ThreadRow[]
   db.close()
