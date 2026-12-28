@@ -139,6 +139,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
 | `src/hub/owner-profile.ts` | The owner profile in the hub: loads and saves it, prefills it at start from this Mac, the Slack profile and the linked WhatsApp number, learns working hours from the owner's replies, and parks non-incident owner lines until those hours. |
 | `src/hub/clocks.ts` | Every repeating job of the hub in one list, in the order they run: its name, its period and what it calls. `src/hub/router.ts` hands the list to `runJobs`. |
+| `src/hub/thread-control.ts` | What happens to a thread: a task goes in, who may stop it, what a stop lets go, a delivery that fails or a run given up on, a closed thread, and the trust a task leaves behind. |
 | `src/hub/owner-channel.ts` | How the hub tells its owner something: the app's kept notes, calm mode, the cards a restart restores, the WhatsApp copy and the channel each setting picks. |
 | `src/hub/google-start.ts` | Builds the Google reader, the watch job and the saved trouble reason the connector list shows. |
 | `src/hub/gmail-watch.ts` | The Gmail watch (`connectors.google.watch`): every 10 minutes inside the owner's working hours it reads new unread inbox mail, asks a small model which mail needs the owner, and posts a note for each. A saved cursor stops a restart from posting twice. |
