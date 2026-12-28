@@ -40,3 +40,7 @@ test('a first line that only introduces the news takes the next line with it', (
   const r = roundupNote([{ at: 1, from: 'job ab12', text: 'Sale watch:\n\n• 3 purchases today.\n• 1 refund.' }])!
   assert.equal(r.shown[0]!.headline, 'Sale watch: 3 purchases today.')
 })
+
+test('a headline reads on past every opening line that ends in a colon', () => {
+  assert.match(roundupNote([{ at: 1, from: 'job a', text: 'Queue watch:\nLast 24 h:\n• 3 calls were stuck.\nMore below.' }])!.text, /1\. Queue watch: Last 24 h: 3 calls were stuck\.\n/)
+})

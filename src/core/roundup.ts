@@ -7,11 +7,11 @@ const MOST_LINES = 5
 const HEADLINE_MAX = 140
 
 function headlineOf(text: string): string {
-  const [opening = '', next = ''] = text.split('\n').filter(l => l.trim())
-  const first = opening.trimEnd().endsWith(':') ? `${opening.trimEnd()} ${next.replace(/^\s*(?:[•*-]|\d+\.)\s+/, '')}` : opening
+  const lines = text.split('\n').filter(l => l.trim()), said = lines.findIndex(l => !l.trimEnd().endsWith(':'))
+  const first = lines.slice(0, said + 1 || 1).map((l, i) => i ? l.replace(/^\s*(?:[•*-]|\d+\.)\s+/, '').trimEnd() : l.trimEnd()).join(' ')
   const bold = /^\s*\*([^*\n]+)\*/.exec(first)?.[1]
-  const said = oneLine(bold ?? /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first).trim()
-  return said.length > HEADLINE_MAX ? `${said.slice(0, HEADLINE_MAX).trimEnd()}…` : said
+  const headline = oneLine(bold ?? /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first).trim()
+  return headline.length > HEADLINE_MAX ? `${headline.slice(0, HEADLINE_MAX).trimEnd()}…` : headline
 }
 
 const fromJob = (all: Kept[]) => all[0]!.from.startsWith('job ')
