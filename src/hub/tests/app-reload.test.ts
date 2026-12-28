@@ -75,7 +75,7 @@ test('an update that only changes the screens rebuilds them, once for each updat
 })
 
 test('the screens are not rebuilt in a call, for a closed app, or before Kage and the app run the new code', async () => {
-  for (const o of [{ told: { code: 'new', port: 1, talking: true } }, { told: { code: 'new', port: 1 } }, { told: undefined }, { told: 'silent' as const }, { told: { refused: true } }, { told: { code: 'old', port: 1, talking: false } }, { settled: false }]) {
+  for (const o of [{ told: { code: 'new', port: 1, talking: true } }, { told: { code: 'new', port: 1 } }, { told: undefined }, { told: 'silent' as const }, { told: { refused: true as const } }, { told: { code: 'old', port: 1, talking: false } }, { settled: false }]) {
     const w = page(o)
     await w.look(2)
     assert.equal(w.builds, 0, JSON.stringify(o))
