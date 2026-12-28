@@ -49,7 +49,7 @@ test('a connector listens only through listen() in connectors/webhook.ts, so a t
 })
 
 test('kage.db is opened only in runtime/sqlite.ts, so every reader and writer waits for a busy file', () => {
-  assert.deepEqual(files.filter(f => f !== 'src/runtime/sqlite.ts' && /\bnew DatabaseSync\(/.test(code(f))), [])
+  assert.deepEqual([...under('src'), ...under('plugin')].filter(f => f !== 'src/runtime/sqlite.ts' && /\bnew DatabaseSync\(/.test(code(f))), [])
 })
 
 test('only core/ builds a Task, so who counts as the owner is decided in one place (ADR 0002, #273)', () => {

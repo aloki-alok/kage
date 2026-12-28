@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { parseArgs } from 'node:util'
 import { triggerLine } from '../core/tripwire.ts'
 import { pausedJobsIn, schedulesIn } from '../runtime/store.ts'
@@ -61,7 +61,7 @@ function view(id: string): never {
   console.log(`${s.id}  ${placeNamer()(s.key)}  ${s.cron}${s.recurring ? '' : ', once'}${paused ? ', paused' : ''}${s.model ? `, on ${s.model}` : ''}`)
   if (s.trigger) console.log(`  ${triggerLine(s.trigger)}`)
   console.log(`\n${s.prompt}\n\nLast runs`)
-  const ev = new DatabaseSync(db, { readOnly: true })
+  const ev = openReadOnly(db)
   const runs = ev.prepare(`select s.at, e.detail from events s left join events e on e.trace = s.trace and e.kind = 'run.end'
     where s.kind = 'run.start' and s.detail = ? order by s.id desc limit 10`).all(`scheduled ${id}`) as { at: string; detail: string | null }[]
   ev.close()

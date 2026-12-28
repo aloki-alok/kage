@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, statSync } from 'node:fs'
 import { DB, HUB_LOG, TRANSCRIPTS as PROJECT } from './home.ts'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { slackLinkKey } from '../core/conversations.ts'
 import { stepTime, transcriptSteps, type Step } from '../core/transcript.ts'
 import { spokenStep } from '../core/voice.ts'
@@ -13,7 +13,7 @@ const only = args.find(a => !a.startsWith('--'))
 const onlyReplies = args.includes('--replies')
 const hubLog = args.includes('--hub') ? HUB_LOG : undefined
 if (!existsSync(DB)) { console.error(`No ${DB} yet: start Kage first.`); process.exit(1) }
-const db = new DatabaseSync(DB, { readOnly: true })
+const db = openReadOnly(DB)
 const threads = db.prepare('select s.key, s.claude_id as id, coalesce(c.place, s.key) as place from sessions s left join conversations c using (key)')
 const linked = only && slackLinkKey(only)
 const followed = (t: { key: string; place: string }) => !only || t.key === only || t.key === linked || t.place.toLowerCase() === only.toLowerCase()

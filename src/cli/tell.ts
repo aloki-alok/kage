@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, statSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { whoOf } from '../core/events.ts'
 import { typedInTerminal } from '../core/task.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
@@ -24,7 +24,7 @@ const text = (words.length === 1 && words[0] === '-' ? readFileSync(0, 'utf8') :
 if (!arg || !text) { console.error(USAGE); process.exit(2) }
 
 const { key, place } = await pickThread(arg)
-const db = new DatabaseSync(DB, { readOnly: true })
+const db = openReadOnly(DB)
 const sizeOf = (f: string) => { try { return statSync(f).size } catch { return 0 } }
 const fileOf = () => { const r = db.prepare('select claude_id from sessions where key = ?').get(key) as { claude_id?: string } | undefined; return r?.claude_id ? `${TRANSCRIPTS}/${r.claude_id}.jsonl` : '' }
 const startId = Number((db.prepare('select coalesce(max(id), 0) n from events').get() as { n: number }).n)

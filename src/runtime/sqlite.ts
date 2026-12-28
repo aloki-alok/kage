@@ -8,11 +8,11 @@ export function openDb(path: string) {
   return db
 }
 
-export const openReadOnly = (path: string) => new DatabaseSync(path, { readOnly: true })
+export const openReadOnly = (path: string) => new DatabaseSync(path, { readOnly: true, timeout: BUSY_WAIT_MS })
 
 export function readDb<T>(path: string, empty: T, read: (db: DatabaseSync) => T): T {
   try {
-    const db = new DatabaseSync(path, { readOnly: true, timeout: BUSY_WAIT_MS })
+    const db = openReadOnly(path)
     try { return read(db) } finally { db.close() }
   } catch { return empty }
 }
