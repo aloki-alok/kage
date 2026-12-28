@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { inboxItems } from '../../core/inbox.ts'
 import { openWaiting } from '../../core/ledgers.ts'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { connectorAsks } from '../connector-asks.ts'
@@ -58,4 +59,12 @@ test('an ask that left the list while the connector is still gone is asked again
   for (const i of openWaiting(s.ledgers.text('waiting'))) s.ledgers.add('waiting', ['expired', i.thread, '', i.what])
   await s.asks.need(['mail'], 'Sign in to mail.')
   assert.deepEqual([s.said.length, s.waiting().length], [2, 1])
+})
+
+test('a sign-in request stands first on the list, ahead of newer questions', async () => {
+  const s = setup()
+  await s.asks.need(['mail'], 'Sign in to mail.')
+  s.ledgers.add('waiting', ['open', 'C1:1.1', '', 'Merge it?'])
+  const later = s.ledgers.text('waiting').replace(/^\S+(?=\topen\tC1)/m, '2099-01-01T00:00:00Z')
+  assert.deepEqual(inboxItems(later).map(i => i.what), ['Sign in to mail.', 'Merge it?'])
 })

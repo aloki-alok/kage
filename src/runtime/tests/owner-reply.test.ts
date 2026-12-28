@@ -114,6 +114,8 @@ test('the owner asks for more about a roundup line and the session can read it, 
   s.arrive({})
   assert.equal((await s.call('last_roundup', { channel: 'DBOT', thread_ts: '5.5', line: 2 })).text, 'line 2')
   assert.equal((await s.call('last_roundup', { channel: 'DBOT', thread_ts: '5.5' })).text, 'line all')
+  s.arrive({ channel: 'C1' })
+  assert.equal((await s.call('last_roundup', { channel: 'C1', thread_ts: '5.5', line: 2 })).isError, true, 'never in a thread other people read')
   const mate = setup()
   mate.arrive({ fromOwner: false, channel: 'C1' })
   assert.equal((await mate.call('last_roundup', { channel: 'C1', thread_ts: '5.5' })).isError, true)

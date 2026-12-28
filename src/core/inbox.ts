@@ -1,11 +1,11 @@
-import { openWaiting } from './ledgers.ts'
+import { CONNECTOR_ASKS, openWaiting } from './ledgers.ts'
 import { oneLine } from './text.ts'
 
 type Item = { thread: string; link: string; what: string; draft: string; like?: string; when: string }
 type Command = { action: 'send' | 'skip'; n: number }
 
 export function inboxItems(waitingTsv: string): Item[] {
-  return openWaiting(waitingTsv).sort((a, b) => b.when.localeCompare(a.when))
+  return openWaiting(waitingTsv).sort((a, b) => Number(b.thread === CONNECTOR_ASKS) - Number(a.thread === CONNECTOR_ASKS) || b.when.localeCompare(a.when))
     .map(i => ({ thread: i.thread, link: i.link, what: i.what, draft: i.draft ?? '', ...i.like && { like: i.like }, when: i.when }))
 }
 
