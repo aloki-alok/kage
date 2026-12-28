@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { STOP_REFUSED, OWN_TURN_STOPPED } from '../../core/board.ts'
 import { sessionKey, type Conversation, type Lane } from '../../core/conversations.ts'
 import { Dispatcher, type Delivery } from '../../core/sessions.ts'
+import type { Schedule } from '../../core/cron.ts'
 import type { Task } from '../../core/task.ts'
 import { kageletIncidents } from '../../runtime/kagelets/incidents.ts'
 import { runEvents } from '../../runtime/ledger.ts'
@@ -26,7 +27,10 @@ function task(by: string, o: Partial<Task> = {}): Task {
   return { type: 'task', content: `${by} asks`, fromOwner, from: by, meta: { channel: 'C0TEST1', thread_ts: '1.1', place: '#test', permalink: '' }, origin: { channel: 'C0TEST1', ts: '1.1', thread: '1.1' }, ...o }
 }
 
-type World = { saved?: Record<string, string>; deliverAs?: Delivery; only?: string; interrupts?: boolean; asleep?: number; startFails?: boolean; transcriptTopic?: string }
+type World = { saved?: Record<string, string>; deliverAs?: Delivery; only?: string; interrupts?: boolean; asleep?: number; startFails?: boolean; transcriptTopic?: string; jobs?: Schedule[] }
+
+const PRIVATE = 'the private value'
+const job = (prompt: string): Schedule => ({ id: 'j1', key: KEY, cron: '0 9 * * *', prompt, recurring: true, fromOwner: true, created: 0, lastFired: 0 })
 
 function world(w: World = {}) {
   const store = openStore(join(mkdtempSync(join(tmpdir(), 'kage-control-')), 'kage.db'))
@@ -37,9 +41,9 @@ function world(w: World = {}) {
   const runs = runEvents({ event: () => {} }, () => 'trace-1')
   const incidents = kageletIncidents({ store, perHour: () => 1, stallMs: () => 1, retryable: () => false, retry: () => {}, pause: () => {}, say: text => incidentLines.push(text), last: () => ({ words: '', report: '' }), live: () => [], cut: () => {} })
   const control = threadControl({
-    NAME: 'kage', store, runs, stalls: { ...stallWatch(), asleep: () => w.asleep ?? 0 }, trust: { heard: () => {} },
+    NAME: 'kage', hide: text => text.replaceAll(PRIVATE, '[secret]'), store, runs, stalls: { ...stallWatch(), asleep: () => w.asleep ?? 0 }, trust: { heard: () => {} },
     d: () => d, sdk: () => ({ endsOnly: (_, by) => w.only === by, endOwnTurn: () => !!w.interrupts }), kag: () => ({ incidents }), limits: () => limits, retries: () => retries,
-    ends: () => ({ cut: (tasks, why) => void cut.push([why, tasks]) }), schedules: () => ({ list: () => [] }), ownerId: () => OWNER, topics: () => w.transcriptTopic,
+    ends: () => ({ cut: (tasks, why) => void cut.push([why, tasks]) }), schedules: () => ({ list: () => w.jobs ?? [] }), ownerId: () => OWNER, topics: () => w.transcriptTopic,
     toSession: (_, t) => { sent.push(t); return w.deliverAs ?? 'held' }, handed: t => void handed.push(t), taskOver: (t, well) => void taken.push([t, well]), whereOf: () => 'the thread',
     markFailed: t => void marked.push(t), say: text => void said.push(text), reopen: () => void steps.push('reopen'), closedOnly: () => (steps.push('closed?'), false),
   })
@@ -212,6 +216,19 @@ describe('what a task carries in', () => {
     assert.match(w.sent[0]!.content, /reached you late, because this computer was asleep/)
   })
 
+  test('hides a private value in the topic it keeps, and hands the task on as it was written', () => {
+    const w = world()
+    w.ask(OWNER, 'main', { content: `check ${PRIVATE} now` })
+    assert.equal(w.store.topic(KEY), 'check [secret] now')
+    assert.match(w.sent[0]!.content, new RegExp(PRIVATE))
+  })
+  test('hides a private value in a job that a stop names, also across the cut', () => {
+    const w = world({ jobs: [job(`${'x'.repeat(50)} ${PRIVATE}`)] })
+    w.run(KEY)
+    const said = w.stop(thread('1.1'), true, OWNER)
+    assert.match(said, /x{50} \[secret\]/)
+    assert.doesNotMatch(said, /the pri/)
+  })
   test('keeps the first topic a thread had', () => {
     const w = world()
     w.ask(MATE, 'main', { content: 'first words' })

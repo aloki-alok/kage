@@ -25,25 +25,26 @@ export const userContent = (r: SaidLine): unknown => (r.isCompactSummary ? undef
 
 export type Step = { kind: string; text: string }
 
-export function transcriptSteps(raw: string): Step[] {
+export function transcriptSteps(raw: string, hide: (s: string) => string = s => s): Step[] {
+  const shown = (s: string) => short(hide(s))
   let r: SaidLine
   try { r = JSON.parse(raw) } catch { return [] }
   const content = r.message?.content, said = userContent(r)
   if (typeof said === 'string') {
-    const m = /^<channel [^>]*>\n([^\n]*)/.exec(said)
-    return [{ kind: m ? 'task' : 'input', text: short(m ? m[1]! : said) }]
+    const m = /^<channel [^>]*>\n([^\n]*)/.exec(hide(said))
+    return [{ kind: m ? 'task' : 'input', text: shown(m ? m[1]! : said) }]
   }
   if (!Array.isArray(content)) return []
   const out: Step[] = []
   for (const b of content as { type?: string; text?: string; name?: string; input?: Record<string, unknown>; is_error?: boolean; content?: unknown }[]) {
-    if (r.type === 'assistant' && b.type === 'text' && b.text?.trim()) out.push({ kind: 'says', text: short(b.text) })
+    if (r.type === 'assistant' && b.type === 'text' && b.text?.trim()) out.push({ kind: 'says', text: shown(b.text) })
     else if (r.type === 'assistant' && b.type === 'tool_use' && b.name) {
       const i = b.input ?? {}
-      if (REPLY_TOOL.test(b.name)) out.push({ kind: 'reply', text: short(String(i.text ?? '')) })
-      else out.push({ kind: toolName(b.name), text: short(stepTitle(i)) })
+      if (REPLY_TOOL.test(b.name)) out.push({ kind: 'reply', text: shown(String(i.text ?? '')) })
+      else out.push({ kind: toolName(b.name), text: shown(stepTitle(i)) })
     } else if (r.type === 'user' && b.type === 'tool_result' && b.is_error) {
       const c = b.content
-      out.push({ kind: 'error', text: short(typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('') : '') })
+      out.push({ kind: 'error', text: shown(typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('') : '') })
     }
   }
   return out

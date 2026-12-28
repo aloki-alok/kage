@@ -21,7 +21,7 @@ function setup(o: { trusted?: boolean } = {}) {
   const store = openStore(':memory:')
   store.seen(KEY, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: Task[] = [], pings: string[] = [], dms: string[] = [], waits: string[] = [], state = { owner: true, patternMax: 200 }, shared: string[] = [], notes: string[] = []
-  const make = () => scheduler({
+  const make = () => scheduler({ hide: (s: string) => s,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
     store, failed: () => {}, deliver: (_key, task) => { sent.push(task); return 'sent' }, ready: () => 'ready', trusted: key => key === DM || o.trusted !== false,
     tripwires: () => ({ timeoutSec: 30, patternMax: state.patternMax }), ping: async (s, text) => { pings.push(`${s.id}: ${text}`); return true }, owner: async text => { if (state.owner) dms.push(text); return state.owner },

@@ -55,6 +55,7 @@ type Parts = {
   kag: ReturnType<typeof hubKagelets>
   needs: ReturnType<typeof needsWatch>
   d: Dispatcher<ToSession>
+  hide: (s: string) => string
   onPane: Set<string>
   sdk: ReturnType<typeof sdkSessions> | undefined
   progress: ReturnType<typeof progressLines>
@@ -102,6 +103,19 @@ function telemetryClocks({ config, DIR, CODE, ledgers, store, owner, sdk, conn, 
   return startTelemetry({ config: config.telemetry, dir: DIR, code: CODE, ledgers, state: store, notify: t => owner.say(t), usage: sdk?.usage, shape })
 }
 
+type Lapsing = Pick<Parts, 'deferred' | 'owner' | 'whereOf' | 'hide'>
+
+export function lapsedYes({ deferred, owner, whereOf, hide }: Lapsing): Job {
+  return {
+    name: 'lapsed yes',
+    every: 60_000,
+    run: now =>
+      deferred
+        .lapsed(now)
+        .forEach(c => void owner.say(ownerLines.yesLapsed(quotedLine(hide(approvalPreview(c.tool, c.input))).slice(0, 300) || c.tool, hide(whereOf(c.task))))),
+  }
+}
+
 function updateClocks({ config, updates }: Parts): Job[] {
   return [
     { name: 'self-update', every: 60_000, run: updates.selfUpdate },
@@ -119,8 +133,8 @@ function appClocks({ DIR, CODE, OWNER_KEY, owner }: Parts): Job[] {
 }
 
 export function hubClocks(parts: Parts): Job[] {
-  const { HUB, store, ledgers, deferred, owner, appKeep, google, kag, needs, d, sdk, progress } = parts
-  const { seeQuiet, limits, retries, schedules, jobs, clock, whereOf, failed, digests, dreaming, doctor } = parts
+  const { HUB, store, ledgers, owner, appKeep, google, kag, needs, d, sdk, progress } = parts
+  const { seeQuiet, limits, retries, schedules, jobs, clock, failed, digests, dreaming, doctor } = parts
   return [
     { name: 'doctor', every: 3_600_000, run: doctor },
     {
@@ -147,14 +161,7 @@ export function hubClocks(parts: Parts): Job[] {
     { name: 'hub-log', every: 3_600_000, run: () => rotate(HUB.log) },
     { name: 'kagelets', every: 60_000, run: kag.sync },
     google.job,
-    {
-      name: 'lapsed yes',
-      every: 60_000,
-      run: now =>
-        deferred
-          .lapsed(now)
-          .forEach(c => void owner.say(ownerLines.yesLapsed(quotedLine(approvalPreview(c.tool, c.input)).slice(0, 300) || c.tool, whereOf(c.task)))),
-    },
+    lapsedYes(parts),
     { name: 'app-keep', every: 30_000, run: () => appKeep.sweep() },
     { name: 'dream', every: 10 * 60_000, run: dreaming.dream },
     { name: 'kagelet dreams', every: 10 * 60_000, run: dreaming.kageletDreams },

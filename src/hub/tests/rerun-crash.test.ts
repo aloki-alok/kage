@@ -29,7 +29,7 @@ function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'af
   const store = openStore(path), turns = openTurns(store)
   const sent: Task[] = [], told: string[] = []
   const say = (_t: Task, text: string) => { told.push(text) }
-  const ends = turnEnds({ over: () => {}, where: t => t.meta.place, note: say, say, tellOwner: text => told.push(text), mayStop: () => false, jobRan: () => {}, handed: () => {}, wake: () => {}, posted: () => '', marks: { seen: () => {}, cut: () => {}, stopped: () => {} } })
+  const ends = turnEnds({ hide: (s: string) => s, over: () => {}, where: t => t.meta.place, note: say, say, tellOwner: text => told.push(text), mayStop: () => false, jobRan: () => {}, handed: () => {}, wake: () => {}, posted: () => '', marks: { seen: () => {}, cut: () => {}, stopped: () => {} } })
   const lostTimers: (() => void)[] = []
   const lost = lostMessages({ store, say: text => told.push(text), soon: run => { lostTimers.push(run) } })
   const replayOf = (connector?: string) => connector === o.off && o.off ? undefined : async (source: string, payload: string) => {
@@ -446,7 +446,7 @@ function everyMinute(l: Life) {
   l.store.addSchedule({ id: 'j1', key: KEY, cron: '* * * * *', prompt: 'check', recurring: true, fromOwner: false, created: 1, lastFired: Date.now() - 10 * MINUTE })
 }
 const tick = (l: Life) => scheduler({
-  store: l.store, deliver: l.handoff.toSession, failed: () => {}, ready: () => 'ready', trusted: () => false,
+  store: l.store, deliver: l.handoff.toSession, failed: () => {}, ready: () => 'ready', trusted: () => false, hide: s => s,
   job: { end: () => {}, freshEvery: () => 20, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: tmpdir() },
 }).tick(Date.now())
 

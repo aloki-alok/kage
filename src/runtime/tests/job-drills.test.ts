@@ -43,7 +43,7 @@ async function hub(o: { store?: ReturnType<typeof openStore>; hookPerHour?: numb
   const lines: string[] = []
   const ledgers = openLedgers(mkdtempSync(`${tmpdir()}/kage-drill-`), undefined, l => lines.push(l))
   const events: string[] = []
-  const sch = scheduler({
+  const sch = scheduler({ hide: (s: string) => s,
     store, failed: () => {}, deliver: (key, task) => { if (brk.on) throw new Error('boom'); sent.push([key, task]); return 'sent' }, ready: () => 'ready', trusted: () => false,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: '/nowhere' },
     now: () => 0, soon: () => {},

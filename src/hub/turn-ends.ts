@@ -12,7 +12,7 @@ import type { RunnerCause } from '../core/runner-health.ts'
 import { rerunOf } from '../core/rerun.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { over: (t: Task, well: boolean) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; handed: (t: Task) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
+type Options = { over: (t: Task, well: boolean) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; handed: (t: Task) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean; hide: (s: string) => string }
 
 type Resume<R extends OpenTurn> = {
   known: (key: string) => boolean; send: (key: string, t: Task) => string
@@ -27,10 +27,10 @@ const withoutPings = (text: string) => safeReply(text).replace(/<@([UW][A-Z0-9]+
 
 const someoneWaitsOutside = (t: Task) => asked(t) && !t.job && (t.meta.channel === 'email' || t.meta.channel === 'whatsapp')
 
-function nothingSentLines({ tasks, wrote }: Unreplied, where: Options['where']): string[] {
+function nothingSentLines({ tasks, wrote }: Unreplied, where: Options['where'], hide: Options['hide']): string[] {
   if (silentOnPurpose(wrote)) return []
   const perThread = new Map(tasks.filter(someoneWaitsOutside).map(t => [`${t.meta.channel}:${t.meta.thread_ts}`, t]))
-  return [...perThread.values()].map(t => ownerLines.nothingSent(where(t), wrote, !!t.resumed))
+  return [...perThread.values()].map(t => ownerLines.nothingSent(where(t), hide(wrote), !!t.resumed))
 }
 
 const ranBefore = (t: Task) => t.reached === 'tools' || !!t.resumed
@@ -112,7 +112,7 @@ export function turnEnds(o: Options) {
     ended(tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped: Task[] = []) {
       for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
-      if (unreplied) nothingSentLines(unreplied, o.where).forEach(line => o.tellOwner(line))
+      if (unreplied) nothingSentLines(unreplied, o.where, o.hide).forEach(line => o.tellOwner(line))
       tasks.forEach(t => o.over(t, true))
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)

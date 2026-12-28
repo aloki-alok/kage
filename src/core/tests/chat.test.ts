@@ -324,3 +324,9 @@ test('a secret saved later is hidden too, and the same list hides the same way t
   assert.equal(maskSecrets(text, after), '[secret] and [secret]')
   assert.equal(maskSecrets(text, after), '[secret] and [secret]')
 })
+
+test('a value with spaces that runs far past the first long words is hidden whole, masked first and cut after', () => {
+  const value = Array.from({ length: 250 }, (_, i) => `pw${String(i).padStart(4, '0')}`).join(' ')
+  const before = `${'w'.repeat(500)} `.repeat(5)
+  assert.equal(maskSecrets(`${before}${value} end`, [value]), `${before}[secret] end`)
+})

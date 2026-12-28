@@ -57,7 +57,7 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; dir?: str
       load: () => undefined, save: () => {},
       threadsIn: (chat: string) => Object.keys(threads).filter(k => threads[k]!.connector === 'slack' && threads[k]!.chat === chat && !k.includes('#')),
     },
-    zone: () => 'UTC',
+    zone: () => 'UTC', hide: (s: string) => s,
     ledgers: { add: (n: string, row: string[]) => { if (n === 'promises') promises.push(row) }, text: (n: string) => n === 'promises' ? promises.map(r => ['at', ...r].join('\t')).join('\n') : o.waiting ?? `2026-11-01T00:00:00.000Z\topen\tCTEST1:1.1\t\tq1\n` },
     limits: { paused: () => paused, counts: { limitHits: 0 } }, MAX: 4, placeOf: (k: string) => `#${k}`,
     closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`),
@@ -297,4 +297,18 @@ test('a message typed in the app on the computer says so on its task, and one fr
 test('a chat in the app is never put on the allow list', () => {
   const t = owner({ threads: { 'mac:a1': { connector: 'mac', chat: 'a1', kind: 'chat' } } })
   assert.ok('refused' in t.c.relay('allow', 'mac:a1'))
+})
+
+test('a thread named from its open question hides a private value before the name is cut', () => {
+  const value = 'one value to keep hidden', places: string[] = []
+  const what = `${'word '.repeat(10)}${value}`
+  const c = ownerCommands({
+    botDm: 'DTEST', hide: (s: string) => s.replaceAll(value, '[secret]'), placeOf: () => 'a thread',
+    ledgers: { text: () => `2026-01-01T00:00:00.000Z\topen\tCTEST1:9.9\t\t${what}\n`, add: () => {} },
+    store: { conversation: () => undefined, seen: (_k: string, _c: object, place: string) => void places.push(place) },
+    limits: { paused: () => undefined }, closedTo: () => {}, noteTrust: () => {}, d: { task: () => 'sent' }, MAX: 4,
+  } as never)
+  c.tell('CTEST1:9.9', 'yes', 'card')
+  assert.equal(places.length, 1)
+  assert.doesNotMatch(places[0]!, /one va/)
 })

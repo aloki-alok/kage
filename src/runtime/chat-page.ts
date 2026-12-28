@@ -139,7 +139,7 @@ export function cardList(o: Masking & { open: () => OpenCard[]; placeOf?: (key: 
     return open.map(({ input, ...c }) => {
       const kind = c.tool === 'Bash' ? heldCommand(String(input.command ?? '')) : undefined
       const place = o.placeOf?.(c.key)
-      return { ...c, preview: mask(approvalPreview(c.tool, input)), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') && canAlwaysAllow(String(input.command ?? '')), title: mask(cardTitle(c.tool, input)), ...kind && { kind }, ...place && { place: mask(place) } }
+      return { ...c, preview: mask(approvalPreview(c.tool, input)), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') && canAlwaysAllow(String(input.command ?? '')), title: cardTitle(c.tool, input, mask), ...kind && { kind }, ...place && { place: mask(place) } }
     })
   }
 }
@@ -154,4 +154,12 @@ export function noteList(o: Masking & { list: () => OwnerNote[]; keys: () => str
 export const masker = (o: Masking, keys: string[]) => {
   const known = knownTo(o, keys)
   return (s: string) => maskSecrets(s, known)
+}
+
+export function oncePerRun(build: () => (s: string) => string): (s: string) => string {
+  let mask: ((s: string) => string) | undefined
+  return s => {
+    if (!mask) { mask = build(); queueMicrotask(() => { mask = undefined }) }
+    return mask(s)
+  }
 }
