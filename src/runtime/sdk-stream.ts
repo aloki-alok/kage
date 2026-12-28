@@ -255,7 +255,7 @@ function stopEnded(o: Hub['o'], live: Live, by: string) {
 
 function cutRead(o: Hub['o'], key: string, s: Session, t: Turn, queued: SDKUserMessage[]): SDKUserMessage[] {
   const gone = s.turn.filter(x => !queued.some(q => q.uuid === x.uuid))
-  const read = gone.filter(x => x.uuid === t.started || x.read || (!x.mid && !x.waits))
+  const read = gone.filter(x => x.uuid === t.started || x.read || x.begun || (!x.mid && !x.waits))
   s.turn = s.turn.filter(x => !read.includes(x))
   const tasks = read.map(x => x.task)
   if (tasks.length) o.onExit?.(key)
