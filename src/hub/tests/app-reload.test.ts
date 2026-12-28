@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appReload, reloadApp } from '../app-reload.ts'
+import { appReload, pageRebuild, rebuildPage, reloadApp } from '../app-reload.ts'
+import { codeOf } from '../../runtime/app-build.ts'
 import { holdControl, type Told } from '../../runtime/app-control.ts'
 import { appToken } from '../../runtime/owner-key.ts'
 
@@ -55,5 +56,49 @@ test('the hub asks for a reload, never for an open, so an app closed meanwhile s
   const app = await holdControl(dir, appToken(key), async () => ({ code: 'old', port: 1, talking: false }))
   t.after(() => { app?.close() })
   await reloadApp(dir, dir, key).run(0)
+  assert.equal(readFileSync(ran, 'utf8'), 'reload')
+})
+
+function page(o: { told?: Told | 'silent'; settled?: boolean; works?: boolean } = {}) {
+  const w = { told: { code: 'new', port: 1, talking: false } as Told | 'silent' | undefined, settled: true, works: true, source: 'two', built: 'one', builds: 0, ...o }
+  const job = pageRebuild({ settled: () => w.settled, onDisk: () => 'new', app: async () => w.told, unbuilt: () => w.source === w.built ? undefined : w.source, build: async () => { w.builds++; if (w.works) w.built = w.source } })
+  return Object.assign(w, { look: async (times = 1) => { for (let i = 0; i < times; i++) await job.run(0) } })
+}
+
+test('an update that only changes the screens rebuilds them, once for each update', async () => {
+  const w = page()
+  await w.look(3)
+  assert.equal(w.builds, 1)
+  w.source = 'three'
+  await w.look(3)
+  assert.equal(w.builds, 2)
+})
+
+test('the screens are not rebuilt in a call, for a closed app, or before Kage and the app run the new code', async () => {
+  for (const o of [{ told: { code: 'new', port: 1, talking: true } }, { told: { code: 'new', port: 1 } }, { told: undefined }, { told: 'silent' as const }, { told: { refused: true } }, { told: { code: 'old', port: 1, talking: false } }, { settled: false }]) {
+    const w = page(o)
+    await w.look(2)
+    assert.equal(w.builds, 0, JSON.stringify(o))
+  }
+})
+
+test('screens that will not build are tried a few times, then again after the next update', async () => {
+  const w = page({ works: false })
+  await w.look(20)
+  assert.equal(w.builds, 5)
+  Object.assign(w, { source: 'three', works: true })
+  await w.look(3)
+  assert.equal(w.builds, 6)
+})
+
+test('the hub sees changed screens on disk and asks the app to reload', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-page-hub-')), ran = join(dir, 'ran'), key = 'c3'.repeat(32), entry = join(dir, 'src/cli/app.ts')
+  mkdirSync(join(dir, 'src/cli'), { recursive: true })
+  mkdirSync(join(dir, 'app'))
+  writeFileSync(join(dir, 'app/package.json'), '{}')
+  writeFileSync(entry, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(ran)}, process.argv[2])\n`)
+  const app = await holdControl(dir, appToken(key), async () => ({ code: codeOf(entry), port: 1, talking: false }))
+  t.after(() => { app?.close() })
+  await rebuildPage(dir, dir, key).run(0)
   assert.equal(readFileSync(ran, 'utf8'), 'reload')
 })

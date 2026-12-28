@@ -25,3 +25,11 @@ export function reloadApp(dir: string, code: string, ownerKey: string): Job {
   const entry = join(code, 'src/cli/app.ts'), onDisk = () => codeOf(entry)
   return appReload({ hub: onDisk(), onDisk, app: () => askApp(dir, ownerKey), start: () => startApp(code, 'reload', 'after an update') })
 }
+
+export function pageRebuild(_: { settled: () => boolean; onDisk: () => string; app: () => Promise<Told | 'silent' | undefined>; unbuilt: () => string | undefined; build: () => Promise<void> }): Job {
+  return { name: 'app page', every: 60_000, run: () => {} }
+}
+
+export function rebuildPage(_dir: string, _code: string, _ownerKey: string): Job {
+  return { name: 'app page', every: 60_000, run: () => {} }
+}
