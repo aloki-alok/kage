@@ -1,4 +1,6 @@
-import { askHub, notRunning } from './home.ts'
+import { refusedLine } from '../core/board.ts'
+import { askHub, inTerminal, notRunning } from './home.ts'
+import { errVoice } from './voice.ts'
 
 export function die(line: string): never { console.error(line); process.exit(1) }
 export const ownerOnly = (why: string) => { if (process.env.KAGE_CLAUDE) die(`This shell runs inside Kage: ${why}`) }
@@ -8,4 +10,11 @@ const askRunning = <R>(question: object, unanswered: (e: Error) => R) => askHub<
 export async function askOrDie<R extends { refused?: string }>(question: object, failed: string, done: (r: R) => unknown, why = (_: Error) => 'Kage did not answer'): Promise<R> {
   const r = await askRunning<R>(question, e => ({ refused: why(e) }) as R)
   return done(r) ? r : die(`${failed}: ${r.refused}.`)
+}
+
+export async function askForText(question: object, command: string) {
+  const silent = () => die(errVoice.says(`I'm not answering. If I run older code, kage restart picks up ${command}.`))
+  const r = await askRunning<{ text?: string; refused?: string }>(question, silent)
+  if (typeof r.refused === 'string') die(refusedLine(r.refused, inTerminal))
+  return { text: r.text, older: `The hub runs older code: kage restart picks up ${command}.` }
 }
