@@ -120,10 +120,7 @@ test('a socket nothing answers on', async () => {
   await Promise.all(VERBS.map(async line => {
     const r = await w.run(line)
     if (line === 'trust revoke T1' || line === 'update') assert.deepEqual(r, fail('Kage did not answer: down'), line)
-    else if (line === 'relay list') {
-      assert.equal(r.code, 1)
-      assert.match(r.err, /^Kage did not answer: connect E\w+ .*router\.sock\n$/)
-    } else assert.deepEqual(r, NOT_RUNNING, line)
+    else assert.deepEqual(r, NOT_RUNNING, line)
   }))
 })
 
@@ -143,14 +140,14 @@ test('a hub that hangs up', async t => {
   const w = await hub(t, 'hangup')
   await Promise.all(Object.entries(GONE).map(async ([line, [want]]) => assert.deepEqual(await w.run(line), want, line)))
   assert.deepEqual(await w.run('update'), fail('Kage did not answer: down'))
-  assert.deepEqual(await w.run('relay list'), ok(''))
+  assert.deepEqual(await w.run('relay list'), NOT_RUNNING)
 })
 
 test('a hub that stays silent', async t => {
   const w = await hub(t, 'silent')
   await Promise.all([
     ...Object.entries(GONE).map(async ([line, [, want]]) => assert.deepEqual(await w.run(line), want, line)),
-    w.run('relay list', {}, 8000).then(r => assert.deepEqual(r, { code: 'killed', out: '', err: '' })),
+    w.run('relay list', {}, 8000).then(r => assert.deepEqual(r, fail('Kage did not answer.'))),
   ])
 })
 
