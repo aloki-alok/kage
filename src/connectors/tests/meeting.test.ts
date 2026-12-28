@@ -105,6 +105,7 @@ test('a transcript with no thread to go in is not accepted, so its sender keeps 
   try {
     t.failPosts()
     assert.equal((await t.send(body('A'))).status, 503)
+    assert.equal((await t.send(body('A'))).status, 503)
     assert.deepEqual([t.tasks, t.told.length], [[], 1])
     t.failPosts(false)
     assert.equal((await t.send(body('A'))).status, 202)
