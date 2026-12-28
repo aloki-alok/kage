@@ -224,7 +224,7 @@ sentence() { [[ $1 == kage\ * ]] && printf %s "$1" || printf %s "$(printf %s "${
 
 update_by_asking_the_hub() {
   local out head new packages subjects=""
-  out="$(node src/cli/update.ts "$@")" || exit 1
+  out="$(node src/cli/update.ts "$@")" || exit
   head="${out%%$'\n'*}"
   [[ $head != current ]] || { says "I'm already on the newest version."; return; }
   read -r _ _ new packages <<<"$head"

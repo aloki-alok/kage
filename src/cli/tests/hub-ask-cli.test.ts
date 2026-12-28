@@ -107,7 +107,7 @@ test('bad arguments that are only read once the hub is there', async t => {
   assert.deepEqual(w.asked, [])
 })
 
-const VERBS = ['away on', 'post dm hi', 'schedule rm j1', 'stop C1:5.5', 'tell C1:5.5 hi', 'thread-meta pin C1:5.5', 'kagelet-act run watcher', 'trust revoke T1', 'relay list', 'update', 'call']
+const VERBS = ['away on', 'post dm hi', 'schedule rm j1', 'stop C1:5.5', 'tell C1:5.5 hi', 'thread-meta pin C1:5.5', 'kagelet-act run watcher', 'trust revoke T1', 'trust add U1 step x', 'relay list', 'update', 'call']
 
 test('with no hub socket every verb but update says Kage is not running', async () => {
   const w = folder()
@@ -117,11 +117,7 @@ test('with no hub socket every verb but update says Kage is not running', async 
 test('a socket nothing answers on', async () => {
   const w = folder()
   writeFileSync(join(w.dir, 'router.sock'), '')
-  await Promise.all(VERBS.map(async line => {
-    const r = await w.run(line)
-    if (line === 'trust revoke T1' || line === 'update') assert.deepEqual(r, fail('Kage did not answer: down'), line)
-    else assert.deepEqual(r, NOT_RUNNING, line)
-  }))
+  await Promise.all(VERBS.map(async line => assert.deepEqual(await w.run(line), NOT_RUNNING, line)))
 })
 
 const GONE: Record<string, [hangup: Ran, silent: Ran]> = {

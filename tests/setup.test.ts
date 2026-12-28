@@ -304,6 +304,11 @@ describe('kage update inside a Kage session goes through the hub and prints the 
     assert.equal(bad.code, 1)
     assert.match(bad.out, /This checkout has local changes/)
   })
+  test('with no hub it says Kage is not running and exits 3', async () => {
+    const r = await world().run(['update'], '', { KAGE_CLAUDE: '1' })
+    assert.equal(r.code, 3, r.out)
+    assert.match(r.out, /I'm not running\. Start me with kage start\./)
+  })
 })
 
 test('setup run again keeps the saved name when the person presses Enter', async () => {
