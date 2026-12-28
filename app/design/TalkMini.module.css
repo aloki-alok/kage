@@ -3,3 +3,5 @@
 .mini:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
 .mini [role=timer] { padding: 0; background: none; }
 .waiting { color: var(--text-2); }
+.still { display: none; }
+@media (prefers-reduced-motion: reduce) { .still { display: grid; } }

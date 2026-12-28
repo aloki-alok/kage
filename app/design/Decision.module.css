@@ -51,6 +51,8 @@
 @media (hover: hover) and (pointer: fine) {
   button.head:hover b { color: var(--text); }
   .decision:not([data-open]) .head:hover { background: var(--fill); }
+  .undo:hover { background: color-mix(in oklab, var(--fill-strong), var(--text) 8%); }
+  .own button:hover:not([aria-disabled=true]) { background: color-mix(in oklab, var(--accent) 88%, var(--text)); }
   .choice:hover:not(:disabled, [aria-disabled=true]) { background: color-mix(in oklab, var(--answer) 92%, var(--text)); }
   .foot :is(a, button):hover { color: var(--text); background: var(--fill); }
 }

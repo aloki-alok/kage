@@ -43,6 +43,7 @@
 .offer:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .offer:active { transform: scale(0.96); transition: transform var(--press); }
 @media (hover: hover) and (pointer: fine) { .offer:hover { background: var(--primary-hover); } }
+@media (hover: hover) and (pointer: fine) { .send:hover:not(:disabled, [aria-disabled=true]) { background: var(--primary-hover); } .stop:hover:not([aria-disabled=true]) { background: var(--fill); color: var(--text); } }
 @media (pointer: coarse) {
   .field { min-height: 44px; padding: 10px var(--s-1); }
   .send, .talk { position: relative; margin-bottom: 2px; } .stop { position: relative; margin-bottom: 6px; }
