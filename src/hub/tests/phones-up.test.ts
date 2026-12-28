@@ -59,6 +59,17 @@ test('an app that is slow to answer once is left running, so a call on it is not
   assert.equal(w.started, 0)
 })
 
+test('an app that was just brought back is also given a second look before the next restart', async () => {
+  const w = world({ up: true })
+  await w.look()
+  w.up = false
+  await w.look(2)
+  assert.deepEqual([w.started, w.up], [1, true])
+  w.up = false
+  await w.look()
+  assert.equal(w.started, 1)
+})
+
 test('a start that fails is tried a few times, then left alone, and the owner hears it once', async () => {
   const w = world({ startWorks: false })
   await w.look(20)
