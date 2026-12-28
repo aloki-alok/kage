@@ -111,22 +111,22 @@ const cases: Pinned[] = [
   [() => L.smsReplyFailed('SMS contact 7', '21610'), 'A text reply to SMS contact 7 did not go out: the SMS provider said 21610.', 'incident', 'now', false],
 ]
 
-const builtElsewhere: [id: Parameters<typeof ownerNotice>[0], kind: NoticeKind, reach: Reach, parks: boolean][] = [
-  ['startFailed', 'incident', 'now', false],
-  ['failuresRepeat', 'incident', 'log', false],
-  ['doctorFailing', 'setup', 'now', false],
-  ['doctorRecovered', 'update', 'log', false],
-  ['dailyRoundup', 'notice', 'now', true],
-  ['weeklyRetro', 'notice', 'roundup', true],
-  ['probeFailing', 'incident', 'log', false],
-  ['probeRefused', 'incident', 'now', false],
-  ['watchDone', 'result', 'roundup', true],
-  ['whatsappDown', 'incident', 'now', false],
-  ['whatsappBack', 'update', 'log', false],
-  ['scopesMissing', 'setup', 'now', false],
-  ['updated', 'update', 'roundup', false],
-  ['diskLow', 'incident', 'now', false],
-]
+const builtElsewhere: Record<Parameters<typeof ownerNotice>[0], [kind: NoticeKind, reach: Reach, parks: boolean]> = {
+  startFailed: ['incident', 'now', false],
+  failuresRepeat: ['incident', 'log', false],
+  doctorFailing: ['setup', 'now', false],
+  doctorRecovered: ['update', 'log', false],
+  dailyRoundup: ['notice', 'now', true],
+  weeklyRetro: ['notice', 'roundup', true],
+  probeFailing: ['incident', 'log', false],
+  probeRefused: ['incident', 'now', false],
+  watchDone: ['result', 'roundup', true],
+  whatsappDown: ['incident', 'now', false],
+  whatsappBack: ['update', 'log', false],
+  scopesMissing: ['setup', 'now', false],
+  updated: ['update', 'roundup', false],
+  diskLow: ['incident', 'now', false],
+}
 
 const factsOf = (text: string) => [noticeKind(text), reachOf(text), parkable(text)]
 
@@ -140,7 +140,9 @@ test('each owner line reads exactly as the line it replaced, with its kind, its 
 })
 
 test('each line built elsewhere keeps its kind, its reach and whether a person is waiting', () => {
-  for (const [id, ...facts] of builtElsewhere) assert.deepEqual(factsOf(ownerNotice(id, `pinned ${id}`)), facts, id)
+  for (const [id, facts] of Object.entries(builtElsewhere)) {
+    assert.deepEqual(factsOf(ownerNotice(id as keyof typeof builtElsewhere, `pinned ${id}`)), facts, id)
+  }
 })
 
 test('a line the catalog wrote is known by its id, so a post of it counts under that id; any other text is other (#242)', () => {

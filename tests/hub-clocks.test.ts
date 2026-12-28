@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { chmodSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import { join } from 'node:path'
+import { freePort } from '../src/runtime/tests/phone-door-setup.ts'
 import { emptyInstall, until } from './local-hub.ts'
 
 const ROUTER = new URL('../src/hub/router.ts', import.meta.url).pathname
@@ -49,13 +49,6 @@ async function clocksOf({ config = {}, secrets, env = {} }: Setup) {
   assert.ok(out.indexOf('[jobs] ') < out.indexOf('[kage] listening as '), 'the jobs start before the hub listens')
   return JSON.parse(listed[0]!.slice('[jobs] '.length)) as [string, number][]
 }
-
-const freePort = () => new Promise<number>(ok => {
-  const server = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = server.address() as { port: number }
-    server.close(() => ok(port))
-  })
-})
 
 function expected(on: { autoUpdate: boolean; whatsappMinutes?: number; sdk: boolean; telemetry: boolean }): [string, number][] {
   return [
