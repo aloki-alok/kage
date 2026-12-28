@@ -47,6 +47,7 @@ export type Session = {
   allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
+  asked?: number | undefined
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
 }
 
@@ -165,6 +166,7 @@ function sendTo({ o }: Hub, live: Live) {
     if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; s.asks.get(m.request_id)?.(m.behavior); return }
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     s.allHere = typedHere(m) && s.allHere !== false
+    if (answered) s.asked = Date.now()
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
@@ -190,6 +192,7 @@ function openOrReport(h: Hub, key: string, s: Session, carried?: SDKUserMessage[
 function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const { o } = h
   const carries = carried.length > 0
+  if (!carries) s.asked = Date.now()
   const inbox = makeInbox(carried)
   const full = s.ownerTools
   const resumed = o.hasTranscript(s.id)

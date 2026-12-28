@@ -3339,3 +3339,57 @@ describe('the word for how a turn ended', () => {
     t.s.runner.stop('C1:5.5')
   })
 })
+
+describe('the first output line', () => {
+  const said = (extra: object = {}) => ({ type: 'assistant', parent_tool_use_id: null, message: { content: [] }, ...extra })
+  const state = (value: string) => ({ type: 'system', subtype: 'session_state_changed', state: value })
+  function watch(t: import('node:test').TestContext, o: Parameters<typeof setup>[0] = {}) {
+    let now = 1_000_000
+    t.mock.method(Date, 'now', () => now)
+    const logged = t.mock.method(console, 'error', () => {})
+    const lines = () => logged.mock.calls.map(c => c.arguments.join(' ')).filter(l => l.includes('first output')).map(l => l.slice(l.indexOf('first output')))
+    return { run: setup(o), lines, pass: (ms: number) => { now += ms } }
+  }
+  test('counts from the hand-off, and says whether the session was new or warm', async t => {
+    const { run, lines, pass } = watch(t)
+    run.d.task('C1:5.5', run.task(), 0)
+    pass(700)
+    await tick()
+    const first = run.sdk.runs[0]!
+    pass(500)
+    first.emit(said({ parent_tool_use_id: 'sub' }))
+    first.emit(said({ error: 'server_error' }))
+    await tick()
+    assert.deepEqual(lines(), [])
+    first.emit(state('running'))
+    first.emit(said())
+    first.emit(said())
+    await tick()
+    assert.deepEqual(lines(), ['first output C1:5.5 1200 ms, new session'])
+    first.emit({ type: 'result', total_cost_usd: 1 })
+    first.emit(state('idle'))
+    await tick()
+    pass(60_000)
+    run.d.task('C1:5.5', run.task(), 1)
+    await tick()
+    pass(300)
+    first.emit(said())
+    await tick()
+    assert.equal(lines()[1], 'first output C1:5.5 300 ms, warm session')
+    run.s.runner.stop('C1:5.5')
+  })
+  test('says resumed for a thread whose transcript is on disk, and nothing for a message added mid-turn', async t => {
+    const { run, lines, pass } = watch(t, { transcript: true, saved: { 'C1:5.5': '00000000-0000-4000-8000-000000000000' } })
+    run.d.task('C1:5.5', run.task(), 0)
+    await tick()
+    const first = run.sdk.runs[0]!
+    first.emit(state('running'))
+    pass(400)
+    run.d.task('C1:5.5', run.task(), 1)
+    pass(100)
+    first.emit(said())
+    await tick()
+    assert.deepEqual(lines(), ['first output C1:5.5 500 ms, resumed session'])
+    run.s.runner.stop('C1:5.5')
+  })
+})
