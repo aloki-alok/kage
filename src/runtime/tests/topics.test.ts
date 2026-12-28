@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { failedReader, previewReader, topicReader } from '../topics.ts'
+import { failedReader, previewCut, previewReader, topicReader } from '../topics.ts'
 
 test('a session whose transcript appears after its row gets its topic on a later look (#257 review)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-topics-'))
@@ -28,9 +28,9 @@ test('the preview is the last line Kage spoke, and it follows new lines', () => 
   const note = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Working on it now' }] } })
   const reply = JSON.stringify({ type: 'assistant', timestamp: new Date(8000).toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__kage__reply', input: { text: 'Checks are green. Merging now.' } }] } })
   writeFileSync(join(dir, 's2.jsonl'), [ask, note].join('\n') + '\n')
-  assert.deepEqual(previewOf('s2'), { preview: 'Working on it now', replyAt: 0 })
+  assert.deepEqual(previewOf('s2'), { line: 'Working on it now', replyAt: 0 })
   writeFileSync(join(dir, 's2.jsonl'), [ask, note, reply].join('\n') + '\n')
-  assert.deepEqual(previewOf('s2'), { preview: 'Checks are green. Merging now.', replyAt: 8000 })
+  assert.deepEqual(previewOf('s2'), { line: 'Checks are green. Merging now.', replyAt: 8000 })
   assert.equal(previewOf('missing'), undefined)
 })
 
@@ -49,16 +49,10 @@ test('a session whose last step failed with nothing after it reads failed, and a
 })
 
 test('a preview cut to length never ends in half an emoji name', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-cut-'))
-  const previewOf = previewReader(dir)
-  const said = (id: string, text: string) => {
-    writeFileSync(join(dir, `${id}.jsonl`), ['{}', JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })].join('\n') + '\n')
-    return previewOf(id)?.preview
-  }
   const pad = 'x'.repeat(84)
-  assert.equal(said('a', `${pad} :beetle: later`), pad)
-  assert.equal(said('b', `${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
-  assert.equal(said('c', `${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
+  assert.equal(previewCut(`${pad} :beetle: later`), pad)
+  assert.equal(previewCut(`${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
+  assert.equal(previewCut(`${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
 })
 
 test('the first look at many long chats is spread over a few looks, so it never holds the hub', () => {
