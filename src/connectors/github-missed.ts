@@ -40,6 +40,7 @@ export function missedEvents(o: Options) {
       if (!o.inbox.take(source, 'github', JSON.stringify({ type: d.event, body }))) continue
       ran++
       await o.run(d.event, body, source).catch(e => log('github missed event failed', source, e))
+      waiting ||= !heard(d.guid)
     }
     if (ran) log(`github: read ${ran} event${ran === 1 ? '' : 's'} that GitHub could not deliver`)
     return !waiting

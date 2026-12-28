@@ -145,7 +145,7 @@ function startGithub(o: Options) {
     post: (text, thread) => bot.chat.postMessage({ channel: slack.ids.botDm, text, ...(thread && { thread_ts: thread }) }).then(r => r.ts, e => { log('github post failed', e); return undefined }),
     deliver: (c, task, place) => deliver(c, task, place),
     notify: text => void o.say(text),
-    perHour: gh.perHour || 20, inbox,
+    perHour: gh.perHour || 20, inbox, untake: source => store.untake(source),
     ...(approve && { approve }),
     ...(fix && { fix }),
   }) : undefined

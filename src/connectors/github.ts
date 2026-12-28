@@ -31,6 +31,7 @@ type Options = {
   answerMs?: number
   missed?: ReturnType<typeof appDeliveries>
   inbox: Inbox
+  untake: (source: string) => void
   approve?: { policyRepo: string; call?: (installation: number) => GithubCall }
   fix?: { mode: FixMode; perPr: number; call?: (installation: number) => GithubCall }
 }
@@ -39,7 +40,8 @@ type Installed = { action?: string; installation?: { id: number; account?: { log
 type Mention = NonNullable<ReturnType<typeof githubMention>>
 type Headed = Pick<Mention, 'thread' | 'headline' | 'url'>
 type State = { failed: (e: unknown) => void; inst: ReturnType<typeof installs>; threads: Record<string, string>; cap: ReturnType<typeof hourCap>; approver?: ReturnType<typeof approver>; fixer?: ReturnType<typeof fixer>; fixTold: Set<string>; fixPulls: Record<string, number>; tagged: Record<string, { chat: string; installation: number }> }
-type Run = (type: string, body: string, source?: string) => Promise<boolean>
+type Run = (type: string, body: string, source: string | undefined, comesBack: () => boolean) => Promise<boolean>
+class NotListed extends Error {}
 
 const SWEEP_MS = 3_600_000
 const COMMENT_MAX = 60_000
@@ -60,14 +62,18 @@ export function connectGithub(o: Options) {
   void inst.listed().then(sweepAll)
   const sweeps = setInterval(() => void inst.retry().then(sweepAll), SWEEP_MS)
   sweeps.unref()
-  const run = async (type: string, body: string, source?: string) => {
-    const took = await handle(type, body, source).catch(e => { if (source) o.inbox.failed(source); throw e })
+  const run: Run = async (type, body, source, comesBack) => {
+    const took = await handle(type, body, source).catch(e => {
+      if (source && e instanceof NotListed && comesBack()) o.untake(source)
+      else if (source) o.inbox.failed(source)
+      throw e
+    })
     if (source) o.inbox.handled(source)
     return took
   }
   const server = listen(githubRoute(o, run, st.failed), o.port)
-  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run, relist: inst.relist }).start() : () => {}
-  const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source) }
+  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run: (type, body, source) => run(type, body, source, () => true), relist: inst.relist }).start() : () => {}
+  const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source, () => false) }
   const comment = (key: string, text: string) => commentOn(o, st, key, text)
   const commentTagged = (key: string, text: string) => commentTaggedOn(o, st, key, text)
   return { listening: server.listening, installations: st.inst.count, replay, comment, commentTagged, tagWaits: (key: string) => key in st.tagged, close: () => { clearInterval(sweeps); stopLooking(); server.close() } }
@@ -105,6 +111,7 @@ function installs(o: Options) {
       if (known && !allowed.size && Date.now() - askedAt > 30_000) { askedAt = Date.now(); listed = refresh() }
       return known ? allowed.size : undefined
     },
+    known: () => known,
     has: (id: number) => allowed.has(id),
     ids: () => [...allowed],
     changed(p: Installed) {
@@ -126,6 +133,7 @@ async function handleOne(o: Options, st: State, type: string, body: string, sour
   const e = githubMention(type, payload, { slug: o.app.slug, ownerId: o.ownerId })
   if (!e) return approved || fixing
   await st.inst.listed()
+  if (!st.inst.known()) throw new NotListed(`GitHub would not list the app's installations, so ${e.thread} cannot be checked yet`)
   if (e.installation === undefined || !st.inst.has(e.installation)) { log(`github dropped ${e.thread}: installation ${e.installation ?? 'none'} is not on ${o.accounts.join(', ')}`); return false }
   const now = Date.now()
   if (st.cap.full(now)) {
@@ -264,9 +272,9 @@ function githubRoute(o: Options, run: Run, tell: (e: unknown) => void): Paramete
       if (source && !o.inbox.take(source, 'github', JSON.stringify({ type, body }))) { res.writeHead(202).end(); return }
       const answer = (status: number) => { if (!res.headersSent) res.writeHead(status).end() }
       const slow = setTimeout(() => answer(202), o.answerMs ?? ANSWER_MS)
-      run(type, body, source)
+      run(type, body, source, () => !!source && !res.headersSent)
         .then(took => answer(took ? 202 : 204))
-        .catch(e => { failed(e); answer(500) })
+        .catch(e => { if (e instanceof NotListed && !res.headersSent) log('github event sent back', e); else failed(e); answer(500) })
         .finally(() => clearTimeout(slow))
     })()
   }
