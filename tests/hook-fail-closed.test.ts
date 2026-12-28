@@ -11,10 +11,13 @@ const run = (pluginRoot: string, input: string, env: Record<string, string> = {}
   spawnSync('sh', ['-c', command], { input, encoding: 'utf8', env: { PATH: process.env.PATH!, CLAUDE_PLUGIN_ROOT: pluginRoot, KAGE_ENV: join(tmpdir(), 'kage-no-such-env'), ...env } })
 const call = (tool_name: string) => JSON.stringify({ tool_name, tool_input: {} })
 
-test('a missing guard script blocks the call with exit 2 and a restart hint', () => {
-  const r = run(mkdtempSync(join(tmpdir(), 'kage-hook-')), call('Write'))
+test('a missing guard script blocks a call in a Kage thread with exit 2 and a restart hint', () => {
+  const r = run(mkdtempSync(join(tmpdir(), 'kage-hook-')), call('Write'), { KAGE_THREAD: 't1' })
   assert.equal(r.status, 2)
   assert.match(r.stderr, /restart the Claude Code session/i)
+})
+test('a missing guard script leaves a session outside Kage alone, since the guard checks nothing there', () => {
+  assert.equal(run(mkdtempSync(join(tmpdir(), 'kage-hook-')), call('Write')).status, 0)
 })
 test('a guard that crashes on bad input blocks with exit 2 and a restart hint', () => {
   const r = run(ROOT, 'not json', { KAGE_THREAD: 't1', HOME: tmpdir() })

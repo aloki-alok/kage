@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,14 +15,6 @@ test('the tmux hook runs for every tool, so file reads and the shell reach the s
   const { hooks } = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'))
   const matcher = new RegExp(`^(?:${hooks.PreToolUse[0].matcher === '*' ? '.*' : hooks.PreToolUse[0].matcher})$`)
   for (const t of ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'mcp__any__tool']) assert.ok(matcher.test(t), t)
-})
-
-test("a hook that cannot load blocks a Kage thread and never the owner's own sessions", () => {
-  const { hooks } = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'))
-  const command = hooks.PreToolUse[0].hooks[0].command as string
-  const exit = (env: Record<string, string>) => spawnSync('sh', ['-c', command], { input: '{}', env: { PATH: process.env.PATH!, CLAUDE_PLUGIN_ROOT: join(conf, 'gone'), ...env } }).status
-  assert.equal(exit({ KAGE_THREAD: 'C1:1.2' }), 2)
-  assert.equal(exit({}), 0)
 })
 
 test('with no sender file the hook still checks, as for a teammate: the token file stays closed', () => {
