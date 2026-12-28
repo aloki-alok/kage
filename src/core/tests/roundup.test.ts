@@ -44,3 +44,8 @@ test('a first line that only introduces the news takes the next line with it', (
 test('a headline reads on past every opening line that ends in a colon', () => {
   assert.match(roundupNote([{ at: 1, from: 'job a', text: 'Queue watch:\nLast 24 h:\n• 3 calls were stuck.\nMore below.' }])!.text, /1\. Queue watch: Last 24 h: 3 calls were stuck\.\n/)
 })
+
+test('a passed check comes after news, however new it is', () => {
+  const note = roundupNote([{ ...kept('job a', 'Credits ran out.', 1), about: 'news' }, { ...kept('job b', 'No problems.', 2), about: 'all_fine' }])!
+  assert.deepEqual(note.text.split('\n').slice(1, 3), ['1. Credits ran out.', '2. No problems.'])
+})

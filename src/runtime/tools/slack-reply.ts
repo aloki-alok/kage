@@ -8,10 +8,11 @@ import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import { pullLink } from '../../core/handled.ts'
 import { isLearnable, savedLine } from '../../core/trust.ts'
 import { trustVerdict, typedAsk } from './trust-ask.ts'
+import { ABOUTS } from '../../core/roundup.ts'
 import { keptForRoundup, ownerReplyTooLong } from './owner-reply.ts'
 import { isOffSlack, type OffSlack } from '../../core/conversations.ts'
 
-type ReplyArgs = { alert?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string }
+type ReplyArgs = { about?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string }
 
 const MARKS = { ack: '', question: 'scroll', answer: 'dagger_knife', done: 'crossed_swords' } as const
 const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once about this in this thread and they replied, so their messages since are the answer, or you asked three things here today. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting. For that step, say that nothing is done yet and ask for their yes in the reply itself: what it does, how much, on what, the cost and who pays. Tag the owner if the thread is not theirs.'
@@ -39,7 +40,7 @@ export function replyTool(c: ToolContext): KageTool {
       stops_job: s.optional().describe('With waiting and waiting_on "owner", when you ask whether to stop one scheduled job of this thread: its id. If the owner never answers, Kage pauses that job and tells them how to bring it back.'),
       on_issue: z.boolean().optional().describe('Only while a GitHub tag waits in this thread. true on the one reply that answers it: Kage also posts that reply on the public issue. false on any other reply that finishes something: it stays in Slack.'),
       ...c.o.calm?.on() && {
-        alert: s.optional().describe('Only on a scheduled run that posts in the owner\'s DM. Such a post waits for the daily roundup unless this says, in a few words, what the owner must do now or what is broken for customers now, or that this very post is what they asked to get at this time (a lesson, a reminder). A daily report, a check that passed, a number that moved and trouble you can fix yourself are never alerts.'),
+        about: z.enum(ABOUTS).optional().describe('Needed on every post of a scheduled run in the owner\'s DM. customers_hurt: something is broken for customers now, also when you phoned somebody about it. needs_owner: the owner must do something now. asked_for: this very post is what they asked to get at this time (a lesson, a reminder). These three post at once. news: something changed and nobody has to act now, such as a daily report with a change in it, a number that moved, or trouble you can fix yourself. all_fine: a check that passed or a report with nothing to act on. These two wait for the daily roundup.'),
         detail: z.boolean().optional().describe('In the owner\'s DM: true only when the owner\'s own message asked for the detail, a list, a draft or a document. Without it a reply there is about 40 words, and one over 60 is not sent.'),
       },
       wide: z.boolean().optional().describe('true only for a log or code where wrapped lines are fine. Never for a table.'),

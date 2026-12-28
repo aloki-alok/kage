@@ -18,6 +18,7 @@ import { postedBy } from '../core/ledgers.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import type { Ledgers } from './ledger.ts'
 import { layoutRefusal, ownerPost, safeReply, secretRefusal, splitForSlack, type Signer } from '../core/outbound.ts'
+import type { About } from '../core/roundup.ts'
 import type { Task } from '../core/task.ts'
 import type { AskOwner, Manage } from './kagelets/manager.ts'
 import type { kageletMemory } from './kagelets/memory.ts'
@@ -130,7 +131,7 @@ type SessionOptions = {
   follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
-  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string) => boolean; more: (line?: number) => string }; onChange?: (channel: string, ts: string) => void; waSelf?: () => string | undefined
+  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string, about?: About) => boolean; more: (line?: number) => string }; onChange?: (channel: string, ts: string) => void; waSelf?: () => string | undefined
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string; handedOnly: () => boolean
   dreaming?: string
