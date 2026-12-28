@@ -14,6 +14,7 @@ import { markReached, mayRerun } from '../core/rerun.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 import { turnOutcome, type TurnFacts } from '../core/events.ts'
 import { answersInThread } from '../core/blocks.ts'
+import { toolsThat } from '../core/tool-table.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -84,7 +85,7 @@ function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   }
 }
 
-const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|take_over_chat|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
+const POSTS = new RegExp(`^mcp__.+__(${toolsThat(r => !!r.posts).join('|')}|\\w*send_message|\\w*add_reaction)$`)
 
 function repliesOrTellsOwner(tool: string, input: unknown, ownerIds: readonly string[]): boolean {
   const { to, channel_id, stop } = (input ?? {}) as { to?: string; channel_id?: string; stop?: boolean }

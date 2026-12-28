@@ -2,9 +2,8 @@ import type { FollowDesk } from '../core/follow.ts'
 import { senderOf, type Sender } from '../core/gate.ts'
 import { ownerPost, safeReply, splitForSlack } from '../core/outbound.ts'
 import type { Task } from '../core/task.ts'
+import { ruleOf } from '../core/tool-table.ts'
 import type { KageTool } from './kage-tools.ts'
-
-const CLOSED = new Set(['send_file', 'make_canvas', 'link_issue', 'schedule'])
 
 export type FollowedPlace = { heard(m: Task): void; task(): Task | undefined; in(channel: string): Task | undefined }
 
@@ -26,9 +25,9 @@ export function followedPlace(turn: (() => Task[]) | undefined, turnSender: () =
   }
 }
 
-export const closedIn = (place: FollowedPlace, ownerActs: (a: Record<string, unknown>) => boolean) => (tool: KageTool): KageTool => !CLOSED.has(tool.name) && tool.name !== 'message_people' ? tool : {
+export const closedIn = (place: FollowedPlace, ownerActs: (a: Record<string, unknown>) => boolean) => (tool: KageTool): KageTool => !ruleOf(tool.name)?.whereCarriedOn ? tool : {
   ...tool,
-  run: async args => place.task() && !(tool.name === 'message_people' && ownerActs(args)) ? { isError: true, text: 'refused: you carry on this conversation for the owner, so only reply posts here, in words. For anything else, tell the owner with reply private=true' } : tool.run(args),
+  run: async args => place.task() && !(ruleOf(tool.name)?.whereCarriedOn === 'owner only' && ownerActs(args)) ? { isError: true, text: 'refused: you carry on this conversation for the owner, so only reply posts here, in words. For anything else, tell the owner with reply private=true' } : tool.run(args),
 }
 
 export async function clearFor(desk: FollowDesk | undefined, task: Task, text: string): Promise<string | undefined> {
