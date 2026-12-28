@@ -1,10 +1,12 @@
 import { runTrust } from '../core/cron.ts'
-import { liveTools, needsChanges } from '../core/job-needs.ts'
+import { connectorsBack, liveTools, needsChanges } from '../core/job-needs.ts'
 import { NAMED_JOBS as NAMED, ownerLines } from '../core/messages.ts'
 import type { Job } from './jobs.ts'
 import { retirable } from './dead-jobs.ts'
 import { log } from './log.ts'
 import type { Store } from './store.ts'
+
+const SURE_MS = 5 * 60_000
 
 type Servers = Parameters<typeof liveTools>[0]
 type StatusQuery = { initializationResult(): Promise<unknown>; mcpServerStatus(): Promise<Servers> }
@@ -39,16 +41,32 @@ export function needsWatch(o: {
   minutes?: number
   probesOn: () => boolean
   shared?: () => readonly string[]
+  asks?: { on: () => boolean; need: (connectors: string[], text: string) => Promise<boolean>; back: (connectors: string[]) => void }
+  now?: () => number
 }) {
+  const now = o.now ?? Date.now
+  let missedAt = new Map<string, number>()
+  async function askSignIn(changes: ReturnType<typeof needsChanges>) {
+    const seen = new Map(changes.map(c => [c.id, missedAt.get(c.id) ?? now()]))
+    missedAt = seen
+    const sure = changes.filter(c => now() - seen.get(c.id)! >= SURE_MS)
+    if (!sure.length) return
+    const connectors = [...new Set(sure.flatMap(c => c.signIn!))]
+    if (!await o.asks!.need(connectors, ownerLines.signInAgain(connectors, sure.length))) return
+    for (const c of sure) { save(c); missedAt.delete(c.id) }
+  }
   const needing = () => o.store.schedules().filter(s => s.needs?.length)
   const check = async (servers: Servers) => {
     const live = liveTools(servers)
     const jobs = needing().map(s => ({ id: s.id, place: o.placeOf(s.key), needs: s.needs!, missing: o.store.jobState(s.id).missing, notedAt: o.store.jobState(s.id).notedAt, toldNeverRuns: o.store.jobState(s.id).toldNeverRuns, runs: runTrust(s, { ownerThread: o.store.trust(s.key) === true, probesOn: o.probesOn() }) }))
     const paused = (id: string) => o.store.schedules().some(s => s.id === id && retirable(o.store, s))
-    const changes = needsChanges(jobs, live, Date.now(), o.shared?.()).map(c => c.never && paused(c.id) ? { ...c, never: undefined, dm: undefined } : c)
+    const changes = needsChanges(jobs, live, now(), o.shared?.()).map(c => c.never && paused(c.id) ? { ...c, never: undefined, dm: undefined } : c)
     const dead = changes.flatMap(c => c.never ?? [])
     const listed = dead.length > 1 && await o.notify(ownerLines.jobsNeverRun(dead))
+    const asking = o.asks?.on() ? changes.filter(c => c.signIn) : []
+    if (o.asks?.on()) { o.asks.back(connectorsBack(live, jobs.flatMap(j => j.needs))); await askSignIn(asking) }
     for (const c of changes) {
+      if (asking.includes(c)) continue
       if (c.never && dead.length > 1 ? !listed || !dead.slice(0, NAMED).includes(c.never) : c.dm && !(await o.notify(c.dm))) continue
       save(c)
     }

@@ -161,6 +161,7 @@ test('a card answer names its question and closes no other', () => {
 test('an answer to a question from the main chat is given in the main chat', () => {
   const t = owner({ waiting: 'now\topen\tDTEST:\t\tWhich day?\n' })
   assert.deepEqual(t.c.tell('DTEST:', 'Monday', 'card'), { ok: true })
+  assert.deepEqual(t.c.tell('Connectors', 'I signed in', 'card'), { ok: true })
   const [task] = t.tasks as { meta: { channel: string; thread_ts: string } }[]
   assert.equal(task!.meta.channel, 'mac')
 })

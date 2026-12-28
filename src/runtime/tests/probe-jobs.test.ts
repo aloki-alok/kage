@@ -1,6 +1,6 @@
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Delivery } from '../../core/sessions.ts'
@@ -12,14 +12,14 @@ const T0 = new Date('2026-11-03T10:00:30').getTime()
 const minute = (n: number) => T0 + n * 60_000 + 5_000
 const KEY = 'C1:5.5'
 
-function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<typeof openStore> } = {}) {
+function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; store?: ReturnType<typeof openStore> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-probe-'))
   const store = o.store ?? openStore(':memory:')
   store.seen(KEY, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
   const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
-  const state = { pingOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
+  const state = { pingOk: true, ownerOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
@@ -32,7 +32,7 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: () => true, held: () => hold.on,
-    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
+    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => state.ownerOk && !!dms.push(text), repairs: () => o.repairs === true,
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
@@ -491,4 +491,35 @@ test('replacing a command retires its failures even when its old alert is still 
   assert.equal(t.pings.length, 1)
   assert.match(t.pings[0]!, /Error: new/)
   assert.doesNotMatch(t.pings[0]!, /old/)
+})
+
+describe('a watch whose probe keeps failing repairs itself before it tells the owner', () => {
+  const broken = async (o: { repairs: boolean }) => { const t = setup(o); await baseline(t); rmSync(t.data); return t }
+  test('the third failure in a row wakes the job once to find the cause, with the error in the task', async () => {
+    const t = await broken({ repairs: true })
+    for (let n = 2; n <= 8; n++) await tick(t, n)
+    assert.equal(t.sent.length, 1)
+    assert.match(t.sent[0]![1].content, /failed 3 times in a row[\s\S]*No such file/)
+    assert.match(t.sent[0]![1].content, /say what changed/)
+    assert.deepEqual(t.dms, [])
+  })
+  test('a watch still blind after six hours is told to the owner once, by what it watches', async () => {
+    const t = await broken({ repairs: true })
+    for (const n of [2, 3, 4, 5, 6, 7, 8, 370, 371, 372]) await tick(t, n)
+    assert.equal(t.dms.length, 1)
+    assert.match(t.dms[0]!, /say what changed/)
+  })
+  test('when the message about a blind watch does not reach the owner, the next look sends it again', async () => {
+    const t = await broken({ repairs: true })
+    t.state.ownerOk = false
+    for (const n of [2, 3, 4, 370]) await tick(t, n)
+    t.state.ownerOk = true
+    for (const n of [371, 372]) await tick(t, n)
+    assert.equal(t.dms.length, 1)
+  })
+  test('a watch outside the owner DM is not repaired this way', async () => {
+    const t = await broken({ repairs: false })
+    for (const n of [2, 3, 4, 370]) await tick(t, n)
+    assert.deepEqual([t.sent.length, t.dms.length], [0, 0])
+  })
 })

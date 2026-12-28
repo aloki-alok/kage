@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { noticeKind, noticeOf, ownerLines as L, ownerNotice } from '../messages.ts'
+import { noticeKind, noticeOf, ownerLines as L, ownerNotice, reachOf } from '../messages.ts'
 import { startFailedNote } from '../sessions.ts'
 
 const cases: [string, string][] = [
@@ -60,6 +60,9 @@ const cases: [string, string][] = [
   [L.settingsRejected('people.trusted: bad id'), 'Kage did not apply your last settings change and keeps the last good ones: people.trusted: bad id'],
   [L.updateNpmFailed('/opt/kage'), 'Kage pulled new code, but `npm ci` failed, so it stays on the code it runs. Run `npm ci` in /opt/kage, then `kage restart`.'],
   [L.releaseHeld('abcdef1234', 'ci.yml on abcdef1 is not green (completed failure)'), 'Kage did not release abcdef1, which ran 24 hours on this hub: ci.yml on abcdef1 is not green (completed failure). It checks again every hour.'],
+  [L.watchBlind('Watch the queue. Then say what changed.', 6 * 3600_000), 'A watch has seen nothing for 6 hours, and I could not repair it: “Watch the queue.”. Tell me here to look at it with you.'],
+  [L.signInAgain(['posthog'], 2), 'Please sign in to posthog again (claude.ai, Settings, Connectors, or /mcp in Claude Code). 2 jobs wait for it, and go on by themselves once it is back.'],
+  [L.signInAgain(['posthog', 'gmail'], 1), 'Please sign in to posthog, gmail again (claude.ai, Settings, Connectors, or /mcp in Claude Code). 1 job waits for it, and goes on by itself once it is back.'],
   [L.releaseStopped('tag exists'), "Kage's release stopped part way: tag exists."],
   [L.released('0.4.4', 'https://x.test/r'), 'Released Kage v0.4.4. <https://x.test/r|Release notes>'],
   [L.jobEnded('a1', '#ops', '2026-12-17'), 'Job a1 in #ops reached its end date (2026-12-17), so it will not run again.'],
@@ -134,4 +137,12 @@ test('a line built outside the catalog is named where it is made: a failed start
   assert.equal(noticeKind(ownerNotice('doctorFailing', 'FAIL  slack token')), 'setup')
   assert.equal(noticeKind(ownerNotice('scopesMissing', 'Slack scopes missing')), 'setup')
   assert.equal(noticeKind(ownerNotice('failuresRepeat', 'mail poll failed 3 times')), 'incident')
+})
+
+test('a notice reaches the owner at once unless the table says it can wait or only be logged', () => {
+  assert.equal(reachOf(L.smsAuthFailed('401')), 'now')
+  assert.equal(reachOf(L.afkP0('Sam', '#ops', 'db down', undefined)), 'now')
+  assert.equal(reachOf(L.githubNeedsPerson('acme/app#7: big', 'https://gh/7')), 'roundup')
+  assert.equal(reachOf(ownerNotice('whatsappBack', 'WhatsApp is back')), 'log')
+  assert.equal(reachOf('a line nobody named'), 'now')
 })

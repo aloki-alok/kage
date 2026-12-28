@@ -137,10 +137,10 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
   const at = { url: 'http://127.0.0.1:3198', qr: '/kage/waha/qr.sh' }
   const DOWN: BridgeSeen = { reached: false }, UP: BridgeSeen = { reached: true, code: 200, status: 'WORKING' }
   const STARTING: BridgeSeen = { reached: true, code: 200, status: 'STARTING' }
-  function hub(store = openStore(':memory:'), o: { on?: boolean; minutes?: number; heard?: () => Promise<void> } = {}) {
+  function hub(store = openStore(':memory:'), o: { on?: boolean; minutes?: number; heard?: () => Promise<void>; repair?: () => Promise<void> } = {}) {
     const dms: string[] = []
     let now = UP, slackUp = true
-    const jobs = bridgeClock({ on: o.on ?? true, minutes: o.minutes, heard: o.heard, look: async () => now, at, state: store, notify: async t => { if (slackUp) dms.push(t); return slackUp } })
+    const jobs = bridgeClock({ on: o.on ?? true, minutes: o.minutes, heard: o.heard, repair: o.repair, look: async () => now, at, state: store, notify: async t => { if (slackUp) dms.push(t); return slackUp } })
     return { store, dms, jobs, check: () => jobs[0]!.run(0), set: (s: BridgeSeen) => { now = s }, slack: (up: boolean) => { slackUp = up } }
   }
   test('the job runs every connectors.whatsapp.checkMinutes, 5 when unset', () => {
@@ -213,6 +213,25 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
     assert.deepEqual(second.dms, [])
     second.set(UP); await second.check()
     assert.equal(second.dms.length, 1)
+  })
+  test('a bridge that comes back after Kage repairs it sends nothing', async () => {
+    let repairs = 0
+    const h = hub(undefined, { repair: async () => { repairs++; h.set(UP) } })
+    h.set(DOWN); await h.check(); await h.check()
+    assert.deepEqual([repairs, h.dms], [1, []])
+  })
+  test('a bridge two repairs did not bring back is told to the owner, also when the repair throws', async () => {
+    let repairs = 0
+    const h = hub(undefined, { repair: async () => { repairs++; throw new Error('no docker') } })
+    h.set(DOWN); await h.check(); await h.check()
+    assert.deepEqual(h.dms, [])
+    await h.check(); await h.check()
+    assert.deepEqual([repairs, h.dms.length], [2, 1])
+  })
+  test('a bridge that needs the phone is told at once, because no repair can scan the code', async () => {
+    const h = hub(undefined, { repair: async () => assert.fail('repaired') })
+    h.set({ reached: true, code: 200, status: 'SCAN_QR_CODE' }); await h.check()
+    assert.equal(h.dms.length, 1)
   })
   test('a bridge that was always up never DMs', async () => {
     const h = hub()

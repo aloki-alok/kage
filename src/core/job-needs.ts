@@ -4,7 +4,7 @@ import { ownerLines, type DeadJob } from './messages.ts'
 
 type ServerStatus = { name: string; status: string; tools?: { name: string }[] }
 type NeedsJob = { id: string; place: string; needs: string[]; missing?: string[]; runs?: RunTrust; notedAt?: number; toldNeverRuns?: true }
-type NeedsChange = { id: string; missing: string[]; dm?: string; notedAt?: number; toldNeverRuns?: true; never?: DeadJob }
+type NeedsChange = { id: string; missing: string[]; dm?: string; notedAt?: number; toldNeverRuns?: true; never?: DeadJob; signIn?: string[] }
 
 const COOLDOWN_MS = 6 * 3600_000
 type Live = { tools: Set<string>; pending: string[] }
@@ -49,8 +49,14 @@ export function needsChanges(jobs: NeedsJob[], live: Live, now = Date.now(), sha
     const lacks = missing.filter(t => !has(t))
     const dm = !fresh ? undefined : lacks.length ? ownerLines.jobStepBlocked(j.id, j.place, lacks, j.runs === 'wake', shareable(lacks))
       : `Job ${j.id} in ${j.place} needs ${missing.join(', ')}, and Kage's sessions do not have it now, so its runs cannot do that step. The connector likely needs you to sign in again (claude.ai, Settings, Connectors).`
-    return [{ id: j.id, missing, ...dm && { dm, notedAt: now } }]
+    return [{ id: j.id, missing, ...dm && { dm, notedAt: now, ...!lacks.length && { signIn: connectorsOf(missing) } } }]
   })
+}
+
+const connectorsOf = (tools: string[]) => [...new Set(tools.map(t => t.split('__')[1] ?? t).map(n => n.replace(/^claude_ai_/, '').replaceAll('_', ' ')))]
+export function connectorsBack(live: Live, needs: string[]): string[] {
+  const gone = connectorsOf(needs.filter(t => !live.tools.has(t)))
+  return connectorsOf([...live.tools]).filter(c => !gone.includes(c))
 }
 
 export function toolless(needs: string[] | undefined, missing: string[] | undefined): string[] {

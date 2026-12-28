@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openWaiting } from '../../core/ledgers.ts'
+import { calmNotices } from '../calm.ts'
 import { ownerDigests } from '../owner-digests.ts'
 import { duePromises, promiseRow } from '../../core/promises.ts'
 import type { Store } from '../../runtime/store.ts'
@@ -23,6 +24,31 @@ function setup(sent: boolean) {
     notify: async t => { notes.push(t); return sent } })
   return { d, ledgers, notes }
 }
+
+describe('the daily note carries the roundup', () => {
+  const note = async (o: { on?: boolean; sent?: boolean } = {}) => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], saved = new Map<string, unknown>(), mode = { on: true }
+    const calm = calmNotices({ saved: { load: k => saved.get(k), save: (k, v) => void saved.set(k, v) }, on: () => mode.on, now: () => now, logged: () => {} })
+    calm.keep('job a', 'Two releases went out.\nfull text')
+    mode.on = o.on ?? true
+    await ownerDigests({ calm, dir, ledgers: openLedgers(dir, () => '2026-11-06T00:00:00Z'), store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: () => true, notify: async t => { notes.push(t); return o.sent ?? true } }).dailyNote(now)
+    return { notes, calm }
+  }
+  test('kept news goes out once and can be read after', async () => {
+    const s = await note()
+    assert.match(s.notes[0]!, /1\. Two releases went out\./)
+    assert.deepEqual([s.calm.note(), s.calm.more(1)], [undefined, 'Two releases went out.\nfull text'])
+  })
+  test('a note that did not reach the owner keeps its news for the next one', async () => {
+    assert.match((await note({ sent: false })).calm.note()!.text, /Two releases/)
+  })
+  test('news kept before the owner turned the setting to all still goes out', async () => {
+    const s = await note({ on: false })
+    assert.match(s.notes.join(), /Two releases went out\.\nfull text/)
+    assert.doesNotMatch(s.notes.join(), /more 1/)
+    assert.equal(s.calm.note(), undefined)
+  })
+})
 
 describe('the daily note drops a question nobody answered in time', () => {
   test('a question past the limit is named once in the note, then closed', async () => {

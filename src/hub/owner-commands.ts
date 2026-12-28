@@ -4,7 +4,7 @@ import { log } from '../runtime/log.ts'
 import { MAX_FILE_BYTES, fileLines, type Saved } from '../core/slack-files.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { appCommitment, appPromiseRow, knownAppPromise } from '../core/promises.ts'
-import { openWaiting } from '../core/ledgers.ts'
+import { CONNECTOR_ASKS, openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
 import { MAIN_CHAT, isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
 import type { Delivery, Dispatcher } from '../core/sessions.ts'
@@ -106,7 +106,7 @@ function remember(o: Options, key: string, text: string) {
 
 function tell(o: Options, asked: string, text: string, where: TypedIn, { files, what, quote, onComputer }: More = {}): { ok: true; key?: string; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
-  const fromMain = where === 'card' && asked === `${o.botDm}:`, key = fromMain ? MAIN_CHAT : asked
+  const fromMain = where === 'card' && [`${o.botDm}:`, CONNECTOR_ASKS].includes(asked), key = fromMain ? MAIN_CHAT : asked
   const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
   const { connector, chat, thread } = c.conversation

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dailyDue, expiredWaiting, grantsLine, heldLine, openWaiting, stopsAnswered } from '../core/ledgers.ts'
 import { handledAsks } from '../core/handled.ts'
 import { inboxItems, inboxNote } from '../core/inbox.ts'
-import { ownerLines } from '../core/messages.ts'
+import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { hourIn } from '../core/owner-profile.ts'
 import { appPromises, appShownRow, calendarDay, reminderZone, duePromises, promiseNote, shownRow } from '../core/promises.ts'
 import { mentionNote, unrepliedMentions } from '../core/mentions.ts'
@@ -11,9 +11,11 @@ import { retro, retroDue } from '../core/retro.ts'
 import { loginWarning, type ClaudeLogin } from '../core/claude-login.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
+import type { Calm } from './calm.ts'
 
 const readFile = (f: string) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 
+const WAITING_SHOWN = 5
 type PrivateNotes = { zone: () => string; save: (text: string, at: number) => boolean }
 
 function remindInApp(app: PrivateNotes, ledgers: Ledgers, now: number) {
@@ -26,7 +28,12 @@ function remindInApp(app: PrivateNotes, ledgers: Ledgers, now: number) {
   }
 }
 
-export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; pauseJob: (id: string) => boolean; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined> }) {
+const block = (text: string | undefined) => text ? [text] : []
+const list = (title: string, items: { link: string; what: string; when: string; then?: string }[]) => items.length ? [[`*${title} (${items.length})*`,
+  ...items.map(i => `• ${i.link ? `<${i.link}|${i.what}>` : i.what} (since ${i.when.slice(0, 10)})${i.then ?? ''}`)].join('\n')] : []
+
+export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; pauseJob: (id: string) => boolean; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined>; calm?: Calm }) {
+  const calm = o.calm?.on() ? o.calm : undefined
   const DAILY = `${o.dir}/daily-sent`, RETRO = `${o.dir}/retro-sent`
   return {
     async dailyNote(now: number) {
@@ -39,21 +46,25 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const jobIds = new Set(o.store.schedules().map(j => j.id)), said = stopsAnswered(tsv)
       const toPause = expired.filter(i => i.stopsJob && jobIds.has(i.stopsJob) && !((said.get(i.stopsJob) ?? '') >= i.when))
       const same = (a: { thread: string; what: string }) => (b: { thread: string; what: string }) => a.thread === b.thread && a.what === b.what
-      const inbox = inboxItems(tsv).filter(i => !expired.some(same(i))), waiting = inboxNote(inbox, o.placeOf)
+      const inbox = inboxItems(tsv).filter(i => !expired.some(same(i))), waiting = inboxNote(inbox, o.placeOf, calm && WAITING_SHOWN)
       const promised = duePromises(o.ledgers.text('promises'), today), promises = promiseNote(promised, o.placeOf)
       const unreplied = unrepliedMentions(o.ledgers.text('mentions', new Date(now - 4 * 86_400_000).toISOString()), now), mentions = mentionNote(unreplied, o.placeOf)
       const at = Date.parse(`${today}T05:00:00Z`)
       const noCard = grantsLine(o.ledgers.text('grants'), at - 24 * 3600_000, at)
       const released = heldLine([...o.ledgers.events(new Date(at - 24 * 3600_000).toISOString().slice(0, 10)), ...o.ledgers.events(today)], at - 24 * 3600_000, at)
-      const list = (title: string, items: (Pick<typeof expired[number], 'link' | 'what' | 'when'> & { then?: string })[]) => items.length ? [[`*${title} (${items.length})*`,
-        ...items.map(i => `• ${i.link ? `<${i.link}|${i.what}>` : i.what} (since ${i.when.slice(0, 10)})${i.then ?? ''}`)].join('\n')] : []
       const took = o.ledgers.text('trust-steps').split('\n').filter(Boolean).map(l => l.split('\t')).filter(([when = '']) => Date.parse(when) >= at - 24 * 3600_000 && Date.parse(when) < at).map(c => c.slice(1))
       const steps = receiptLine(took)
       const proposed = proposals(o.store.trustLines(), o.ledgers.text('trust-proposals'), now), propose = proposalLine(proposed)
       const login = await o.claudeLogin?.(), loginEnds = login && loginWarning(login, now)
-      const parts = [...loginEnds ? [loginEnds] : [], ...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list('Handled with no answer from you. Reply in its thread if one still needs you', handled), ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired.filter(i => !toPause.includes(i))), ...list('Kage pauses these now, because you did not say whether to stop them', toPause.map(i => ({ ...i, then: `. To bring it back: \`kage schedule resume ${i.stopsJob}\`` }))), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
-      const sent = !parts.length || await o.notify(parts.join('\n\n'))
+      const needsOwner = [...block(loginEnds), ...block(waiting), ...block(promises), ...block(mentions)]
+      const happened = [...list('Handled with no answer from you. Reply in its thread if one still needs you', handled), ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired.filter(i => !toPause.includes(i)))]
+      const pausing = list('Kage pauses these now, because you did not say whether to stop them', toPause.map(i => ({ ...i, then: `. To bring it back: \`kage schedule resume ${i.stopsJob}\`` })))
+      const did = [...block(noCard), ...block(released), ...block(steps)]
+      const roundup = o.calm?.note(calm ? [...happened, ...did].map((text, n) => ({ at: now, from: `daily ${n}`, text })) : [])
+      const parts = calm ? [...needsOwner, ...pausing, ...block(propose), ...block(roundup?.text)] : [...needsOwner, ...happened, ...pausing, ...did, ...block(propose), ...(roundup?.of ?? []).map(k => k.text)]
+      const sent = !parts.length || await o.notify(ownerNotice('dailyRoundup', parts.join('\n\n')))
       if (!sent) return
+      if (roundup) o.calm!.sent(roundup)
       const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, handled.length && `${handled.length} handled`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
       const saidNow = stopsAnswered(o.ledgers.text('waiting'))
@@ -75,7 +86,7 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const last = Number(readFile(RETRO)) || undefined
       if (!retroDue(now, last)) return
       const lines = retro({ schedules: o.store.schedules(), placeOf: o.placeOf, runs: o.ledgers.text('runs'), posted: o.ledgers.text('posted'), costs: o.ledgers.text('costs'), costTracked: o.costTracked, now })
-      const sent = !lines.length || await o.notify(['*Weekly retro*, from what Kage did this week.', ...lines].join('\n'))
+      const sent = !lines.length || await o.notify(ownerNotice('weeklyRetro', ['*Weekly retro*, from what Kage did this week.', ...lines].join('\n')))
       if (sent) writeFileSync(RETRO, String(now), { mode: 0o600 })
     },
   }

@@ -18,6 +18,8 @@ export function ownerTools(c: ToolContext): KageTool[] {
       return why ? { isError: true, text: `meeting bot: ${why}` } : { text: 'The meeting bot is joining. Tell the owner the host may need to admit it.' }
     },
   })
+  const roundup = !name && !o.dreaming && roundupTool(c)
+  if (roundup) tools.push(roundup)
   const flag = flagTool(c)
   if (flag) tools.push(flag)
   if (!name && o.settings) tools.push({
@@ -67,6 +69,24 @@ function flagTool(c: ToolContext): KageTool | undefined {
       flag({ kind, note, found, ...fix !== undefined && { fix } })
       c.o.event?.('tool', `flag_knowledge ${kind}`)
       return { text: 'Flagged. The nightly dream checks it and fixes the note.' }
+    },
+  }
+}
+
+function roundupTool(c: ToolContext): KageTool | undefined {
+  const calm = c.o.calm
+  if (!calm?.on()) return undefined
+  return {
+    name: 'last_roundup',
+    description: 'Read the full text behind the last daily roundup the owner got. Use it when the owner writes "more", "more 2" or asks about a roundup line. With line you get that line in full. Without it you get every headline. Send what it says with reply, and set detail when they asked for a line in full.',
+    shape: {
+      channel: c.s.describe('channel attribute from the task tag'),
+      thread_ts: c.s.describe('thread_ts attribute from the task tag'),
+      line: z.number().int().positive().optional().describe('the number of the roundup line'),
+    },
+    async run(args) {
+      const alone = args.channel === 'whatsapp' ? args.thread_ts === c.o.waSelf?.() : [c.o.botDm(), 'mac'].includes(String(args.channel))
+      return alone && c.ownerActs(args) ? { text: calm.more(args.line as number | undefined) } : { isError: true, text: "refused: only the owner's own task reads the owner's roundup, and only in their own chat with you" }
     },
   }
 }

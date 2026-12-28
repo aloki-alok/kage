@@ -130,6 +130,7 @@ type SessionOptions = {
   follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
+  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string) => boolean; more: (line?: number) => string }; onChange?: (channel: string, ts: string) => void; waSelf?: () => string | undefined
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string; handedOnly: () => boolean
   dreaming?: string
@@ -200,7 +201,7 @@ export function sessionTools(o: SessionOptions) {
   const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
   return {
     tools,
-    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false),
+    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
     onTask: (m: Task) => onTask(t, m),
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
@@ -254,7 +255,7 @@ async function post(t: Thread, key: string, channel: string, thread_ts: string |
     if (!r) { o.ledgers.event(postEvent('ack-skipped', 'none', channel)); return NOBODY }
     append('posted', [channel, r.ts, r.by, key, ...t.job && key === t.jobThread && key.startsWith(`${channel}:`) ? [t.job] : []])
     if (r.by === 'owner') footers.set(`${channel}:${r.ts}`, signer)
-    sent.push(r.ts)
+    sent.push(r.ts); if (ack && channel === o.botDm() && r.by === 'bot') o.onAck?.(channel, r.ts, part)
     thread_ts ??= r.ts
     if (r.by === 'owner') via = `your account (${Title} is not in this conversation)`
   }
@@ -274,7 +275,7 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   if (a.text === undefined) {
     if (followed && !ping) return { isError: true, text: 'refused: only the owner may have a message deleted in a conversation you carry on for them. Tell the owner with reply private=true' }
     await client.chat.delete({ channel: a.channel, ts: a.ts })
-    append('posted', [a.channel, a.ts, 'deleted'])
+    o.onChange?.(a.channel, a.ts); append('posted', [a.channel, a.ts, 'deleted'])
     o.ledgers.event(postEvent('deleted', by, a.channel))
     return { text: 'deleted' }
   }
@@ -286,7 +287,7 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   const held = followed && await clearFor(o.follow, followed, text)
   if (held) return { isError: true, text: held }
   await client.chat.update({ channel: a.channel, ts: a.ts, ...by === 'owner' ? ownerPost(Title, text, footers.get(`${a.channel}:${a.ts}`)) : { text } })
-  o.ledgers.event(postEvent('edited', by, a.channel))
+  o.onChange?.(a.channel, a.ts); o.ledgers.event(postEvent('edited', by, a.channel))
   return { text: 'edited' }
 }
 
