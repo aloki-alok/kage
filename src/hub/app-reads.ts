@@ -17,7 +17,7 @@ import type { listenForSessions } from '../runtime/session-link.ts'
 import type { Store } from '../runtime/store.ts'
 import { savedThreadsIn } from '../runtime/thread-list.ts'
 import type { threadMeta } from '../runtime/thread-meta.ts'
-import type { failedReader, previewReader, topicReader } from '../runtime/topics.ts'
+import { previewCut, type failedReader, type previewReader, type topicReader } from '../runtime/topics.ts'
 import type { appHands } from './app-hands.ts'
 import type { appKept } from './app-keep.ts'
 import type { load } from './config.ts'
@@ -73,7 +73,7 @@ function threadList({ HUB, OWNER_KEY, secrets, sessionKeys, d, store, threadMeta
     k => {
       const id = d.idOf(k)
       const raw = id ? previews(id) : undefined
-      return raw ? { ...raw, preview: mask(raw.preview) } : undefined
+      return raw ? { preview: previewCut(mask(raw.line)), replyAt: raw.replyAt } : undefined
     },
     k => {
       const id = d.idOf(k)
