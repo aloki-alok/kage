@@ -176,6 +176,7 @@ export function commandWords(line: string, depth = 0): string[] {
   return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
 }
 
+export const TOO_DEEP = 'a command nested too deep to read'
 type Executed = { also?: true } & ({ file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean; background: boolean; typed: string[] } | { code: string } | { read: string })
 type At = { remote: boolean; depth: number; dir: string | undefined; vars: Map<string, string>; fromText: boolean }
 
@@ -195,7 +196,7 @@ const TEXT_SOURCES = new Set(['echo', 'printf'])
 const expand = (word: string, vars: Map<string, string>) => word.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m)
 
 export function executedFiles(line: string, remote = false, depth = 0, vars = new Map<string, string>(), from?: Cmd): Executed[] {
-  if (depth >= DEPTH) return [{ unknown: 'a command nested too deep to read' }]
+  if (depth >= DEPTH) return [{ unknown: TOO_DEEP }]
   const subs: string[] = []
   let dir: string | undefined, before = ''
   const found = commands(line, subs).flatMap(c => {
@@ -220,7 +221,7 @@ function typedBy(c: Cmd, at: At, fed: Cmd): Executed[] {
 
 function alsoBy(c: Cmd, at: At, from: Cmd | undefined): Executed[] {
   const all = readings(c, from)
-  if (!all) return [{ unknown: 'a command nested too deep to read' }]
+  if (!all) return [{ unknown: TOO_DEEP }]
   return all.flatMap((r, i) => [...i ? typedBy(r, at, r) : [], ...unseenBy(r, at.fromText), ...typedIn(r), ...insideExec(r, at)]).map(e => ({ ...e, also: true as const }))
 }
 

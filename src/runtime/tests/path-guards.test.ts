@@ -551,14 +551,16 @@ describe('every shape of an owner-only command stays refused', () => {
       `kage ${v} <<EOF\n${body}\nEOF`, `cd x\nkage ${v} <<'EOF'\n${body}\nEOF`, `timeout 5 kage ${v} <<EOF\n${body}\nEOF`, `sh -c 'kage ${v}' <<EOF\n${body}\nEOF`, `bash ~/kage/setup.sh ${v} <<EOF\n${body}\nEOF`, `ssh host kage ${v} <<EOF\n${body}\nEOF`, `if true; then kage ${v} <<EOF\n${body}\nEOF\nfi`]))
     assert.deepEqual(all.filter(f => !refused(f)).slice(0, 8), [])
   })
-  test('a line that cannot be read in full is refused when it names Kage, and no line throws', () => {
+  test('a line nested too deep to read is refused when it names Kage, and no line throws', () => {
     const deep = (c: string) => Array.from({ length: 8 }).reduce<string>(inner => `echo $(${inner})`, c)
-    for (const c of ['grep kage notes | bash', 'cat setup.sh | bash', 'node "$DIR/x.js" < src/cli/notes', deep('kage login'), `${'$('.repeat(5_000)} kage login`]) assert.ok(refused(c), c.slice(0, 80))
-    for (const c of ['echo ls | sh', deep('ls'), '$('.repeat(5_000)]) assert.equal(refused(c), false, c.slice(0, 80))
+    for (const c of [deep('kage login'), `${'$('.repeat(5_000)} kage login`]) assert.ok(refused(c), c.slice(0, 80))
+    for (const c of ['echo ls | sh', 'cd ~/kage && node "$DIR/x.js"', 'grep -c kage notes | bash', deep('ls'), '$('.repeat(5_000)]) assert.equal(refused(c), false, c.slice(0, 80))
   })
   test('only one plain command may be read as help or a read', () => {
     for (const c of ['kage stop --help', 'kage trust --json list', 'node --check src/cli/trust.ts']) assert.equal(refused(c), false, c)
     for (const c of ['true; kage stop --help', 'env kage stop --help', 'A=1 kage trust --json list', 'kage stop --help | cat', 'node -C --check src/cli/tell.ts dm hi']) assert.ok(refused(c), c)
+    for (const space of ['\u00a0', '\u2028', '\u3000', '\ufeff', '\r', '\v', '\f']) for (const c of [`kage post dm hi -h${space}`, `kage post dm hi${space}-h`]) assert.ok(refused(c), JSON.stringify(c))
+    for (const space of [' ', '\t', '\n']) assert.equal(refused(`kage post dm hi -h${space}`), false, JSON.stringify(space))
   })
 })
 

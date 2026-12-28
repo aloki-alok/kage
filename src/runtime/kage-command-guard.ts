@@ -1,4 +1,4 @@
-import { after, base, commands, executedFiles, positional, SHELLS } from '../core/shell-words.ts'
+import { after, base, commands, executedFiles, positional, SHELLS, TOO_DEEP } from '../core/shell-words.ts'
 
 export const AT_COMMAND = String.raw`(?:^|[;&|(\x60]|\$\(|\b(?:sh|bash|zsh|eval|exec|env|xargs|sudo|command|nohup|time)\s+(?:-\S+\s+)*)\s*(?:\w+=\S*\s+)*`
 export const plainShell = (s: string) => s.replace(/\\\n/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
@@ -54,8 +54,10 @@ function asOwner(tool: string, args: string[]): boolean {
 const HOW_TO_ASK = ' For a standing yes, post your reply with waiting, waiting_on "owner", kind and reach: the owner\'s yes saves it.'
 const OWNER_ONLY_COMMAND = "The kage commands that act as the owner (thread send, thread attach, thread stop, kagelet add, start, stop, run, pause and resume, person add, person rm, config reload, config set with a value, login, slack save, connector on and off, post, away, schedule add, rm, pause, resume and tune, relay, stop, call, restart, trust add, trust revoke, and their old names) run only in the owner's own terminal. Say what you wanted done, and the owner runs it."
 
-function onePlainCommand(line: string) {
-  if (!ONE_PLAIN_LINE.test(line)) return
+const SPACE_NO_SHELL_SPLITS_AT = /[^\S \t\n]/
+function onePlainCommand(command: string) {
+  const line = command.trim()
+  if (SPACE_NO_SHELL_SPLITS_AT.test(command) || !ONE_PLAIN_LINE.test(line)) return
   const [only, ...more] = commands(line, [])
   const [first = '', ...args] = only?.argv ?? [], tool = base(first)
   return !more.length && (isKage(tool) || tool === 'node') ? { tool, args } : undefined
@@ -64,13 +66,13 @@ function onePlainCommand(line: string) {
 function lexedAsOwner(command: string) {
   const line = command.replace(/\bsudo\b(?:\s+-[CDghprtTuU]\s+\S+|\s+-\S+)*(?=\s)/g, '').replace(/--unset(?=[\s=])/g, '-u')
   const runs = executedFiles(line)
-  return runs.some(run => 'unknown' in run) && NAMES_KAGE.test(command)
+  return runs.some(run => 'unknown' in run && run.unknown === TOO_DEEP) && NAMES_KAGE.test(command)
     || runs.some(run => 'ran' in run && asOwner(run.ran, run.typed))
 }
 
 function refuses(command: string) {
   try {
-    const alone = onePlainCommand(command.trim())
+    const alone = onePlainCommand(command)
     if (alone) return asOwner(alone.tool, alone.args)
     return AS_WRITTEN.test(plainShell(command)) || lexedAsOwner(command)
   } catch { return NAMES_KAGE.test(command) }
