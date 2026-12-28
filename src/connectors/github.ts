@@ -29,6 +29,7 @@ type Options = {
   notify: (text: string) => void
   perHour: number
   answerMs?: number
+  now?: () => number
   missed?: ReturnType<typeof appDeliveries>
   inbox: Inbox
   untake: (source: string) => void
@@ -44,6 +45,7 @@ type Run = (type: string, body: string, source: string | undefined, comesBack: (
 class NotListed extends Error {}
 
 const SWEEP_MS = 3_600_000
+const UNLISTED_MS = 3_600_000
 const COMMENT_MAX = 60_000
 const PULL_KEY = /^gh:(([\w.-]+\/[\w.-]+)\/(\d+))$/
 
@@ -99,7 +101,8 @@ function fixerFor(o: Options, inst: ReturnType<typeof installs>) {
 function installs(o: Options) {
   const list = o.installations ?? (() => appInstallations(o.app))
   let allowed: Set<number> = new Set()
-  let known = false, askedAt = Date.now()
+  const now = o.now ?? Date.now
+  let known = false, askedAt = Date.now(), downSince = now(), told = false
   const refresh = () => list().then(all => { allowed = installedOn(all, o.accounts); known = true; log(`github on: @${o.app.slug}, ${allowed.size} installation${allowed.size === 1 ? '' : 's'} on ${o.accounts.join(', ')}`); return true },
     e => { log('github could not list the app installations', e); return false })
   let listed = refresh()
@@ -112,6 +115,11 @@ function installs(o: Options) {
       return known ? allowed.size : undefined
     },
     known: () => known,
+    tellDown() {
+      if (known || told || now() - downSince < UNLISTED_MS) return
+      told = true
+      o.notify(ownerLines.githubUnlisted())
+    },
     has: (id: number) => allowed.has(id),
     ids: () => [...allowed],
     changed(p: Installed) {
@@ -133,7 +141,10 @@ async function handleOne(o: Options, st: State, type: string, body: string, sour
   const e = githubMention(type, payload, { slug: o.app.slug, ownerId: o.ownerId })
   if (!e) return approved || fixing
   await st.inst.listed()
-  if (!st.inst.known()) throw new NotListed(`GitHub would not list the app's installations, so ${e.thread} cannot be checked yet`)
+  if (!st.inst.known()) {
+    st.inst.tellDown()
+    throw new NotListed(`GitHub would not list the app's installations, so ${e.thread} cannot be checked yet`)
+  }
   if (e.installation === undefined || !st.inst.has(e.installation)) { log(`github dropped ${e.thread}: installation ${e.installation ?? 'none'} is not on ${o.accounts.join(', ')}`); return false }
   const now = Date.now()
   if (st.cap.full(now)) {
@@ -274,7 +285,7 @@ function githubRoute(o: Options, run: Run, tell: (e: unknown) => void): Paramete
       const slow = setTimeout(() => answer(202), o.answerMs ?? ANSWER_MS)
       run(type, body, source, () => !!source && !res.headersSent)
         .then(took => answer(took ? 202 : 204))
-        .catch(e => { if (e instanceof NotListed && !res.headersSent) log('github event sent back', e); else failed(e); answer(500) })
+        .catch(e => { if (e instanceof NotListed && source) log(`github event ${res.headersSent ? 'lost' : 'sent back'}`, e); else failed(e); answer(500) })
         .finally(() => clearTimeout(slow))
     })()
   }

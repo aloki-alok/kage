@@ -18,17 +18,17 @@ const fixCall = async (method: string, path: string, body?: unknown) => {
   return { number: 7, title: 'Faster calls', html_url: 'https://gh/acme/app/pull/7', state: 'open', draft: false, user: { id: 1 }, labels: [], head: { sha: 'abc1234def', ref: 'fix/a', repo: { full_name: 'acme/app' } }, base: { ref: 'main', repo: { full_name: 'acme/app' } } }
 }
 const installed = (action: string, id: number, login: string) => JSON.stringify({ action, installation: { id, account: { login } }, sender: { login, id: 3 } })
-async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memory:'), listFails = 0, fixMode?: 'shadow' | 'on', answerMs?: number, missed?: Parameters<typeof connectGithub>[0]['missed']) {
+async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memory:'), listFails = 0, fixMode?: 'shadow' | 'on', answerMs?: number, missed?: Parameters<typeof connectGithub>[0]['missed'], slowList = 0) {
   const posts: { text: string; thread?: string }[] = []
   const tasks: { key: string; content: string; fromOwner: boolean; outsider?: string }[] = []
   const installs = [{ id: 41, account: { login: 'me' } }, { id: 77, account: { login: 'stranger' } }]
-  let listed = 0
+  let listed = 0, clock = Date.now()
   const told: string[] = [], sources: (string | undefined)[] = [], lost: string[] = []
   let ts = 100
   let failing = () => false
   let throwing = false
   const gh = connectGithub({
-    saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => { listed++; if (listed <= listFails) throw new Error('GitHub down'); return installs },
+    now: () => clock, saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => { listed++; if (slowList) await new Promise(r => setTimeout(r, slowList)); if (listed <= listFails) throw new Error('GitHub down'); return installs },
     botDm: 'DB', perHour, notify: (t: string) => void told.push(t), ...(answerMs && { answerMs }), ...(missed && { missed }),
     ...(fixMode && { fix: { mode: fixMode, perPr: 3, call: () => fixCall } }),
     inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: s => void lost.push(s), has: s => store.has(s) }, untake: s => store.untake(s),
@@ -41,7 +41,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
     if (id) headers['x-github-delivery'] = id
     return fetch(`http://127.0.0.1:${port}/github`, { method: 'POST', body, headers })
   }
-  return { gh, store, posts, tasks, told, sources, lost, send, installs, listed: () => listed, failPosts: (f: () => boolean) => { failing = f }, throwOnDeliver: () => { throwing = true } }
+  return { gh, store, posts, tasks, told, sources, lost, send, installs, listed: () => listed, failPosts: (f: () => boolean) => { failing = f }, throwOnDeliver: () => { throwing = true }, later: (ms: number) => { clock += ms } }
 }
 test('a signed tag of the app opens one DM thread per issue, and a tagger who is not the owner may only read and answer', async () => {
   const t = await setup()
@@ -234,6 +234,28 @@ test('a tag that comes while GitHub will not list the installations is refused, 
     assert.deepEqual([t.store.has('github:d1'), t.lost, t.told, t.tasks], [false, [], [], []])
     assert.equal((await t.send(review(12), 'issue_comment', undefined, 'd1')).status, 202)
     assert.equal(t.tasks.length, 1)
+  } finally { t.gh.close() }
+})
+test('a tag Kage already answered for is reported once as lost when the listing then fails', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 99, undefined, 5, undefined, 40)
+  try {
+    assert.equal((await t.send(review(12), 'issue_comment', undefined, 'd1')).status, 202)
+    for (let i = 0; i < 100 && !t.lost.length; i++) await new Promise(r => setTimeout(r, 10))
+    assert.deepEqual([t.store.has('github:d1'), t.lost, t.told], [true, ['github:d1'], []])
+  } finally { t.gh.close() }
+})
+test('when GitHub will not list the installations for an hour, the owner hears it once', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 5)
+  const tag = (id: string) => t.send(review(12), 'issue_comment', undefined, id)
+  try {
+    await tag('d1')
+    assert.deepEqual(t.told, [])
+    t.later(3_600_001)
+    await tag('d1'); await tag('d2')
+    assert.equal(t.told.length, 1)
+    assert.match(t.told[0]!, /for an hour/)
+    for (let i = 0; i < 9 && (await tag('d3')).status === 500; i++);
+    assert.equal(t.told.length, 1)
   } finally { t.gh.close() }
 })
 test('a saved tag that Kage cannot check after a restart is reported, because GitHub will not send it again', async () => {

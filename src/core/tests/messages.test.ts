@@ -23,6 +23,7 @@ const cases: [string, string][] = [
   [L.githubFixSpent('alok', 3), '@alok Kage tried 3 fixes and this pull request is still stuck, so Kage stopped. It needs you.'],
   [L.githubBadPolicy('acme/policies kage-approve.json is not valid JSON'), 'Kage approves nothing under a broken policy file until it is fixed: acme/policies kage-approve.json is not valid JSON'],
   [L.githubStillFailing(['acme/app#7', 'acme/web#3'], 'Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews'), 'GitHub kept failing for 15 minutes (Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews), so Kage has not approved acme/app#7, acme/web#3. The next push or finished check tries again.'],
+  [L.githubUnlisted(), 'GitHub has not told Kage where its app is installed for an hour, so tags on GitHub wait. Kage keeps trying each tag for a day. If this lasts, check the app key in your settings and the clock of this Mac.'],
   [L.githubFailed('x'.repeat(130)), `A GitHub event failed here (${'x'.repeat(120)}). It runs again if Kage restarts within 10 minutes; otherwise redeliver it from the app's Advanced page on GitHub.`],
   [L.githubNoAccess('acme/app'), "GitHub refused Kage on acme/app (403), so Kage cannot check its pull requests. On GitHub, open the Kage app's settings, give it access to that repo and accept any new permissions. A private repo on a free plan may also hide its branch rules."],
   [L.smsReplyBlocked('the contact', true), 'A text reply to the contact did not go out: they asked for no more texts.'],
