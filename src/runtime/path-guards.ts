@@ -4,6 +4,7 @@ import { SecretsFile } from '../core/config.ts'
 import { MAY_MATCH_PARENT, onlyLists } from '../core/list-command.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
+import { kageWriteRefusal } from './kage-command-guard.ts'
 import { phonesMayBeReachable } from './phone-store.ts'
 
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
@@ -43,19 +44,6 @@ const SECRET_HELPER = new RegExp(AT_COMMAND + String.raw`(?:security\s+(?:-\S+\s
 const plainShell = (s: string) => s.replace(/\\\n/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const asCommand = (c: string) => new RegExp(String.raw`(?:^|[\s;&|(\x60])${escaped(c)}(?=$|[\s;&|)\x60])`)
-const allBut = (verb: string, reads: string) => String.raw`${verb}(?!\s+(?:${reads})(?![\w-]))`
-const OWNER_VERBS = ['tell', 'relay', 'stop', 'attach', 'call', 'reload', 'restart', 'add', 'remove', 'post', 'away', String.raw`config\s+reload`, String.raw`thread\s+(?:send|attach|stop)`, String.raw`start\s+[a-z0-9][\w-]*`,
-  allBut('trust', 'list|asks'), allBut('person', 'list'), allBut('schedule', 'list|view'), allBut('kagelet', 'list|logs|archive|restore')].join('|')
-const OWNER_FILES = [String.raw`(?:tell|relay|stop|attach|call|reload|quiet|registry|post|away|schedule)\.ts`, allBut(String.raw`trust\.ts`, 'list|asks'), allBut(String.raw`kagelet-act\.ts`, 'archive|restore')].join('|')
-const OWNER_WRITE_COMMAND = new RegExp(AT_COMMAND + String.raw`(?:(?:-u|--unset)\s+\S+\s+|\w+=\S*\s+|-\S+\s+)*(?:(?:\S*\/)?(?:kage|setup\.sh)\s+(?:${OWNER_VERBS})|(?:\S*\/)?node\s+(?:-\S+\s+)*\S*src\/cli\/(?:${OWNER_FILES}))(?=$|[\s;&|)\x60])`)
-const ASKS_A_YES = /(?:trust|trust\.ts)\s+(?:\S+\s+)*?add(?![\w-])/
-const HOW_TO_ASK = ' For a standing yes, post your reply with waiting, waiting_on "owner", kind and reach: the owner\'s yes saves it.'
-const OWNER_ONLY_COMMAND = "The kage commands that act as the owner (thread send, thread attach, thread stop, kagelet add, start, stop, run, pause and resume, person add, person rm, config reload, post, away, schedule add, rm, pause, resume and tune, relay, stop, call, restart, trust add, trust revoke, and their old names) run only in the owner's own terminal. Say what you wanted done, and the owner runs it."
-function kageWriteRefusal(tool: string, input: Record<string, unknown>) {
-  if (tool !== 'Bash' || typeof input.command !== 'string') return
-  const said = plainShell(input.command)
-  if (OWNER_WRITE_COMMAND.test(said)) return ASKS_A_YES.test(said) ? OWNER_ONLY_COMMAND + HOW_TO_ASK : OWNER_ONLY_COMMAND
-}
 const INSTALLED_CORE = /(?:~|\$\{?HOME\}?|\/(?:Users|home)\/[^/\n]+)\/Library\/Application Support\/Kage(?![\w-])/i
 const CORE_CLOSED = `The installed copy of Kage, in Application Support, is closed to every session, the owner's too: it is the code Kage runs. Only the Mac app changes it.`
 function coreRefusal(tool: string, input: Record<string, unknown>): string | undefined {

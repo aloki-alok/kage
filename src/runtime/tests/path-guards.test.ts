@@ -456,25 +456,40 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
   })
 })
 
+const SHELL_GATE = /KAGE_CLAUDE[^\n]*?(?:\bdie |\bthen\n\s*die )/
+const gatedFiles = (sources: Record<string, string>) => Object.keys(sources).filter(f => /\bownerOnly\(|KAGE_CLAUDE/.test(sources[f]!))
+function gatedForms(setup: string, files: string[]) {
+  const bodies = [...setup.matchAll(/^(\w+)\(\) \{(.*\}$|[\s\S]*?^\})/gm)].map(m => [m[1]!, m[2]!] as const)
+  const fns = new Set(bodies.filter(([, body]) => SHELL_GATE.test(body)).map(([name]) => name))
+  const calls = (text: string) => [...fns].some(fn => new RegExp(`\\b${fn}\\b`).test(text))
+  for (let grew = true; grew;) { grew = false; for (const [name, body] of bodies) if (!fns.has(name) && calls(body)) { fns.add(name); grew = true } }
+  const lines = setup.slice(setup.lastIndexOf('case "${1:-}" in')).split('\n')
+  let verb = ''
+  return lines.flatMap((line, i) => {
+    verb = /^  ([a-z-]+)\)/.exec(line)?.[1] ?? verb
+    const subs = /^      ([a-z|-]+)\)/.exec(line)?.[1]?.split('|') ?? ['']
+    const gated = [...line.matchAll(/node src\/cli\/([\w-]+\.ts)/g)].some(m => files.includes(m[1]!)) || calls(line) || SHELL_GATE.test(`${line}\n${lines[i + 1] ?? ''}`)
+    return gated ? subs.map(sub => ({ verb, sub })) : []
+  })
+}
+
+test('the search for owner-only commands reads a gate written as a block, and one that only setup.sh has', () => {
+  assert.deepEqual(gatedFiles({ 'a.ts': 'if (process.env.KAGE_CLAUDE) {\n  die(\'no\')\n}', 'b.ts': 'ownerOnly(\'no\')', 'c.ts': 'console.log(1)' }), ['a.ts', 'b.ts'])
+  const setup = ['guard() {', '  if [[ -n "${KAGE_CLAUDE:-}" ]]; then', '    die "no"', '  fi', '}', 'cmd_wipe() { guard; rm x; }', 'case "${1:-}" in', '  wipe) cmd_wipe ;;', '  drop) [[ -z "${KAGE_CLAUDE:-}" ]] || die "no"; rm y ;;', '  burn)', '    if [[ -n "${KAGE_CLAUDE:-}" ]]; then', '      die "no"', '    fi ;;', '  look) cat z ;;', 'esac'].join('\n')
+  assert.deepEqual(gatedForms(setup, []).map(f => f.verb), ['wipe', 'drop', 'burn'])
+})
+
 describe('a kage command that checks for the owner is refused in a session shell', () => {
   const root = new URL('../../../', import.meta.url)
   const g = { ownerMemory: '/home/o/.claude/projects/-home-o/memory', envFile: '/home/o/.config/kage/env' }
   const refused = (command: string, sender = 'owner') => /owner's own terminal/.test(toolRefusal('Bash', { command }, sender, g) ?? '')
   const open = ['schedule view', 'trust list', 'trust asks', 'kagelet archive', 'kagelet restore', 'person list', 'kagelet list']
-  const checksOwner = (file: string) => /\bownerOnly\(|process\.env\.KAGE_CLAUDE\) die/.test(readFileSync(new URL(`src/cli/${file}`, root), 'utf8'))
-  const gated = readdirSync(new URL('src/cli/', root)).filter(f => f.endsWith('.ts') && f !== 'hub-ask.ts' && checksOwner(f))
-  const forms = () => {
-    const setup = readFileSync(new URL('setup.sh', root), 'utf8')
-    let verb = ''
-    return setup.slice(setup.lastIndexOf('case "${1:-}" in')).split('\n').flatMap(line => {
-      verb = /^  ([a-z-]+)\)/.exec(line)?.[1] ?? verb
-      const subs = /^      ([a-z|-]+)\)/.exec(line)?.[1]?.split('|') ?? ['']
-      const files = [...line.matchAll(/node src\/cli\/([\w-]+\.ts)/g)].map(m => m[1]!).filter(f => gated.includes(f))
-      return files.length ? subs.map(sub => ({ verb, sub })) : []
-    })
-  }
+  const read = (file: string) => readFileSync(new URL(file, root), 'utf8')
+  const sources = () => Object.fromEntries(readdirSync(new URL('src/cli/', root)).filter(f => f.endsWith('.ts') && f !== 'hub-ask.ts').map(f => [f, read(`src/cli/${f}`)]))
+  const gated = gatedFiles(sources())
+  const forms = () => gatedForms(read('setup.sh'), gated)
   test('every such command in setup.sh, and every new action of its verb, for the owner and a teammate', () => {
-    assert.ok(gated.length >= 8 && forms().length >= 15, `${gated} ${forms().length}`)
+    assert.ok(gated.length >= 8 && forms().length >= 17, `${gated} ${forms().length}`)
     for (const { verb, sub } of forms()) for (const sender of ['owner', 'teammate']) {
       const command = ['kage', verb, sub || 'a-new-action', 'x'].filter(Boolean).join(' ')
       if (!open.includes(`${verb} ${sub}`)) assert.ok(refused(command, sender), `${sender}: ${command}`)
@@ -489,6 +504,24 @@ describe('a kage command that checks for the owner is refused in a session shell
   })
   test('the reads and the plain start still run', () => {
     for (const c of [...open.map(o => `kage ${o} x`), 'kage trust list --json', 'kage schedules', 'kage start', 'kage start 2>&1', 'kage kagelet logs triage']) assert.equal(toolRefusal('Bash', { command: c }, 'owner', g), undefined, c)
+  })
+  const each = (commands: string[], want: boolean) => { for (const c of commands) assert.equal(refused(c), want, JSON.stringify(c)) }
+  test('a command on a second line or behind a shell word', () => {
+    for (const sub of ['trust add UTEST1 repo-read acme/app', 'trust revoke T1']) each([
+      `cd x\nkage ${sub}`, `cd x\n  kage ${sub}\necho done`, `if true; then kage ${sub}; fi`, `if true\nthen\n  kage ${sub}\nfi`, `{ kage ${sub}; }`, `! kage ${sub}`, `timeout 5 kage ${sub}`, `nice -n 5 kage ${sub}`, `for x in a; do kage ${sub}; done`, `(kage ${sub})`, `sudo -u x kage ${sub}`, `env --unset KAGE_CLAUDE kage ${sub}`,
+      `sh -c 'kage ${sub}'`, `bash -lc "cd x && kage ${sub}"`, `sudo sh -c 'kage ${sub}'`, `eval "kage ${sub}"`, `ssh host 'kage ${sub}'`, `echo "$(kage ${sub})"`, `echo "\`kage ${sub}\`"`, `bash <<'EOF'\nkage ${sub}\nEOF`, `bash ~/kage/setup.sh ${sub}`,
+    ], true)
+  })
+  test('logging in, saving Slack tokens, turning a connector on or off and setting a key', () => {
+    each(['kage login', 'kage slack save', 'kage slack save kage', 'kage connector on email', 'kage connector off email', 'kage connector list email', 'kage config set harness.maxSessions 6', "kage config set connectors.browser.block '[\"a.com\"]'", 'kage config set name ""', 'node ~/kage/src/cli/config.ts set name x', 'node ~/kage/src/cli/config.ts save kage', 'node ~/kage/src/cli/config.ts save-claude', 'node ~/kage/src/cli/connect.ts email off'], true)
+    each(['kage config set', 'kage config set harness.maxSessions', 'kage config set 2>&1', 'kage config set | grep jobs', 'kage config get name', 'kage config list', 'kage connector list', 'kage connector list --json', 'kage connector list --jq .[0]', 'kage slack upgrade', 'kage slack app kage', 'gh auth login', 'node ~/kage/src/cli/config.ts get name', 'node ~/kage/src/cli/connect.ts'], false)
+  })
+  test('help, a read behind a flag and a syntax check still run', () => {
+    each(['kage trust add --help', 'kage trust -h', 'kage tell -h', 'kage config set name x --help', 'kage trust --json list', 'kage trust --jq .[] asks', 'kage trust', 'node --check src/cli/trust.ts', 'node -c ~/kage/src/cli/tell.ts'], false)
+    each(['kage trust --jq list add UTEST1 repo-read acme/app', 'node ~/kage/src/cli/trust.ts add UTEST1 repo-read acme/app --help'], true)
+  })
+  test('quoted text that only names a command still runs', () => {
+    each(['git commit -m "fix: x; kage trust add now says how to ask"', "git commit -m 'first\nkage stop (kage tell) | kage restart'", "echo '`kage trust add`'", 'grep -rnE "kage (tell|stop)|kage trust add" docs', "git commit -F - <<'EOF'\nkage trust add is owner only\nEOF", `gh pr create --body "$(cat <<'EOF'\n- \`kage trust add\` is closed; kage stop too\nEOF\n)"`, 'ls # then kage stop'], false)
   })
   test('the refusal of trust add says how a session asks', () => {
     assert.match(toolRefusal('Bash', { command: 'kage trust add UTEST1 repo-read acme/app' }, 'teammate', g) ?? '', /waiting_on "owner", kind and reach/)
