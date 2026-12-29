@@ -500,6 +500,19 @@ test('a reset whose delivery fails keeps the old session and tries again, with t
 })
 
 const hook = { tokenHash: 'h', kind: 'hook' as const }
+test("a job's task says it is the owner's own work when a probe wakes it, never when someone's message or event does, nor for a teammate's job", async () => {
+  const counter = join(mkdtempSync(join(tmpdir(), 'kage-own-')), 'n')
+  const probe = { kind: 'probe' as const, probe: { command: `echo x >> ${counter}; wc -l < ${counter}`, ignore: [], reads: [], writes: [], pins: {} } }
+  const t = setup(), made = at('2026-11-03T10:01:00')
+  t.s.add('C1:5.5', { ...job, id: 'own', byOwner: true, trigger: probe }, made)
+  t.s.add('C2:1.1', { ...job, id: 'theirs', trigger: probe }, made)
+  t.s.add('C1:5.5', { id: 'event', cron: EVENT, prompt: 'check the alert', recurring: true, trigger: hook, byOwner: true }, made)
+  t.s.add('C2:1.1', { ...job, id: 'clock' }, made)
+  t.s.wake('event', ['> one'])
+  for (const minute of ['15:05', '30:05', '45:05']) { t.s.tick(at(`2026-11-03T10:${minute}`)); await t.s.settled() }
+  const marks = new Map(t.sent.map(([, task]) => [task.job, [task.fromOwner, task.ownerJob]]))
+  assert.deepEqual(Object.fromEntries(marks), { own: [false, true], theirs: [false, undefined], event: [false, undefined], clock: [false, undefined] })
+})
 test('an event job takes a lane, and a burst of wakes becomes one run on that lane with the events quoted as data', () => {
   const t = setup()
   const woke: [string, number][] = [], runs: string[] = []

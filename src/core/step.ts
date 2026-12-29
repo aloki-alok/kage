@@ -147,12 +147,14 @@ function ranFloor(r: Step['ran'][number]): string | undefined {
   return PATTERN_TOOLS.has(r.ran) ? undefined : r.args.map(a => sqlFloor(a) ?? (INTERPRETERS.has(r.ran) ? literalFloor(a) : undefined)).find(Boolean)
 }
 
+export const heldStep = (command: string) => heldCommand(command.replace(SUDO_READ, ''))
+
 export function floorOf(step: Step, unreadAsks = true): string | undefined {
   if (step.command.length > MAX_COMMAND) return TOO_LONG
   if (unreadAsks && step.unread.length) return `a script Kage cannot read (${step.unread.join(', ')})`
   if (upgradesModule(step.command)) return HEAVY
   if (ACCESS_FILE.test(step.command)) return 'a change to who can log in'
-  const held = heldCommand(step.command.replace(SUDO_READ, '')) ?? (PIPED_TO_SHELL.test(step.command) ? 'running code piped into a shell' : undefined)
+  const held = heldStep(step.command) ?? (PIPED_TO_SHELL.test(step.command) ? 'running code piped into a shell' : undefined)
   const reason = held ?? step.ran.map(ranFloor).find(Boolean) ?? step.decoded.map(t => heldCommand(t) ?? sqlFloor(t)).find(Boolean)
   if (reason) return reason
   for (const b of step.bodies) { const r = bodyFloor(b.path, b.text); if (r) return `${r} (${b.path})` }
