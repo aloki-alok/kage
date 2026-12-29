@@ -136,7 +136,7 @@ export function hubClocks(parts: Parts): Job[] {
   const { HUB, store, ledgers, owner, appKeep, google, kag, needs, d, sdk, progress } = parts
   const { seeQuiet, limits, retries, schedules, jobs, clock, failed, digests, dreaming, doctor } = parts
   return [
-    { name: 'doctor', every: 3_600_000, run: doctor },
+    { name: 'doctor', every: 3_600_000, settled: true, run: doctor },
     {
       name: 'schedules',
       every: 20_000,
@@ -156,7 +156,7 @@ export function hubClocks(parts: Parts): Job[] {
       },
     },
     monitorClock(parts),
-    { name: 'daily note', every: 10 * 60_000, run: digests.dailyNote },
+    { name: 'daily note', every: 10 * 60_000, settled: true, run: digests.dailyNote },
     ...updateClocks(parts),
     { name: 'hub-log', every: 3_600_000, run: () => rotate(HUB.log) },
     { name: 'kagelets', every: 60_000, run: kag.sync },

@@ -65,6 +65,7 @@ import { ownerCommands } from './owner-commands.ts'
 import { relayRules } from './relay-rules.ts'
 import { startConnectors } from './connectors.ts'
 import { hubUpdates } from './updates.ts'
+import { morningEdit } from './morning-edit.ts'
 import { ownerDigests } from './owner-digests.ts'
 import { appHands } from './app-hands.ts'
 import { askSocket } from '../runtime/hub-client.ts'
@@ -225,7 +226,7 @@ const { github, meeting, email, voice, siri, sms, replies, replayOf, jobs, clock
 listenForCommands(slack.transport, { user, team: slack.ids.team!, commands: COMMANDS, ledgers })
 
 const jobHands = ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune, unpaused: s => closePausedJob(ledgers, s.key, s.id) })
-const digests = ownerDigests({ calm, pauseJob: id => 'text' in jobHands({ action: 'pause', id }), app: { zone: () => ownerZone(profile.get()), save: notes.add }, dir: DIR, ledgers, store, placeOf, costTracked: !!sdk, expireHours: () => config.waiting?.expireHours ?? 72, notify: t => owner.say(t), claudeLogin: () => readClaudeLogin({ dir: DIR, hasToken: !!secrets.claudeToken }) })
+const digests = ownerDigests({ calm, edit: morningEdit({ dir: DIR, ledgers, store, hide, zone: () => ownerZone(profile.get()) }), pauseJob: id => 'text' in jobHands({ action: 'pause', id }), app: { zone: () => ownerZone(profile.get()), save: notes.add }, dir: DIR, ledgers, store, placeOf, costTracked: !!sdk, expireHours: () => config.waiting?.expireHours ?? 72, notify: t => owner.say(t), claudeLogin: () => readClaudeLogin({ dir: DIR, hasToken: !!secrets.claudeToken }) })
 const dreaming = dreams({ dir: DIR, code: CODE, title: Title, botDm: slack.ids.botDm, mem: MEM, project: PROJECT, kagelets: kag.dir, kmem: kag.kmem, hasSdk: !!sdk, limits: () => ({ ...DREAM_LIMITS, ...config.dream }), trends: kag.trends, workResults: ghWorkResults(),
   store, ledgers, placeOf, paused: () => !!limits.paused(), quiet: now => d.quietEverywhere(now), off: now => offHours(profile.get(), now), deliver, toSession, startFresh: key => { if (d.ready(key) === 'ready') d.reset(key) } })
 const updates = hubUpdates({ code: CODE, dir: DIR, ledgers, quiet: now => d.quietEverywhere(now) && !limits.paused(now), waitsFor: now => [...d.unquiet(now).map(u => `${logKey(u.key)} is ${u.why}`), ...limits.paused(now) ? ['the usage limit pause'] : []].join(', '), notify: t => owner.say(t) })

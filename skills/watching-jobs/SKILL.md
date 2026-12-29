@@ -52,7 +52,7 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 
 1. Open every alert with what the job watches and why the owner asked for it, in plain words. An alert the owner cannot place costs them a turn to ask what it means.
 2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
-3. In the owner's DM, when the reply tool has an `alert` field, set it only when they must act now or customers are hurt now. Anything else waits for the daily roundup by itself, so its first sentence must make sense alone.
+3. In the owner's DM, when the reply tool has an `about` field, set it on every post. `customers_hurt` and `needs_owner` post at once, so use them only when that is true now. `news` and `all_fine` wait for the daily roundup, so the first sentence must make sense alone.
 4. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
 
 ## Tell the asker how it wakes

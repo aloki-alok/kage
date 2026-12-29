@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jobRunner } from '../jobs.ts'
+import { jobRunner, runJobs, settledAt } from '../jobs.ts'
 
 const tick = () => new Promise(r => setImmediate(r))
 test('each job runs on its own period, and the first tick runs none until a period has passed', () => {
@@ -51,4 +51,42 @@ test('a job that holds the hub for a second or more is named in the log, and a s
   r.tick(10)
   await new Promise(done => setImmediate(done))
   assert.deepEqual(held, [['heavy', 1500], ['breaks', 2000]])
+})
+
+test('a job that needs a settled computer waits after a wake, then runs at once, while the others keep time', () => {
+  const ran: string[] = [], settled = { now: false }
+  const j = jobRunner([{ name: 'bridge', every: 10, settled: true, run: () => void ran.push('bridge') }, { name: 'note', every: 10, run: () => void ran.push('note') }], 0, undefined, undefined, () => settled.now)
+  j.tick(10)
+  assert.deepEqual(ran, ['note'])
+  settled.now = true
+  j.tick(11)
+  assert.deepEqual(ran, ['note', 'bridge'])
+})
+
+test('a computer is settled once it was awake for three minutes', () => {
+  const MIN = 60_000, wokeAt = 10 * MIN
+  const asleep = (from: number, to: number) => Math.max(0, Math.min(to, wokeAt) - from)
+  assert.deepEqual([wokeAt + MIN, wokeAt + 3 * MIN].map(now => settledAt(asleep, now)), [false, true])
+})
+
+test('on a computer that never settles, the job still runs after half an hour of awake time', () => {
+  let ran = 0
+  const j = jobRunner([{ name: 'doctor', every: 10_000, settled: true, run: () => void ran++ }], 0, undefined, undefined, () => false)
+  for (let t = 1; t <= 180; t++) j.tick(t * 10_000)
+  assert.equal(ran, 0)
+  j.tick(181 * 10_000)
+  j.tick(182 * 10_000)
+  assert.equal(ran, 1)
+})
+
+test('the hub asks its sleep watch before it runs a job that needs a settled computer', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 })
+  let ran = 0, slept = 60_000
+  const timer = runJobs([{ name: 'doctor', every: 10_000, settled: true, run: () => void ran++ }], { start: () => setInterval(() => {}, 1e9), asleep: () => slept })
+  t.mock.timers.tick(20_000)
+  assert.equal(ran, 0)
+  slept = 0
+  t.mock.timers.tick(10_000)
+  assert.equal(ran, 1)
+  clearInterval(timer)
 })

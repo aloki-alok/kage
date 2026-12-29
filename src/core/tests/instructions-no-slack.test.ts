@@ -34,8 +34,8 @@ test('with and without Slack, a preference for a one-way step is not an order, a
   }
 })
 
-test('the short DM reply and the alert rule are told only when notices are calm', () => {
-  const rule = /about 40 words|alert set on the reply/
+test('the short DM reply and the label rule are told only when notices are calm', () => {
+  const rule = /about 40 words|what each reply is about/
   assert.match(instructions('Kage', MEM, true, undefined, true, true), rule)
   assert.doesNotMatch(instructions('Kage', MEM, true), rule)
 })

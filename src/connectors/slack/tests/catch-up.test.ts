@@ -123,8 +123,8 @@ test('a DM and a thread mention sent while the hub was down are each delivered o
 
 test('a message too old to act on is not delivered, and the owner hears of it once, with its link', async t => {
   const w = world(t)
-  await w.wasUp(300)
-  const dm = said('DTEST', 200, 'merge it')
+  await w.wasUp(900)
+  const dm = said('DTEST', 800, 'merge it')
   const mention = said('CTEST1', 180, '<@UBOT> deploy this')
   w.slack.push(dm, mention)
 
@@ -133,6 +133,30 @@ test('a message too old to act on is not delivered, and the owner hears of it on
   assert.deepEqual(w.delivered, [])
   assert.equal(w.notices.length, 1)
   assert.ok(w.notices[0]!.includes(link('DTEST', dm.ts)) && w.notices[0]!.includes(link('CTEST1', mention.ts)))
+})
+
+test('the owner\'s own DM from earlier the same day still runs, and an old one asks before a one-way step', async t => {
+  const w = world(t)
+  await w.wasUp(300)
+  const old = said('DTEST', 200, 'look into this'), fresh = said('DTEST', 10, 'check the build')
+  w.slack.push(old, fresh)
+  await w.start()
+  assert.deepEqual([tsOf(w.delivered), w.notices], [[old.ts, fresh.ts].sort(), []])
+  const said1 = (ts: string) => w.delivered.find(d => d.origin.ts === ts)!.content
+  assert.match(said1(old.ts), /ask before a one-way step/)
+  assert.doesNotMatch(said1(fresh.ts), /ask before a one-way step/)
+})
+
+test('a stop the owner sent while Kage was off also holds back what they asked before it', async t => {
+  const w = world(t)
+  await w.wasUp(300)
+  const order = said('DTEST', 200, 'deploy it'), stop = said('DTEST', 45, 'stop'), after = said('DTEST', 40, 'check the build')
+  const elsewhere = said('CTEST1', 50, '<@UBOT> look at the logs'), stopHere = said('DTEST', 5, 'stop please go on with the logs')
+  w.slack.push(order, stop, after, elsewhere, stopHere)
+  await w.start()
+  assert.deepEqual(tsOf(w.delivered), [after.ts, elsewhere.ts, stopHere.ts].sort())
+  assert.equal(w.notices.length, 1)
+  for (const m of [order, stop]) assert.ok(w.notices[0]!.includes(link('DTEST', m.ts)))
 })
 
 test('a recovered yes or stop answers nothing: the owner is told instead', async t => {

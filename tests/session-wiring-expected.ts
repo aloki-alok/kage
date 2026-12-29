@@ -10,7 +10,7 @@ const flags = {
 }
 
 const given = {
-  calm: ['keep', 'more', 'note', 'on', 'quiet', 'sent'],
+  calm: ['edited', 'keep', 'more', 'note', 'on', 'quiet', 'sent'],
   onAck: 'fn',
   onChange: 'fn',
   waSelf: 'fn',

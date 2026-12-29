@@ -274,7 +274,7 @@ export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Prom
   if (!o.on) { for (const name of [DOWN, CAUGHT_UP_TO, FAILING, UNTOLD, HANDED_OVER]) o.state.save(name, undefined); return [] }
   if (o.state.load(DOWN) === true) log('whatsapp bridge down, as it was before the hub started')
   let starting = false, repairs = 0
-  return [{ name: 'whatsapp bridge', every: (o.minutes || 5) * 60_000, run: async () => {
+  return [{ name: 'whatsapp bridge', every: (o.minutes || 5) * 60_000, settled: true, run: async () => {
     const seen = await o.look()
     if (bridgeWorks(seen)) repairs = 0
     else if (o.repair && !needsPhone(seen) && o.state.load(DOWN) !== true && repairs < REPAIRS) {

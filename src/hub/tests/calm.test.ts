@@ -67,3 +67,16 @@ test('a roundup headline has a private value hidden before it is cut', () => {
   calm.sent(note)
   assert.equal(calm.note(), undefined)
 })
+
+test('kept news remembers what it is about', () => {
+  const s = setup()
+  s.calm.keep('job a', 'All 12 checks passed.', 'all_fine')
+  assert.deepEqual(s.calm.note()!.of, [{ at: 1000, from: 'job a', text: 'All 12 checks passed.', about: 'all_fine' }])
+})
+
+test('the note read again hides a private value in what more reads', () => {
+  const kept = new Map<string, unknown>()
+  const calm = calmNotices({ hide: s => s.replaceAll('hunter2', '[secret]'), saved: { load: k => kept.get(k), save: (k, v) => void kept.set(k, v) }, on: () => true, now: () => 1000, logged: () => {} })
+  calm.keep('job a', 'Deploy failed.\nkey hunter2')
+  assert.equal(calm.edited(calm.note()!, { lines: [{ kind: 'needs', items: [1], text: 'Deploy failed.' }] }).shown[0]!.text, 'Deploy failed.\nkey [secret]')
+})

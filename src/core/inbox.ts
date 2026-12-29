@@ -16,7 +16,7 @@ export function inboxNote(items: Item[], placeOf: (thread: string) => string, mo
     return [`${n + 1}. ${place}: ${oneLine(i.what)}`, ...i.draft ? [`   Draft: ${oneLine(i.draft)}`] : [], ...i.like ? [`   Like your reply: "${oneLine(i.like)}"`] : []].join('\n')
   })
   const firstDraft = items.findIndex(i => i.draft) + 1
-  const how = [firstDraft && `\`send ${firstDraft}\` posts that draft in its thread as Kage`, `\`skip ${items.length}\` drops an item`].filter(Boolean).join(', and ')
+  const how = [firstDraft && `\`send ${firstDraft}\` posts that draft in its thread as Kage`, `\`skip ${items.length}\` drops an item of this list`].filter(Boolean).join(', and ')
   return [`*Waiting on you (${items.length})*`, ...lines, ...items.length > most ? [`and ${items.length - most} older`] : [], `Reply here: ${how}.`].join('\n')
 }
 
