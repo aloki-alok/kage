@@ -165,7 +165,9 @@ test('a sentence still being made when the voices close does not silence the nex
 test('a crash that lands after the voices closed does not count against the next talk', async t => {
   const { near, s, speaks } = setup(t)
   s.fails = () => { near.close(); s.awake = false }
-  for (let talk = 0; talk < 3; talk++) assert.equal(await speaks(), false)
+  assert.equal(await speaks(), false)
+  s.fails = () => { s.awake = false }
+  assert.equal(await speaks(), false)
   s.fails = undefined
   assert.equal(await speaks(), true)
 })
