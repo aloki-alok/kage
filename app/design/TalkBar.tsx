@@ -51,7 +51,7 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-const keepTyping = (event: PointerEvent) => event.preventDefault();
+const keepTyping = (event: PointerEvent) => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) event.preventDefault(); };
 
 export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onShrink }: TalkBarProps) {
   const called = useName(), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
