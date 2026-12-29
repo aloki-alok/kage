@@ -2143,6 +2143,123 @@ describe('Kage sessions on the Agent SDK', () => {
     const walls = t.sdk.runs[0]!.options.settings.sandbox?.filesystem
     if (walls) assert.ok(walls.denyRead.includes('/cfg/files') && walls.allowRead.includes('/cfg/files/C1_5.5'))
   })
+  const shellHook = (t: ReturnType<typeof setup>) => (input: object) => t.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: input }, undefined, { signal: signal() })
+  test("a teammate's one-way command waits for the owner's card, and the yes runs that exact command once", async () => {
+    const t = setup({ deferred: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    await tick()
+    const run = shellHook(t), push = { command: 'git push --force origin main' }
+    const first = await run(push)
+    assert.equal(first.hookSpecificOutput.permissionDecision, 'deny')
+    assert.match(first.hookSpecificOutput.permissionDecisionReason, /owner's card is posted/)
+    assert.doesNotMatch(first.hookSpecificOutput.permissionDecisionReason, /needs/)
+    assert.equal(t.posts.length, 1)
+    assert.match(t.posts[0]!, /did not come from you[\s\S]*protected branch/)
+    assert.doesNotMatch(t.posts[0]!, /kagelet|always/i)
+    assert.equal((await run(push)).hookSpecificOutput.permissionDecision, 'deny')
+    assert.equal(t.posts.length, 1)
+    t.approvals.answer(t.idOf(t.posts[0]!), 'allow', Date.now())
+    assert.equal((await run({ command: 'git push --force origin master' })).hookSpecificOutput.permissionDecision, 'deny')
+    assert.equal((await run(push)).hookSpecificOutput.permissionDecision, 'allow')
+    assert.equal((await run(push)).hookSpecificOutput.permissionDecision, 'deny')
+  })
+  test("everyday commands in a teammate's turn, and one-way commands in the owner's own turn, post no card", async () => {
+    for (const [fromOwner, command] of [[false, 'git push origin fix-typo'], [false, 'npm test'], [true, 'git push --force origin main']] as const) {
+      const t = setup({ deferred: true })
+      t.d.task('C1:5.5', t.task({ fromOwner }), 0)
+      await tick()
+      assert.notEqual((await shellHook(t)({ command })).hookSpecificOutput?.permissionDecision, 'deny', command)
+      assert.equal(t.posts.length, 0, command)
+    }
+  })
+  test("a teammate's message in a thread the owner started gets the card too", async () => {
+    const t = setup({ deferred: true })
+    t.d.task('C1:5.5', t.task(), 0)
+    await tick()
+    assert.notEqual((await shellHook(t)({ command: 'rm -rf build' })).hookSpecificOutput?.permissionDecision, 'deny')
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Asha: clean up' }), 1)
+    await tick()
+    assert.equal((await shellHook(t)({ command: 'rm -rf build' })).hookSpecificOutput.permissionDecision, 'deny')
+    assert.match(t.posts[0]!, /did not come from you/)
+    assert.match(t.posts[1]!, /^Waiting on the owner's yes/)
+    assert.equal(t.posts.length, 2)
+  })
+  test("with no card to post, a teammate's one-way command stays refused and says the owner decides", async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    await tick()
+    const out = await shellHook(t)({ command: 'rm -rf build' })
+    assert.equal(out.hookSpecificOutput.permissionDecision, 'deny')
+    assert.match(out.hookSpecificOutput.permissionDecisionReason, /only the owner/)
+  })
+  test("the owner's own jobs, a trusted teammate and Kage's own follow-ups never stop on that card; a teammate's job does", async () => {
+    const mate = { fromOwner: false }, cases = [
+      [{ scheduled: true, job: 'J1', ownerJob: true }, false], [{ scheduled: true, job: 'J1' }, true], [{ trusted: 'UTESTTRUST1' }, false], [{ scheduled: true, need: { name: 'ops', id: 'n1' } }, false],
+      [{ handoff: { chain: 'c1', message: 'm1', hops: 1 } }, false], [{ handover: { id: 'h1', name: 'ops' } }, false],
+    ] as const
+    for (const [extra, asks] of cases) {
+      const t = setup({ deferred: true, trustedPeople: { ids: ['UTESTTRUST1'] } })
+      t.d.task('C1:5.5', { ...t.task(mate), ...extra }, 0)
+      await tick()
+      assert.equal((await shellHook(t)({ command: 'rm -rf build' })).hookSpecificOutput?.permissionDecision, asks ? 'deny' : undefined, JSON.stringify(extra))
+      assert.equal(t.posts.length, asks ? 1 : 0)
+    }
+  })
+  test('someone who is no longer trusted gets the card in the turn that is still running', async () => {
+    const trustedPeople = { ids: ['UTESTTRUST1'] }, t = setup({ deferred: true, trustedPeople })
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), trusted: 'UTESTTRUST1' }, 0)
+    await tick()
+    trustedPeople.ids = []
+    assert.equal((await shellHook(t)({ command: 'rm -rf build' })).hookSpecificOutput.permissionDecision, 'deny')
+  })
+  test("a yes is spent by the first run, whoever's turn it is, and the card's answer goes back as the teammate's task", async () => {
+    const t = setup({ deferred: true }), push = { command: 'git push --force origin main' }
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    t.d.task('C1:5.5', t.task({ content: 'Task from owner: and the docs' }), 1)
+    await tick()
+    await shellHook(t)(push)
+    assert.equal(t.approvals.answer(t.idOf(t.posts[0]!), 'allow', Date.now())?.task.content, 'Task from Sam: hi')
+    assert.equal((await shellHook(t)(push)).hookSpecificOutput.permissionDecision, 'allow')
+    assert.equal((await shellHook(t)(push)).hookSpecificOutput.permissionDecision, 'deny')
+    const owner = setup({ deferred: true })
+    owner.d.task('C1:5.5', owner.task(), 0)
+    await tick()
+    owner.approvals.add({ id: 'abcde', key: 'C1:5.5', tool: 'Bash', input: push, task: owner.task({ fromOwner: false }) }, Date.now())
+    owner.approvals.answer('abcde', 'allow', Date.now())
+    await shellHook(owner)(push)
+    assert.equal(owner.approvals.take('C1:5.5', 'Bash', push, Date.now()), false)
+  })
+  test('a command tried again while its card waits, then approved and run, can be asked about again later', async () => {
+    const t = setup({ deferred: true }), run = shellHook(t), drop = { command: 'rm -rf build' }
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    await tick()
+    await run(drop); await run(drop)
+    assert.equal(t.posts.length, 1)
+    t.approvals.answer(t.idOf(t.posts[0]!), 'allow', Date.now())
+    assert.equal((await run(drop)).hookSpecificOutput.permissionDecision, 'allow')
+    assert.equal((await run(drop)).hookSpecificOutput.permissionDecision, 'deny')
+    assert.equal(t.posts.length, 2)
+  })
+  test('work a teammate left running past its turn still needs the owner for a one-way step, and the work of an own job does not', async () => {
+    for (const [extra, want] of [[{}, 'deny'], [{ scheduled: true, job: 'J1', ownerJob: true }, undefined]] as const) {
+      const t = setup({ deferred: true })
+      t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), ...extra }, 0)
+      await tick()
+      t.sdk.runs[0]!.emit({ type: 'result' })
+      await tick()
+      assert.equal((await shellHook(t)({ command: 'rm -rf build' })).hookSpecificOutput?.permissionDecision, want)
+      assert.equal(t.posts.length, 0)
+    }
+  })
+  test('the same command twice at once posts one card, and reading a log as root posts none', async () => {
+    const t = setup({ deferred: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    await tick()
+    const both = await Promise.all([1, 2].map(() => shellHook(t)({ command: 'rm -rf build' })))
+    assert.deepEqual(both.map(r => r.hookSpecificOutput.permissionDecision), ['deny', 'deny'])
+    assert.equal(t.posts.length, 1)
+    assert.notEqual((await shellHook(t)({ command: "ssh box 'sudo journalctl -u app'" })).hookSpecificOutput?.permissionDecision, 'deny')
+  })
   test('a held step that can never be kept as a rule does not offer the owner to reply always', async () => {
     const key = 'C1:5.5#side-kagelet-ops'
     const t = setup({ grants: { [key]: ['all'] }, deferred: true })

@@ -23,6 +23,7 @@ export type Task = {
   guest?: string
   asOwner?: 'thread' | 'chat'
   scheduled?: true
+  ownerJob?: true
   once?: true
   due?: true
   replayed?: true

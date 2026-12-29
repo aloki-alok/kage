@@ -3,11 +3,12 @@ import type { Own } from './path-guards.ts'
 import type { CanUseTool, HookCallback } from '@anthropic-ai/claude-agent-sdk'
 import { runsWithoutCard } from '../core/tool-table.ts'
 import { log } from './log.ts'
-import { lowestSender, teammateOf, type Sender } from '../core/gate.ts'
+import { asksForOthers, lowestSender, teammateOf, type Sender } from '../core/gate.ts'
 import { DREAM_KEY } from '../core/dream.ts'
 import { dreamNoteRefusal, toolRefusal } from './path-guards.ts'
 import { canAlwaysAllow, grantRefusal, postRefusal, shellGrant } from '../core/kagelets/kagelet.ts'
 import { heldCommand } from '../core/held.ts'
+import { heldStep } from '../core/step.ts'
 import { markReached } from '../core/rerun.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { channelReadText, eventNeedsCard } from '../core/tripwire.ts'
@@ -65,15 +66,37 @@ export function keepOwn(s: Session, { meta, past }: Task) {
   if (past) (s.past ??= new Set()).add(past)
 }
 
-export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
+const saidNo = (at: number) => `Held back: the owner said no to this exact step on ${new Date(at).toLocaleDateString('en-CA')}. Do not run it or ask again. Tell the thread you stopped.`
+const posting = new WeakMap<Session, Set<string>>()
+
+async function othersStep({ o }: Hub, key: string, s: Session, command: Record<string, unknown> & { command: string }): Promise<{ released: true } | { reason: string } | undefined> {
+  const kind = heldStep(command.command), now = Date.now(), same = JSON.stringify(command)
+  if (!kind) return undefined
+  if (o.deferred?.take(key, 'Bash', command, now)) return { released: true }
+  if (senderNow(o, s) !== 'teammate') return undefined
+  const asker = s.turn.map(x => x.task).find(t => asksForOthers(t.trusted && o.trustedNow?.(t.trusted) === false ? { ...t, trusted: undefined } : t))
+  if (!asker && (s.turn.length || !s.others)) return undefined
+  const deniedAt = o.deferred?.deniedAt(key, 'Bash', command, now)
+  if (deniedAt) return { reason: saidNo(deniedAt) }
+  const cards = posting.get(s) ?? new Set<string>(), wait = cards.has(same) ? 'same' : o.deferred?.waiting(key, 'Bash', command, now)
+  const posts = !wait && o.deferred && s.turn.length > 0
+  if (posts) posting.set(s, cards.add(same))
+  const card = posts ? await defer({ o }, key, s, 'Bash', `A one-way step in a task that did not come from you: ${kind}.`, command, undefined, asker) : undefined
+  if (posts) cards.delete(same)
+  return { reason: card?.interrupt || wait === 'same' ? `Held: ${kind} is a one-way step. The owner's card is posted. Do not run it another way. Tell the thread it waits for the owner, and go on with the rest; when they answer, a new task says so.`
+    : `Held: ${kind} is a one-way step, which only the owner approves, and no card could be posted now. Do not run it another way. Tell the thread it needs the owner.` }
+}
+
+export function preToolUse(h: Hub, key: string, s: Session): HookCallback {
+  const { o } = h
   return async (input, toolUseID) => {
     const i = input as { tool_name: string; tool_input?: Record<string, unknown>; cwd?: string; agent_id?: string }
     const grant = o.grantOf?.(key)
     const path = toolRefusal(i.tool_name, i.tool_input ?? {}, neverAsks(s) ?? senderNow(o, s), { ...o, side: key.includes('#side-'), ...ownOf(key, s), ...i.cwd && { cwd: i.cwd } }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && outsideGrant(o, key, grant, i.tool_name, i.tool_input ?? {})
     const step = !!held && !path && i.tool_name === 'Bash' && shellGrant(grant!), command = { ...actingInput('Bash', i.tool_input ?? {}), command: String(i.tool_input?.command ?? '') }
     const taken = step && !!o.deferred?.take(key, 'Bash', command, Date.now()), deniedAt = step && !taken ? o.deferred?.deniedAt(key, 'Bash', command, Date.now()) : undefined, wait = step && !taken && !deniedAt ? o.deferred?.waiting(key, 'Bash', command, Date.now()) : undefined
-    const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, released = taken || !!review?.release, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}.${canAlwaysAllow(command.command) ? ' Reply `always` to run it and let this exact command run with no ask from now on.' : ''}`, command, review?.said) : undefined
-    const reason = released ? undefined : deniedAt ? `Held back: the owner said no to this exact step on ${new Date(deniedAt).toLocaleDateString('en-CA')}. Do not run it or ask again. Tell the thread you stopped.` : card?.interrupt || wait === 'same' ? `Held: ${heldCommand(command.command)} is a one-way step. The owner's card is posted, so it is not in your needs. Go on with the rest of the job; when they answer, a new task says so.` : held || path
+    const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, others = i.tool_name === 'Bash' && !grant && !path ? await othersStep(h, key, s, command) : undefined, released = taken || !!review?.release || !!others && 'released' in others, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}.${canAlwaysAllow(command.command) ? ' Reply `always` to run it and let this exact command run with no ask from now on.' : ''}`, command, review?.said) : undefined
+    const reason = released ? undefined : others && 'reason' in others ? others.reason : deniedAt ? saidNo(deniedAt) : card?.interrupt || wait === 'same' ? `Held: ${heldCommand(command.command)} is a one-way step. The owner's card is posted, so it is not in your needs. Go on with the rest of the job; when they answer, a new task says so.` : held || path
     if (grant) o.onTool?.(key, i.tool_name, reason || undefined)
     const marked = reason ? [] : markReached(s.turn, 'tools')
     if (marked.length) o.onReached?.(marked)
@@ -104,14 +127,14 @@ export function ask({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string
   })
 }
 
-async function defer({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string, description: string, input: Record<string, unknown>, review?: Review['said']) {
+async function defer({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string, description: string, input: Record<string, unknown>, review?: Review['said'], asker?: Task) {
   const store = o.deferred!
   const id = requestId()
   try { await s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input), thread: cardInThread({ key, ownerThread: s.ownerThread, sender: senderNow(o, s) }) }) } catch (e) {
     log('permission prompt failed', (e as { data?: { error?: string } })?.data?.error ?? e)
     return { behavior: 'deny' as const, message: 'The owner did not approve this.' }
   }
-  store.add({ id, key, tool, input, task: s.turn.at(-1)!.task, ...review && { review } }, Date.now())
+  store.add({ id, key, tool, input, task: asker ?? s.turn.at(-1)!.task, ...review && { review } }, Date.now())
   return { behavior: 'deny' as const, interrupt: true, message: "The owner's card is posted. This turn ends here. When they answer, a new task says so." }
 }
 

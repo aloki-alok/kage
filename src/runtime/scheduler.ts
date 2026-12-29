@@ -90,7 +90,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
     content: reportHint(store, s) + (board ? `${board}\n\n${content}` : content),
     meta: { channel, thread_ts, place: c.place, permalink: '' },
     origin: { channel, ts: '' },
-    scheduled: true, job: s.id, ...(!s.recurring && { once: true as const }), ...(due && { due }), ...(checkAt && { checkAt }),
+    scheduled: true, job: s.id, ...((clock || s.trigger?.kind === 'probe') && asOwner(o, s, true) && { ownerJob: true as const }), ...(!s.recurring && { once: true as const }), ...(due && { due }), ...(checkAt && { checkAt }),
   })
   const key = laneOf(s)
   const fresh = key !== s.key ? planFresh(k, key, s.id) : undefined

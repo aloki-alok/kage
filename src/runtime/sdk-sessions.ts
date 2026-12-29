@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { log, logKey } from './log.ts'
 import { makeInbox, userMessage, type Inbox } from './sdk-inbox.ts'
 import { ownerOnlyTool } from '../core/guards.ts'
-import { allAskedBy, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
+import { allAskedBy, asksForOthers, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
@@ -48,7 +48,7 @@ export type Session = {
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   asked?: number | undefined
-  ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
+  others?: true; ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
 }
 
 const readBy = (s: Session) => [...s.work.waiting, ...s.turn.filter(x => !x.mid || x.read)].map(x => x.task)
@@ -177,7 +177,7 @@ function sendTo({ o }: Hub, live: Live) {
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
-    const uuid = randomUUID(), said = userMessage(shown, uuid); s.turn.push({ task: m, mid: s.state !== 'idle', uuid, said })
+    const uuid = randomUUID(), said = userMessage(shown, uuid); s.turn.push({ task: m, mid: s.state !== 'idle', uuid, said }); if (asksForOthers(m)) s.others = true
     keepOwn(s, m)
     s.kage.onTask(m)
     s.state = 'running'; s.last = Date.now()
