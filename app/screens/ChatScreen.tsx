@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { accentOf, chatIcon } from './chat-look.ts';
 import { Icon } from '../design/Icon.tsx';
@@ -15,7 +15,7 @@ import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-cli
 import { Body, PROBLEMS, TroubleNotes, unreadWhy } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
-import { hasCards, quietLine } from './chat-quiet.ts';
+import { hasCards, homeHeldBy, quietLine } from './chat-quiet.ts';
 import { HomeRest, ShowChat, useRest } from './HomeRest.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
 import { usePhone } from '../design/phone.ts';
@@ -89,6 +89,9 @@ function workingOf(row: SideRow, entries: readonly ChatEntry[]) {
   return row.mark === 'needs' && entries.some(e => e.kind === 'step' && !resultIds.has(e.id));
 }
 
+const useItems = (entries: readonly ChatEntry[] | undefined, working: boolean, notes: Note[] | undefined) =>
+  useMemo(() => chatItems(entries ?? [], working, notes), [entries, working, notes]);
+
 function troubleOf(problem: ChatState['problem'], sendProblem: string | undefined, runnerFix: string | undefined, hubOffline: string | undefined, name: string): [string | undefined, string | undefined] {
   const offline = hubOffline ?? (problem && problem.kind !== 'failed' ? PROBLEMS[problem.kind] : undefined);
   const failedWhy = problem?.kind === 'failed' ? problem.why : undefined;
@@ -132,7 +135,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
   const working = workingOf(row, entries);
-  const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
+  const items = useItems(state.log?.entries, working, key === MAIN_CHAT ? notes : undefined);
   const found = useJump(key, state, items);
   const mine = entries.flatMap(e => (e.kind === 'asked' ? [{ at: e.at, text: e.text }] : []));
   const { draft, write, sending, problem: sendProblem, out, tell, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
@@ -158,7 +161,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
   const offered = useAccept(first?.offer?.task, task => void tell(task));
   const quiet = first ? undefined : <Nothing main={row.kind === 'main'} phone={phone} runLabel={runLabel} name={name} />;
-  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), items, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark || hasCards(waits.stack)) });
+  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), items, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || homeHeldBy({ sidebar, runnerFix, notice }) || found.mark || hasCards(waits.stack)) });
   const centred = resting && !phone;
   const onChat = items.length ? wake : undefined;
   const composer = <>

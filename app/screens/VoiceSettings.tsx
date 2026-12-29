@@ -38,7 +38,7 @@ function VoiceComputer({ view: { talk }, change }: Props) {
     setTyped(undefined);
     if (next === undefined || next === talk.host) return;
     clear();
-    void change({ talkHost: next }, v => ({ ...v, talk: { ...v.talk, host: next } }));
+    void change({ talkHost: next }, v => ({ ...v, talk: { ...v.talk, host: next } })).then(ok => { if (!ok) setTyped(now => now ?? next); });
     if (next) run(next);
   };
   const checking = check !== undefined && check.ready === undefined;
@@ -46,7 +46,7 @@ function VoiceComputer({ view: { talk }, change }: Props) {
   return (
     <FormRow label="Voice computer" tone={check?.ready === false ? 'trouble' : undefined} info={`Makes the natural voices, such as Ryan. It needs an NVIDIA graphics card, and ${there('this Mac')} must reach it over SSH. Check tests that Kage can reach it and that the voices are there. When it is off, the Mac speaks instead.`} description={status && <span role="status">{status}</span>}>
       <TextField label="Voice computer" placeholder="my-pc" value={typed ?? talk.host} maxLength={100} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-      {talk.host && <Button size="small" disabled={checking} onClick={() => run(talk.host)}>Check</Button>}
+      {talk.host && <Button size="small" busy={checking} onClick={() => run(talk.host)}>Check</Button>}
     </FormRow>
   );
 }

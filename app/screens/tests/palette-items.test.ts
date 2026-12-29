@@ -70,3 +70,12 @@ test('archived chats stay out of an empty search, behind one row that finds them
   assert.deepEqual(paletteItems(kept, 'archived').filter(i => i.group === 'Archived').map(i => i.label), ['Chat number 41', 'Chat number 42'])
   assert.equal(labels('').includes('Archived chats'), false, 'no row when nothing is archived')
 })
+
+test('search offers the next waiting item only when one waits somewhere else', () => {
+  const offers = (waits: Wait[], current?: SideRow) => paletteItems({ ...sources, waits, ...(current && { current }) }, '').some(i => i.label === 'Next waiting item')
+  assert.equal(offers([]), false)
+  assert.equal(offers([wait(1)], chat(1)), false)
+  assert.equal(offers([wait(1)], chat(2)), true)
+  assert.equal(offers([wait(1), wait(2)], chat(1)), true)
+  assert.equal(offers([wait(1)]), true)
+})

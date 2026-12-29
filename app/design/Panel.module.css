@@ -20,6 +20,6 @@
 .receiptLine span { flex: 0 1 auto; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
 .receiptLine b { flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 
-.actions { display: flex; gap: 8px; margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .logo { width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
 .logo img { width: 15px; height: 15px; object-fit: contain; }

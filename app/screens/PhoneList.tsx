@@ -40,7 +40,7 @@ function PhoneRow({ phone, busy, change }: { phone: Phone; busy: boolean; change
     <FormRow lead={<IconTile name="phone" />} label={phone.name} description={asking ? <span id={question}>Remove {phone.name}?</span> : `Last here ${sinceLabel(phone.seenAt, Date.now())}`}>
       {asking ? (
         <>
-          <Button key="remove" tone="destructive" disabled={busy} aria-describedby={question} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
+          <Button key="remove" tone="destructive" busy={busy} aria-describedby={question} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
           <Button key="keep" autoFocus aria-describedby={question} onClick={() => rest('remove')}>Keep</Button>
         </>
       ) : (
@@ -62,7 +62,7 @@ export function PhoneList({ view, busy, change, onAdd }: { view: PhoneView; busy
       </FormGroup>
       <FormGroup>
         <FormRow label="Add another phone"><Button onClick={onAdd}>Add</Button></FormRow>
-        <FormRow label="Turn off phones" description="No phone gets in until you turn this on again."><Button disabled={busy} onClick={() => void change('off')}>Turn off</Button></FormRow>
+        <FormRow label="Turn off phones" description="No phone gets in until you turn this on again."><Button busy={busy} onClick={() => void change('off')}>Turn off</Button></FormRow>
       </FormGroup>
     </>
   );

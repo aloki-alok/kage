@@ -24,16 +24,20 @@ const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'f
 function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
   const [nonce, setNonce] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(was => got ?? (Array.isArray(was) ? was : 'failed')); }).finally(() => {
+      if (!stopped) setRetrying(false);
       if (!stopped) timer = setTimeout(pull, waiting ? WAITING_EVERY_MS : EVERY_MS);
     });
     pull();
     return () => { stopped = true; clearTimeout(timer); };
   }, [waiting, nonce]);
-  return { list, refresh: useCallback(() => setNonce(n => n + 1), []) };
+  const refresh = useCallback(() => setNonce(n => n + 1), []);
+  const retry = useCallback(() => { setRetrying(true); refresh(); }, [refresh]);
+  return { list, refresh, retry, retrying };
 }
 
 function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
@@ -145,9 +149,9 @@ function Opened({ why, onClose, settings, onSaved, onDisconnect, ...props }: Car
 
 type Refused = { name: string; text: string };
 type PageFrame = { side: SideParts; composer?: ReactNode };
-type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: Refused | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
+type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: Refused | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void; onRetry?: () => void; retrying?: boolean };
 
-export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved }: ViewProps) {
+export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved, onRetry = onSaved, retrying }: ViewProps) {
   const now = Date.now(), [open, setOpen] = useState<string>();
   const shown = Array.isArray(list) ? list.find(c => c.name === open) : undefined;
   const all = Array.isArray(list) ? connectorSections(list).flatMap(s => s.rows) : [];
@@ -158,7 +162,7 @@ export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, 
     <>
       {why && why.name !== shown?.name && <Banner>{why.text}</Banner>}
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
-      {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
+      {list === 'failed' && <div className={styles.banner}><Banner onRetry={onRetry} retrying={retrying}>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
       {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, {throughDoor ? 'check Kage on your computer.' : 'open Settings, Kage, and press Check.'}</ChatEmpty>}
       {trouble.length > 0 && <section className={styles.troubles} aria-label="Needs a look">{trouble.map(c => <Trouble key={c.name} {...card(c)} onOpen={() => setOpen(c.name)} {...(!buttonOf(c) && { onSettings: () => setOpen(c.name) })} />)}</section>}
       {shelves.map(s => (
@@ -176,12 +180,12 @@ export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, 
 
 export function Connectors({ frame, settings }: Pick<ViewProps, 'frame' | 'settings'>) {
   const [anyWaiting, setAnyWaiting] = useState(false);
-  const { list, refresh } = useConnectors(anyWaiting);
+  const { list, refresh, retry, retrying } = useConnectors(anyWaiting);
   const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
-  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name).then(refresh)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} />;
+  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name).then(refresh)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} onRetry={retry} retrying={retrying} />;
 }
 
 export const ConnectorsPage = ({ settings, side, talkBar }: { side: SideParts; talkBar?: ReactNode } & Pick<ViewProps, 'settings'>) => <Connectors frame={{ side, composer: talkBar }} settings={settings} />;

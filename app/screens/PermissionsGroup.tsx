@@ -43,7 +43,7 @@ export function PermissionsGroup({ children }: { children: ReactNode }) {
     return (
       <FoldRow key={row.id} label={short} aside={row.at ? day(row.at) : undefined}>
         <FormRow label={row.what} description={`${row.source}${who ? `, for ${who}` : ''}.`} below={row.tool && <code>{row.tool}</code>} flush>
-          {!row.config && <Button size="small" aria-label={`Remove: ${short}`} busy={removing === row.id} disabled={removing !== undefined} onClick={() => void remove(row.id)}>Remove</Button>}
+          {!row.config && <Button size="small" aria-label={`Remove: ${short}`} busy={removing === row.id} disabled={removing !== undefined && removing !== row.id} onClick={() => void remove(row.id)}>Remove</Button>}
         </FormRow>
       </FoldRow>
     );

@@ -35,7 +35,7 @@ export function useSettings() {
     });
   }, [queue, load]);
 
-  const forget = useCallback((key: string) => queue.save(v => ({ ...v, facts: v.facts.filter(f => f.key !== key) }), () => forgetFact(key)), [queue]);
+  const forget = useCallback(async (key: string) => { await queue.save(v => ({ ...v, facts: v.facts.filter(f => f.key !== key) }), () => forgetFact(key)); }, [queue]);
 
   return { view, loaded, loadFailed, saving: saving > 0, savedNote, why, change, forget, retry: load };
 }

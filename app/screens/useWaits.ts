@@ -19,10 +19,10 @@ const draftOf = (id: string) => readPref(`kage.answer.${id}`) ?? '';
 type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; phone?: boolean; list?: string };
 
 export function useAnswered(sidebar: Sidebar | undefined, listed: AppCard[] | undefined) {
-  useSyncExternalStore(answers.watch, answers.snapshot);
+  const entries = useSyncExternalStore(answers.watch, answers.snapshot);
   useEffect(() => {
     if (sidebar && listed) answers.settle(new Set(waitsOf(sidebar, sidebar.needs, listed).map(w => w.id)), draftOf);
-  }, [sidebar?.needs, listed]);
+  }, [sidebar?.needs, listed, entries]);
   const waits = answers.open(sidebar ? waitsOf(sidebar, sidebar.needs, listed ?? []) : []);
   const kept = new Set<unknown>(waits.map(w => w.need ?? w.card));
   return { waits, asks: (sidebar?.needs ?? []).filter(n => kept.has(n)), cards: (listed ?? []).filter(c => kept.has(c)) };
