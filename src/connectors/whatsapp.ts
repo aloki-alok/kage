@@ -273,18 +273,24 @@ const needsPhone = (seen: BridgeSeen) => seen.reached && seen.status === 'SCAN_Q
 export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Promise<BridgeSeen>; at: { url: string; qr: string }; state: { load(name: string): unknown; save(name: string, value: unknown): void }; notify: (text: string) => Promise<boolean>; heard?: () => Promise<void>; repair?: (seen: BridgeSeen) => Promise<void> }): Job[] {
   if (!o.on) { for (const name of [DOWN, CAUGHT_UP_TO, FAILING, UNTOLD, HANDED_OVER]) o.state.save(name, undefined); return [] }
   if (o.state.load(DOWN) === true) log('whatsapp bridge down, as it was before the hub started')
-  let starting = false, repairs = 0
+  let starting = false, repairs = 0, saidDown = false
   return [{ name: 'whatsapp bridge', every: (o.minutes || 5) * 60_000, settled: true, run: async () => {
     const seen = await o.look()
-    if (bridgeWorks(seen)) repairs = 0
+    if (bridgeWorks(seen)) {
+      if (saidDown && o.state.load(DOWN) !== true) log('whatsapp bridge back')
+      repairs = 0
+      saidDown = false
+    }
     else if (o.repair && !needsPhone(seen) && o.state.load(DOWN) !== true && repairs < REPAIRS) {
       repairs++
+      saidDown = true
       log(`whatsapp bridge down, repair ${repairs} of ${REPAIRS}`)
       return void await o.repair(seen).catch(e => log('whatsapp bridge repair failed', (e as Error).message))
     }
     const r = bridgeAlert({ down: o.state.load(DOWN) === true, starting }, seen, o.at)
     if (r.dm) {
       log(`whatsapp bridge ${r.down ? 'down' : 'back'}`)
+      saidDown = r.down
       if (!(await o.notify(ownerNotice(r.down ? 'whatsappDown' : 'whatsappBack', r.dm)))) return
     }
     starting = r.starting
