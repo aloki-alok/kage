@@ -41,9 +41,10 @@ test('a fresh install has no built page, so the first kage app installs the app 
 test('the Mac app, which opens with a bare PATH and a Node without npm, still builds the page', () => {
   const app = sourceTree(), home = mkdtempSync(join(tmpdir(), 'kage-app-home-')), bin = join(home, '.local', 'bin')
   mkdirSync(bin, { recursive: true })
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\n[ "$1" != run ] || { mkdir -p dist && echo built > dist/index.html; }\n')
+  mkdirSync(join(app, 'dist'))
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\n[ "$1" != run ] || echo built > dist/index.html\n')
   chmodSync(join(bin, 'npm'), 0o755)
-  assert.deepEqual(ensureAppBuilt(app, runNpm(app, { HOME: home, PATH: '/usr/bin:/bin' }, join(home, 'node', 'bin'))), { ready: true })
+  assert.deepEqual(ensureAppBuilt(app, runNpm(app, { HOME: home, PATH: home }, join(home, 'node', 'bin'))), { ready: true })
   assert.equal(readFileSync(join(app, 'dist', 'index.html'), 'utf8'), 'built\n')
 })
 
