@@ -1,7 +1,9 @@
+import { spawnSync } from 'node:child_process'
 import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { unlinkLinkedPackages } from './hub-log.ts'
+import { coreEnv, type Env } from './service-run.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { uptime } from 'node:os'
 
@@ -74,6 +76,9 @@ export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   writeFileSync(stamp, want)
   return { ready: true }
 }
+
+export const runNpm = (appDir: string, env: Env, node = dirname(process.execPath)): RunNpm => args =>
+  spawnSync('npm', args, { cwd: appDir, env: { ...env, PATH: coreEnv(appDir, env, node).PATH }, stdio: ['ignore', 2, 2] }).status === 0
 
 const BUILD_WAIT_MS = 5 * 60_000, JUST_MADE_MS = 5_000
 const CANNOT_LOCK = new Set(['EACCES', 'EPERM', 'EROFS'])

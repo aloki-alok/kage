@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
-import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
+import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt, runNpm } from '../runtime/app-build.ts'
 import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
@@ -127,12 +127,12 @@ async function startHub() {
 
 function buildStep(args: string[]) {
   if (args[0] === 'ci') console.error('Building the app page for this version of Kage.')
-  return spawnSync('npm', args, { cwd: APP, stdio: ['ignore', 2, 2] }).status === 0
+  return runNpm(APP, process.env)(args)
 }
 
 async function buildPage() {
   const built = appIsBuilt(APP) ? { ready: true } : await buildAlone(join(DIR, 'app.build'), () => ensureAppBuilt(APP, buildStep), { waiting: () => console.error('Another start is building the app page. This one waits for it.') }).catch((e: Error) => ({ failed: e.message }))
-  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
+  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Open Terminal, run kage app, then press Try again.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
 }
 
