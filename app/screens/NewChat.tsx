@@ -45,9 +45,8 @@ export function NewChatView(props: ViewProps) {
   const { show, draft, busy, problem, onDraft, onSend, onOpenChange } = props, name = useName();
   if (!usePhone()) return <NewChatDialog {...props} />;
   return (
-    <BottomSheet open={show} onOpenChange={onOpenChange} title="New private chat" description="Replies stay in this app." tall>
+    <BottomSheet open={show} onOpenChange={onOpenChange} title="New private chat" description="Replies stay in this app.">
       <div className={styles.sheet}>
-        <KageAvatar size={42} />
         {problem && <p role="alert">{problem}</p>}
         <Composer placeholder={`Message ${name}…`} value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
       </div>

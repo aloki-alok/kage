@@ -15,7 +15,7 @@
 .scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 .column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--turn-gap); max-width: calc(var(--col-w) + 2 * var(--s-5)); margin: 0 auto; padding: var(--s-5) var(--s-5) var(--s-7); font: 400 var(--t-chat)/1.6 var(--ui); min-width: 0; }
 .owner { display: flex; justify-content: flex-end; }
-.bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: 20px 20px 5px 20px; background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: var(--r-pop) var(--r-pop) var(--r-in) var(--r-pop); background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .kage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
 .kage p { text-wrap: pretty; }
 .kage:empty { display: none; }
@@ -55,7 +55,7 @@
 }
 @media (max-width: 719px) {
   .dock { padding: 0 16px calc(20px + var(--safe-b, 0px)); }
-  .head { padding-inline: 12px; }
+  .head { padding-inline: var(--s-4); }
 }
 .head:has(+ .scroller [data-form-page]) { width: 100%; }
 @media (min-width: 720px) {

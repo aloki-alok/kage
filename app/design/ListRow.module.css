@@ -51,7 +51,7 @@
   .row:hover:not([aria-current]) { background: var(--fill); }
   .nudgeGo:hover { background: var(--fill); }
 }
-.row { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "face title time" "face place place"; align-content: center; min-height: 60px; column-gap: var(--s-3); border-radius: 16px; }
+.row { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "face title time" "face place place"; align-content: center; min-height: 60px; column-gap: var(--s-3); border-radius: var(--r-pop); }
 .face { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); }
 .face .pulse { right: 0; bottom: 0; width: 11px; height: 11px; }
 .title { font-weight: 500; color: var(--text); }
