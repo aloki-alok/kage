@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { desktopVerdict, onScreen, parseDesktopAct, parseDesktopSteps, sendsLine, type DesktopAct, type Picture, type Under } from '../../core/desktop-act.ts'
+import { onScreen, parseDesktopAct, parseDesktopSteps, typedAfter, type DesktopAct, type Picture, type Under } from '../../core/desktop-act.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ActAnswer } from '../screen.ts'
 import type { LookElement } from '../../core/look.ts'
-import { actOnRef, lookTool, refShape } from './computer-look.ts'
+import { actOnRef, lookTool, moved, refShape, verdictOn } from './computer-look.ts'
 
 type Screen = NonNullable<ToolContext['o']['screen']>
 export type Desk = {
@@ -81,16 +81,16 @@ async function lookUnder({ screen }: Desk, act: DesktopAct, focus?: Under): Prom
   return 'error' in looked ? { error: String(looked.error) } : act.action === 'click' || !focus ? asUnder(looked) : focus
 }
 
-function verdictOf({ c, typed }: Desk, act: DesktopAct, under: Under) {
-  const v = desktopVerdict(act, under, typed.get(under.app))
-  if ('blocked' in v) seen(c, 'computer_act', `${act.action} refused`)
-  return 'blocked' in v ? { blocked: `refused: ${v.blocked}. This is never done on the owner's Mac.` } : v
+function verdictOf(desk: Desk, act: DesktopAct, under: Under) {
+  const v = verdictOn(desk, act, under)
+  if ('blocked' in v) seen(desk.c, 'computer_act', `${act.action} refused`)
+  return v
 }
 
-async function perform({ c, screen, typed }: Desk, act: DesktopAct, under: Under): Promise<string | undefined> {
-  const line = typed.get(under.app)
-  if (act.action !== 'type' && act.action !== 'key') typed.clear()
-  else typed.set(under.app, act.action === 'type' ? line === undefined ? undefined : line + act.text : sendsLine(act.keys) || act.keys === 'ctrl+c' ? '' : undefined)
+async function perform(desk: Desk, act: DesktopAct, under: Under): Promise<string | undefined> {
+  const { c, screen, typed } = desk, line = typed.get(under.app)
+  if (act.action !== 'type' && act.action !== 'key') moved(desk, act)
+  else typed.set(under.app, typedAfter(act, under.app, line))
   const r = await screen.act({ ...command(act), ...expectOf(act, under) })
   seen(c, 'computer_act', 'error' in r ? `${act.action} failed` : `${act.action} ok`)
   return 'error' in r ? String(r.error) : undefined
@@ -131,7 +131,7 @@ function computerTool(desk: Desk): KageTool {
   const step = stepShape()
   return {
     name: 'computer_act',
-    description: "Act on the owner's Mac as a person would. First choice: ref and how from the latest computer_look: press a control, set a field's value, or type text into it. The answer says what changed (window, focus, a new dialog), so look again only when you need the new elements. Without a ref: left_click, right_click, double_click, mouse_move, left_click_drag (along a path for a curve) or scroll at coordinate, [x, y] pixels on the latest picture (computer_look with picture), and type text or key (cmd+shift+g, return, down) wherever the focus is. For several steps you can plan from one picture (strokes of a drawing, a form), send them as steps, one list in one call: each step is still checked, and the list stops at the first step that fails, is refused, needs the owner's yes, or finds a different app in front (the owner may have taken over). Keep a list in one app. The owner sees Kage's own cursor make each step. Everyday steps run at once. A step that cannot be undone (Delete, Move to Trash, a one-way command in a terminal) waits for the owner's yes, and turning the Mac off, logging out, locking it or erasing it is refused. In a terminal, press ctrl+c first for a clean line, type one line, then press return. Any other key or a click there makes the line unknown, so its Return waits for the owner. Owner tasks only.",
+    description: "Act on the owner's Mac as a person would. First choice: ref and how from the latest computer_look: press a control, set a field's value, or type text into it. The answer says what changed (window, focus, a new dialog), so look again only when you need the new elements. Without a ref: left_click, right_click, double_click, mouse_move, left_click_drag (along a path for a curve) or scroll at coordinate, [x, y] pixels on the latest picture (computer_look with picture), and type text or key (cmd+shift+g, return, down) wherever the focus is. For several steps you can plan from one picture (strokes of a drawing, a form), send them as steps, one list in one call: each step is still checked, and the list stops at the first step that fails, is refused, needs the owner's yes, or finds a different app in front (the owner may have taken over). Keep a list in one app. The owner sees Kage's own cursor make each step. Everyday steps run at once. A step that cannot be undone (Delete, Move to Trash, a one-way command in a terminal) waits for the owner's yes, and turning the Mac off, logging out, locking it or erasing it is refused. In a code editor, which has a terminal inside, a line you typed that reads as a one-way command waits for the owner's yes too. In a terminal (Rex is one), press ctrl+c first for a clean line, type one line, then press return. Any other key or a click there makes the line unknown, so its Return waits for the owner. Owner tasks only.",
     shape: { ...desk.where, ...step, ...refShape(desk), action: step.action.optional().describe('one step; leave it out when you send ref or steps'), steps: z.array(z.object({ ...step, text: refShape(desk).text })).optional().describe('a list of 1 to 100 steps by coordinate or keys, each shaped like one step, run in order in this one call') },
     async run(args) {
       const no = refused(desk.c, args); if (no) return no
