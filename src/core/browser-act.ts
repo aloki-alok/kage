@@ -63,10 +63,15 @@ export function actCard(a: Act, at: { url: string; el?: Element }) {
   return `${slackSafe(hostOf(at.url))}: ${line}`
 }
 
+const END = String.raw`(?=[\s.…?!:]*$| (for|from|in|on|of|to)\b)`
 const UNDOABLE_NOT = new RegExp([
   String.raw`\b(pay|buy|purchas|checkout|subscrib|upgrad|delet|remov|destroy|eras|wipe|revok|transfer|withdraw|merg|deploy(?!ment)|terminat|purg|discard|overwrit|refund|deactivat|authori[sz]|deauthori[sz]|donat|supprim|effac|achet|borrar|elimin|pagar|comprar|entfern|bezahl|kauf|cancell|acquist)\w*`,
   String.raw`\b(grant|reset|wire|reinstall|pay[ée])\b`, String.raw`^allow$`,
   String.raw`\b((place|confirm|submit) order|order now|drop (table|database|schema|collection)|empty (trash|bin)|force push|send (money|payment)|cash ?out|leave (workspace|team|organi[sz]ation|channel|group|server)|close (my )?account|cancel (subscription|plan|order|account|membership|payment|transfer)|install to|((re)?generate|create|new|delete|revoke)[\w ]* token|change [\w ]*visibility|(publish|create) release|release now)\b`,
+  String.raw`\b(disable|suspend|block|ban) ((this|the|your|my|selected) )?(account|user|member|person|people|workspace)s?\b(?! (settings|tracking|preview|menu|list|options|notifications|search|help|agent|names?|guide)\b)`, String.raw`\b(block|ban) @(?!mentions)`,
+  String.raw`\b(disable|turn off) ((this|the|your|my) )?(sso|mfa|2fa|(2|two|multi)[- ](factor|step)( authentication| verification)?|(api |access )?(key|token)s?|branch protection)${END}`, String.raw`\b(roll|rotate|regenerate) ((the|this|your) )?((api|access|client|secret|signing|webhook) )*(key|token|secret|password)s?${END}`,
+  String.raw`\bmake ((this|the|it|my|your|repo|repository|project|page|post|video|file|document|doc|site|list|board) )*public${END}`, String.raw`\b(set|switch|change) to public${END}`, String.raw`\bpublish to (the )?web${END}`, String.raw`\bunpublish\b(?! date)`,
+  String.raw`\b(sign|log) ?out (of |from )?(all|every)( other)? (devices|sessions|accounts)\b`, String.raw`\b(sign|log) ?out everywhere\b`, String.raw`\bend all( other)? sessions\b`, String.raw`\barchive (this |the )?(repo|repository)\b`,
   '削除|删除|삭제',
 ].join('|'), 'i')
 const LOOK_ALIKE: Record<string, string> = Object.fromEntries([...'аеорсухіјѕԁԛԝАВЕКМНОРСТХУІЈЅαονρτυικΑΒΕΖΗΙΚΜΝΟΡΤΥΧ'].map((c, i) => [c, 'aeopcyxijsdqwABEKMHOPCTXYIJSaovptuikABEZHIKMNOPTYX'[i]!]))

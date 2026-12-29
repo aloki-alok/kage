@@ -189,3 +189,8 @@ test('the card names every risky line it would run, not only the first', () => {
   const v = desktopVerdict({ action: 'type', text: 'ls\nrm -rf build\ngit push --force origin main\n' }, at('', { app: 'Cursor' }), '')
   assert.deepEqual(v, { ask: 'it runs `rm -rf build` and `git push --force origin main` in Cursor' })
 })
+
+test('a click in an app that shuts someone out or makes something public asks, as it does in the browser', () => {
+  for (const label of ['Disable account', 'Make public']) assert.ok('ask' in desktopVerdict(click(), at(label, { app: 'Google Chrome' }), ''), label)
+  assert.deepEqual(desktopVerdict(click(), at('Disable notifications', { app: 'Slack' }), ''), { run: true })
+})
