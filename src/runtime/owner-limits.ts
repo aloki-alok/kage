@@ -120,6 +120,17 @@ function merged(files: ReturnType<typeof limitsOf>[]): Limits {
   } as Limits
 }
 
+function rulesIn(path: string, name: 'deny' | 'ask') {
+  try { return list(record(record(parsed(read(path)), 'the file').permissions, 'permissions'), name).filter(r => typeof r === 'string') } catch { return [] }
+}
+
+export function onlyTheseRules(cwd: string, said: { deny?: string[]; ask?: string[] }, env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } = process.env): Settings {
+  const home = env.HOME || homedir(), dir = env.CLAUDE_CONFIG_DIR || `${home}/.claude`
+  const files = [{ path: `${dir}/settings.json`, anchor: dir }, ...folderSettings(cwd, home).map(path => ({ path, anchor: cwd }))]
+  const all = (name: 'deny' | 'ask') => [...new Set([...Array.isArray(said[name]) ? said[name] : [], ...files.flatMap(f => rulesIn(f.path, name).filter(r => !carvesOut(r)).map(r => String(placed(r, f.anchor))))])]
+  return { allowManagedPermissionRulesOnly: true, permissions: { deny: all('deny'), ask: all('ask') } }
+}
+
 export function ownerLimits(cwd: string, env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } = process.env): OwnerLimits {
   const home = env.HOME || homedir(), dir = env.CLAUDE_CONFIG_DIR || `${home}/.claude`
   const user = limitsOf({ path: `${dir}/settings.json`, anchor: dir, user: true }, home)

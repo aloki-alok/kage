@@ -1,9 +1,9 @@
 import type { Tokens } from '../core/ledgers.ts'
 import type { TurnFacts } from '../core/events.ts'
 import type { ownFactSessions } from './own-fact-sessions.ts'
-import type { OwnerLimits } from './owner-limits.ts'
+import { onlyTheseRules, type OwnerLimits } from './owner-limits.ts'
 import { loadOptions, VOICE_READS_LINE } from './slack-read-tools.ts'
-import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
+import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, Settings, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { log, logKey } from './log.ts'
@@ -136,11 +136,14 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
   const read = s.ownerThread && !grant && o.readToken ? { KAGE_READ_TOKEN: o.readToken } : {}
+  const { allow: _allow, ...theirs } = owners?.permissions ?? {}
+  const settings: Settings = { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...theirs, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } }
   return {
     ...o.options,
     ...owners && { settingSources: (o.options.settingSources ?? []).filter(x => x !== 'user'), ...owners.model && { model: owners.model }, ...owners.effort && { effort: owners.effort as EffortLevel } },
     ...ownFacts && { settingSources: [] },
-    settings: { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
+    settings,
+    ...!grant && !full && !s.connectors && { managedSettings: onlyTheseRules(o.options.cwd ?? process.cwd(), settings.permissions ?? {}) },
     ...(resumed ? { resume: s.id } : { sessionId: s.id }),
     ...(o.modelOf?.(key) && { model: o.modelOf(key) }),
     ...picks.get(key),
