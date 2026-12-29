@@ -14,6 +14,7 @@ const LANGUAGES = new Set(['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el',
 const LOAD_MS = 30_000
 const ASK_MS = 30_000
 const PATIENCE_MS = 5_000
+const AFTER_A_SLOW_ONE = 0.4
 const TRIES = 2
 const RETRY_MS = 10 * 60_000
 
@@ -34,7 +35,7 @@ function patience(ms: number) {
       const slow = await Promise.race([voice.then(() => false), tooLate])
       answered.abort()
       if (!slow) { waitMs = ms; return voice }
-      waitMs /= 2
+      waitMs = ms * AFTER_A_SLOW_ONE
       console.error('kage talk: the voice on this Mac is slow, so the built-in one speaks until it is done')
       const mine = voice.then(() => { if (late === mine) late = undefined })
       late = mine
