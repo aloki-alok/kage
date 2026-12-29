@@ -76,7 +76,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; handedOnly?: boolean | (() => boolean); dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
+function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; handedOnly?: boolean | (() => boolean); dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; shellRefusal?: (command: string) => string | undefined; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -99,7 +99,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
       move: (id, to) => { if (!jobs.some(j => j.id === id)) return `no job ${id} in this thread`; jobs.find(j => j.id === id).key = to },
       measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
-    afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
+    afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents, shellRefusal: o.shellRefusal,
     handedOnly: typeof o.handedOnly === 'function' ? o.handedOnly : () => o.handedOnly === true,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
@@ -1958,6 +1958,52 @@ describe("the owner's screen", () => {
     const r = await act({ action: 'key', text: 'return' })
     assert.match(r.text, /owner said no/)
     assert.deepEqual(cards, ['it presses Return in Terminal on a line it did not type itself, on your Mac'])
+  })
+  test('a one-way command typed into an editor after a click there asks the owner, by keys or by ref', async () => {
+    const editor = { app: 'Cursor', role: 'AXTextArea', label: '' }, cards: string[] = []
+    const screen = { ...fakeScreen([], () => editor), async look() { return { snapshot: 7, app: 'Cursor', window: 'w', total: 1, complete: true, focused: { role: 'AXTextArea', label: '' }, elements: [{ ref: 1, role: 'AXTextArea', label: 'shell', enabled: true, actions: [] }] } } }
+    const s = setup({ screen, approve: async (_t, d) => { cards.push(d); return false }, shellRefusal: c => c.includes('closed-file') ? 'that file is closed' : undefined })
+    s.t.onTask(s.task())
+    const act = (a: Record<string, unknown>) => s.call('computer_act', { channel: 'C1', thread_ts: '5.5', ...a })
+    await act({ action: 'type', text: 'rm -rf build' })
+    await act({ action: 'key', text: 'return' })
+    await s.call('computer_look', { channel: 'C1', thread_ts: '5.5' })
+    await act({ ref: 1, how: 'type', text: 'rm -rf dist' })
+    await act({ action: 'key', text: 'return' })
+    assert.deepEqual(cards.splice(0), ['it runs `rm -rf build` in Cursor, on your Mac', 'it runs `rm -rf buildrm -rf dist` in Cursor, on your Mac'])
+    await act({ action: 'key', text: 'ctrl+c' })
+    await s.call('computer_look', { channel: 'C1', thread_ts: '5.5' })
+    for (const text of ['rm -rf ', 'out']) await act({ ref: 1, how: 'type', text })
+    await act({ action: 'mouse_move', coordinate: [5, 5] })
+    await act({ action: 'key', text: 'return' })
+    assert.deepEqual(cards.splice(0), ['it runs `rm -rf out` in Cursor, on your Mac'])
+    await act({ action: 'key', text: 'ctrl+c' })
+    await act({ action: 'type', text: 'notes about closed-file' })
+    await act({ action: 'key', text: 'return' })
+    assert.deepEqual(cards.splice(0), ['it types `notes about closed-file` in Cursor, which Kage may not run as a command, on your Mac'])
+    await act({ action: 'key', text: 'ctrl+c' })
+    await act({ action: 'type', text: 'ls\nrm -rf build\ncat closed-file\n' })
+    assert.deepEqual(cards.splice(0), ['it runs `rm -rf build` in Cursor, and it types `cat closed-file` in Cursor, which Kage may not run as a command, on your Mac'])
+    await act({ action: 'type', text: 'const a = 1' })
+    await s.call('computer_look', { channel: 'C1', thread_ts: '5.5' })
+    await act({ ref: 1, how: 'type', text: 'rm -rf build\n' })
+    assert.deepEqual(cards, ['it runs `rm -rf build` in Cursor, on your Mac'])
+  })
+  test('a line a session may not run in its own shell is refused when typed into a terminal too, with no card and no Return', async () => {
+    const asked: string[] = [], cards: string[] = []
+    const s = setup({ screen: fakeScreen(asked, () => ({ app: 'Rex', role: 'AXTextArea', label: '' })), approve: async (_t, d) => { cards.push(d); return true }, shellRefusal: c => c.includes('closed-file') ? 'that file is closed' : undefined })
+    s.t.onTask(s.task())
+    const act = (action: string, text: string) => s.call('computer_act', { channel: 'C1', thread_ts: '5.5', action, text })
+    await act('key', 'ctrl+c')
+    await act('type', 'cat closed-file')
+    const r = await act('key', 'return')
+    assert.equal(r.isError, true)
+    assert.match(r.text, /refused: that file is closed/)
+    assert.deepEqual(cards, [])
+    assert.equal(asked.some(a => a.startsWith('key return')), false)
+    await act('key', 'ctrl+c')
+    await act('type', 'ls')
+    assert.match((await act('key', 'return')).text, /done/)
   })
   test("a refusal from Kage Screen, such as a stale ref, reaches the session as an error (#509)", async () => {
     const sent: Record<string, unknown>[] = []

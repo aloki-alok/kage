@@ -97,7 +97,7 @@ const PRELOAD = preloadOf({
     const given = v => v === undefined ? undefined : typeof v === 'function' ? 'fn' : v === null || typeof v !== 'object' || Array.isArray(v) ? v : Object.keys(v).filter(k => v[k] !== undefined).sort()
     const context = c => ({
       given: Object.fromEntries(Object.entries(c).filter(([k, v]) => v !== undefined && !['bot', 'user', 'ledgers'].includes(k)).map(([k, v]) => [k, given(v)])),
-      owner: c.owner(), botDm: c.botDm(), handedOnly: c.handedOnly(), tagWaits: c.tagWaits(), foreignAgents: c.foreignAgents(), appHolds: c.appHolds('x'),
+      owner: c.owner(), botDm: c.botDm(), handedOnly: c.handedOnly(), typedSecrets: !!c.shellRefusal('cat ~/.config/kage/secrets.json'), typedEveryday: !!c.shellRefusal('ls'), tagWaits: c.tagWaits(), foreignAgents: c.foreignAgents(), appHolds: c.appHolds('x'),
       waSelf: c.waSelf(), ownerChannel: c.ownerChannel(), dbCommand: c.dbRead.command(), routes: c.dbRoutes?.routes(), teammateRoutes: c.dbRoutes?.teammateRoutes?.(), trustMode: c.trust.mode(),
     })
     const flags = o => ({

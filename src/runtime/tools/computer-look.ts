@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { desktopVerdict, type DesktopAct, type Under } from '../../core/desktop-act.ts'
+import { desktopVerdict, isEditor, namedLines, shellLines, typedAfter, type DesktopAct, type Under, type Verdict } from '../../core/desktop-act.ts'
 import { lookText, parseLook } from '../../core/look.ts'
 import { quotedLine } from '../../core/text.ts'
 import type { KageTool, Result } from '../kage-tools.ts'
@@ -42,8 +42,27 @@ export const refShape = (desk: Desk) => ({
   text: desk.c.s.optional().describe('set, type: the text. key: one key and its modifiers, such as cmd+shift+g or return'),
 })
 
+const ELSEWHERE: DesktopAct = { action: 'move', x: 0, y: 0 }
+
 function refAct(how: How, text: string): DesktopAct {
   return how === 'press' ? { action: 'click', x: 0, y: 0, button: 'left', count: 1 } : { action: 'type', text }
+}
+
+export function moved({ typed }: Desk, act: DesktopAct) {
+  for (const [app, line] of [...typed]) {
+    const kept = typedAfter(act, app, line)
+    if (kept === undefined) typed.delete(app)
+    else typed.set(app, kept)
+  }
+}
+
+export function verdictOn({ c, typed }: Desk, act: DesktopAct, under: Under, line = typed.get(under.app)): Verdict {
+  const v = desktopVerdict(act, under, line)
+  if ('blocked' in v) return { blocked: `refused: ${v.blocked}. This is never done on the owner's Mac.` }
+  const closed = shellLines(act, under, line).flatMap(l => { const why = c.o.shellRefusal?.(l); return why ? [{ l, why }] : [] })
+  if (!closed.length) return v
+  if (!isEditor(under.app)) return { blocked: `refused: ${closed[0]!.why}` }
+  return { ask: `${'ask' in v ? `${v.ask}, and ` : ''}it types ${namedLines(closed.map(x => x.l))} in ${under.app}, which Kage may not run as a command` }
 }
 
 export async function actOnRef(desk: Desk, args: Record<string, unknown>): Promise<Result> {
@@ -54,13 +73,14 @@ export async function actOnRef(desk: Desk, args: Record<string, unknown>): Promi
   const e = desk.look.byRef.get(ref)
   if (!e) return fail(`the latest look has no r${ref}. Look again`)
   const under: Under = { app: desk.look.app, role: e.role, label: e.label }
-  const act = refAct(how, text), v = desktopVerdict(act, under, desk.typed.get(under.app))
-  if ('blocked' in v) { seen(desk, `${how} refused`); return fail(`refused: ${v.blocked}. This is never done on the owner's Mac.`) }
+  const act = refAct(how, text), v = verdictOn(desk, act, under, isEditor(under.app) ? typedAfter(ELSEWHERE, under.app, desk.typed.get(under.app)) : undefined)
+  if ('blocked' in v) { seen(desk, `${how} refused`); return fail(v.blocked) }
   if ('ask' in v) {
     if (!c.o.approve) return fail(`refused: ${v.ask}, which needs the owner's yes, and this session cannot ask them`)
     if (!await c.o.approve('computer_act', `${v.ask}, on your Mac`, { ref, how, ...how !== 'press' && { text } })) { seen(desk, `${how} owner said no`); return fail('the owner said no, so nothing was done. Ask them what to do instead.') }
   }
-  desk.typed.clear()
+  moved(desk, ELSEWHERE)
+  if (act.action === 'type' && isEditor(under.app)) desk.typed.set(under.app, typedAfter(act, under.app, desk.typed.get(under.app)))
   const r = await desk.screen.act({ op: 'ref', snapshot: desk.look.snapshot, ref, how, ...how !== 'press' && { text }, expect: under })
   seen(desk, 'error' in r ? `${how} failed` : `${how} ok`)
   return 'error' in r ? fail(quotedLine(String(r.error))) : { text: `done. ${quotedLine(String(r.changed ?? ''))}`.trim() }

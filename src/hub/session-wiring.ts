@@ -7,7 +7,7 @@ import type { startGoogle } from './google-start.ts'
 import { log } from '../runtime/log.ts'
 import type { hubSteps } from '../runtime/step-gate.ts'
 import { sandboxed, type memoryDirs } from '../core/guards.ts'
-import { protectConfig } from '../runtime/path-guards.ts'
+import { protectConfig, toolRefusal } from '../runtime/path-guards.ts'
 import { modelFor } from '../core/conversations.ts'
 import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
 import { readRoutesFor } from './read-routes.ts'
@@ -124,6 +124,7 @@ function sessionContext(o: Wired): SdkOptions['tools'] {
       ...reporter && { report: reporter }, issueLinks: ghIssueLinks(), tagWaits: () => !!github?.tagWaits(key),
       foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(slack.ids.apps ?? [], slack.ids.owner),
       meetbot: meeting && { join: meeting.join }, sms: sms?.campaigns, screen: SCREEN,
+      shellRefusal: command => toolRefusal('Bash', { command }, 'owner', { ownerMemory: MEM.owner, envFile: ENV_FILE }),
       ...conn.call?.command && { phone: { people: () => conn.call?.people ?? [], ownerJob: (id: string) => store.schedules().some(j => j.id === id && (j.byOwner || j.fromOwner)), dial: (who: string, reason: string) => callPerson(conn.call?.command, who, reason) } },
       dbRead: { command: () => readCommand(kl.dbRead?.command ?? undefined, store, key.split('#side-kagelet-')[1] ?? ''), maxRows: kl.dbRead?.maxRows || 200 }, ...readRoutesFor(key, config),
       kagelets: { list: () => kag.manager.list(Date.now()), manage: (a, ask) => kag.manager.manage(a, Date.now(), ask) }, approve,

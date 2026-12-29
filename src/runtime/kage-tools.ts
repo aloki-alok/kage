@@ -154,7 +154,7 @@ type SessionOptions = {
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
   phone?: { people: () => string[]; ownerJob: (id: string) => boolean; dial: (who: string, reason: string) => Promise<string> }
   sms?: SmsCampaigns
-  screen?: ScreenRecorder
+  screen?: ScreenRecorder; shellRefusal?: (command: string) => string | undefined
   foreignAgents?: () => readonly string[]
   onReport?: (r: { needs: string; output: string; summary: string }) => void
   message?: (to: string, text: string) => string
