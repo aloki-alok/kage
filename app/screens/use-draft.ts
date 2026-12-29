@@ -6,8 +6,9 @@ export function useDraft(saved: string) {
   if (draft !== held) setHeld(draft);
   const set = (text: string) => setHeld(now => typedDraft(now, text));
   const sending = (sent: string, save: Promise<boolean>) => {
-    set(sent);
-    void save.then(ok => { if (!ok) setHeld(now => saveFailed(now, sent)); });
+    const mark = Symbol();
+    setHeld(now => typedDraft(now, sent, mark));
+    void save.then(ok => { if (!ok) setHeld(now => saveFailed(now, sent, mark)); });
   };
   return [draft.text, set, sending] as const;
 }
