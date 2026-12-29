@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
 import { join } from 'node:path'
-import { buildAlone, codeOf, ensureAppBuilt } from '../app-build.ts'
+import { buildAlone, codeOf, ensureAppBuilt, runNpm } from '../app-build.ts'
 
 const sourceTree = () => {
   const root = mkdtempSync(join(tmpdir(), 'kage-app-build-')), app = join(root, 'app')
@@ -36,6 +36,15 @@ test('a fresh install has no built page, so the first kage app installs the app 
   assert.deepEqual(ensureAppBuilt(app, npm.run), { ready: true })
   assert.deepEqual(npm.calls, ['ci', 'run build'])
   assert.ok(existsSync(join(app, 'dist', 'index.html')))
+})
+
+test('the Mac app, which opens with a bare PATH and a Node without npm, still builds the page', () => {
+  const app = sourceTree(), home = mkdtempSync(join(tmpdir(), 'kage-app-home-')), bin = join(home, '.local', 'bin')
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\n[ "$1" != run ] || { mkdir -p dist && echo built > dist/index.html; }\n')
+  chmodSync(join(bin, 'npm'), 0o755)
+  assert.deepEqual(ensureAppBuilt(app, runNpm(app, { HOME: home, PATH: '/usr/bin:/bin' }, join(home, 'node', 'bin'))), { ready: true })
+  assert.equal(readFileSync(join(app, 'dist', 'index.html'), 'utf8'), 'built\n')
 })
 
 test('a page built from the same source is used as it is', () => {

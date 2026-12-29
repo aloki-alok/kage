@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
-import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
+import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt, runNpm } from '../runtime/app-build.ts'
 import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
@@ -127,7 +127,7 @@ async function startHub() {
 
 function buildStep(args: string[]) {
   if (args[0] === 'ci') console.error('Building the app page for this version of Kage.')
-  return spawnSync('npm', args, { cwd: APP, stdio: ['ignore', 2, 2] }).status === 0
+  return runNpm(APP, process.env)(args)
 }
 
 async function buildPage() {
