@@ -24,16 +24,17 @@ const ofThisMac = () => promisify(execFile)('/usr/bin/defaults', ['read', '-g', 
 const told = (what: string) => (e: unknown) => { console.error(`kage talk: the voice on this Mac ${what}, so the built-in one speaks:`, e) }
 
 function patience(ms: number) {
-  let late: Promise<unknown> | undefined
+  let late: Promise<unknown> | undefined, waitMs = ms
   return {
     behind: () => late !== undefined,
-    forget: () => { late = undefined },
+    forget: () => { late = undefined; waitMs = ms },
     async inTime<T>(voice: Promise<T>): Promise<T | undefined> {
       const answered = new AbortController()
-      const tooLate = sleep(ms, true, { signal: answered.signal }).catch(() => false)
+      const tooLate = sleep(waitMs, true, { signal: answered.signal }).catch(() => false)
       const slow = await Promise.race([voice.then(() => false), tooLate])
       answered.abort()
-      if (!slow) return voice
+      if (!slow) { waitMs = ms; return voice }
+      waitMs /= 2
       console.error('kage talk: the voice on this Mac is slow, so the built-in one speaks until it is done')
       const mine = voice.then(() => { if (late === mine) late = undefined })
       late = mine

@@ -128,6 +128,48 @@ test('a slow sentence is not a crash: the built-in voice speaks until it is done
   assert.deepEqual([s.loads, s.closed], [1, 0])
 })
 
+test('a Mac that stays slow keeps the caller waiting less each time', async t => {
+  const { s, speaks } = setup(t, { patienceMs: 400 })
+  const waits: number[] = []
+  for (let sentence = 0; sentence < 3; sentence++) {
+    let done = () => {}
+    s.making = new Promise(r => { done = r })
+    const began = performance.now()
+    assert.equal(await speaks(), false)
+    waits.push(performance.now() - began)
+    done()
+    await soon()
+  }
+  assert.ok(waits[1]! < waits[0]! * 0.75 && waits[2]! < waits[1]! * 0.75, waits.join(' '))
+})
+
+test('a good sentence between two crashes clears the first one', async t => {
+  const { s, speaks } = setup(t)
+  for (let crash = 0; crash < 3; crash++) {
+    s.fails = () => { s.awake = false }
+    assert.equal(await speaks(), false)
+    s.fails = undefined
+    assert.equal(await speaks(), true)
+  }
+})
+
+test('a sentence still being made when the voices close does not silence the next talk', async t => {
+  const { near, s, speaks } = setup(t, { patienceMs: 20 })
+  s.making = new Promise(() => {})
+  assert.equal(await speaks(), false)
+  near.close()
+  s.making = undefined
+  assert.equal(await speaks(), true)
+})
+
+test('a crash that lands after the voices closed does not count against the next talk', async t => {
+  const { near, s, speaks } = setup(t)
+  s.fails = () => { near.close(); s.awake = false }
+  for (let talk = 0; talk < 3; talk++) assert.equal(await speaks(), false)
+  s.fails = undefined
+  assert.equal(await speaks(), true)
+})
+
 test('closing in the middle of a sentence is not a crash', async t => {
   const { near, s, speaks } = setup(t)
   s.fails = () => near.close()
