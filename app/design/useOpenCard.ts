@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { startAgain } from './still-press.ts';
 import { focusAfter, nextOpen, type Choosable, type Opened } from './decision-open.ts';
 
 const cardIn = (box: HTMLElement | null, id: string) => [...box?.querySelectorAll<HTMLElement>('[data-card]') ?? []].find(el => el.dataset.card === id);
 
-function focusCard(box: HTMLElement | null, id: string) {
+export function focusCard(box: HTMLElement | null, id: string) {
   const card = cardIn(box, id);
   (card?.querySelector<HTMLElement>(':scope > button') ?? card)?.focus();
 }
@@ -35,7 +37,16 @@ export function useOpenCard(cards: readonly Choosable[], replacing: boolean, box
   }, [key]);
   return {
     open: view.id,
-    pick: (id: string) => setView(v => ({ ...v, id, picked: true })),
+    pick: (id: string) => {
+      const card = cardIn(box.current, id), top = card?.getBoundingClientRect().top;
+      flushSync(() => setView(v => ({ ...v, id, picked: true })));
+      const moved = card && top !== undefined ? card.getBoundingClientRect().top - top : 0;
+      if (moved) {
+        startAgain();
+        card?.closest('[data-scroller]')?.scrollBy({ top: moved, behavior: 'instant' });
+      }
+      requestAnimationFrame(() => { if (whereFocus(box.current) === 'lost') focusCard(box.current, id); });
+    },
     acting: (id: string) => { acted.current = id; },
   };
 }

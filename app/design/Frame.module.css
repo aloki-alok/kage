@@ -28,9 +28,6 @@
 @media (min-width: 720px) and (hover: hover) and (pointer: fine) {
   .edge:hover::after { background: var(--text-3); }
 }
-@media (min-width: 720px) and (prefers-reduced-motion: reduce) {
-  .frame { transition: none; }
-}
 
 .frame[data-alone] { grid-template-columns: minmax(0, 1fr); height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 @media (max-width: 719px) {
@@ -51,6 +48,14 @@
 .toggle { display: none; }
 @media (min-width: 720px) {
   .toggle { display: grid; position: absolute; z-index: 1; left: calc(var(--side-w) - 52px); top: calc((var(--bar-h) - var(--ctl-h)) / 2); }
+  .toggle { transition: left var(--spring-ms) var(--spring); }
   .frame[data-collapsed] .toggle { left: 84px; }
+  .side > * { transition: opacity 200ms var(--ease); }
+  .frame[data-collapsed] .side > * { opacity: 0; transition-duration: 100ms; }
+  .frame:has(.edge[data-resizing]) .toggle { transition: none; }
 }
 @media (min-width: 720px) { .main:has([data-quiet]) { grid-template-rows: var(--bar-h) minmax(0, 1fr) auto minmax(0, 1.14fr); } }
+@media (min-width: 720px) and (prefers-reduced-motion: reduce) {
+  .frame, .toggle { transition: none; }
+}
+@media (max-width: 719px) and (pointer: fine) { .frame [data-head] { padding-inline: 84px var(--s-4); } }

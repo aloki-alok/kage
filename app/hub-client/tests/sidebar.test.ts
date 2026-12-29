@@ -64,6 +64,20 @@ test('a chat whose last step failed shows the failed mark, and a live state wins
   assert.equal(mark('closed'), 'channel')
 })
 
+test('a paused job question shows without its job id, and the full question still goes back with the answer', () => {
+  const what = 'Bring back “Paper watch”? (job ab12cd34)';
+  const [need] = readSidebar(empty, { type: 'waiting', rows: [{ when: new Date(NOW - HOUR).toISOString(), thread: 'D1:1.1', what }] }, NOW).needs;
+  assert.deepEqual([need!.title, need!.what], ['Bring back “Paper watch”?', what]);
+});
+
+test('a question carries its brief to the wait, and an older question without one carries none', () => {
+  const brief = { about: 'The number shop.', now: 'The fix is merged.', pick: 'Ship it now.' };
+  const at = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
+  const side = readSidebar(empty, { type: 'waiting', rows: [{ when: at(1), thread: 'C0TEST1:1.1', what: 'Ship it?', brief }, { when: at(2), thread: 'C0TEST1:2.2', what: 'Restart it?' }, { when: at(3), thread: 'C0TEST1:3.3', what: 'Half?', brief: { about: 'x' } }] }, NOW);
+  const waits = waitsOf(side, side.needs, []);
+  assert.deepEqual(waits.map(w => [w.headline, w.brief]), [['Half?', undefined], ['Restart it?', undefined], ['Ship it?', brief]]);
+});
+
 test('a question with options carries them to the wait, and a question without them carries none', () => {
   const rows = [{ when: new Date(NOW - HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Ship Friday?', options: ['Ship it Friday', 'Wait for Monday'] }, { when: new Date(NOW - 2 * HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:2.2', what: 'Restart it?' }]
   const s = readSidebar(empty, { type: 'waiting', rows }, NOW)

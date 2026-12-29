@@ -1,7 +1,7 @@
-.stack { min-width: 0; border-radius: var(--r-pop); background: var(--well); overflow: clip; padding: 4px; }
-.stack > * + * { box-shadow: 0 -1px 0 var(--hair); }
-.stack > .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
-.said + * { box-shadow: none; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); min-width: 0; }
+.decision { border-radius: var(--r-pop); overflow: clip; transition: background-color 200ms var(--ease); }
+.decision[data-open], .lost { border-radius: var(--r-pop); background: var(--well); }
+.stack > .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .choice, .buttons > button, .foot button { position: relative; }
 .choice[data-refused]::after, .buttons > button[data-refused]::after, .foot button[data-refused]::after { content: 'Tap again'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ring); color: var(--text); font: 500 var(--t-sm)/16px var(--ui); }
 .own button[aria-disabled=true] { cursor: default; }
@@ -10,12 +10,21 @@
 .decision[data-open] .head { padding-top: var(--in-lg); }
 .words { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .words b { font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 719px) { .decision:not([data-open]) .words b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 .decision[data-open] .words b { font: 500 18px/24px var(--ui); color: var(--text); white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 .words > span { font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); overflow-wrap: anywhere; }
 .words time { margin-left: var(--s-1); font-variant-numeric: tabular-nums; }
 .body { display: grid; gap: var(--s-3); padding: 0 var(--in-lg) var(--s-4) calc(var(--in-lg) + 32px + var(--s-3)); transition: opacity 220ms var(--ease), transform var(--spring-ms) var(--spring); }
 .detail { min-width: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
 .detail > * { margin: 0; }
+.detail > * + * { margin-top: var(--s-3); }
+.brief { display: grid; gap: var(--s-2); max-width: 65ch; font: 400 15px/22px var(--ui); }
+.brief p { margin: 0; text-wrap: pretty; }
+.brief .pick { color: var(--text); }
+.pick b { font-weight: 500; }
+.more { width: 100%; min-height: 44px; padding: 0 var(--in-lg); border-radius: var(--r-pop); font: 500 var(--t-sm)/16px var(--ui); color: var(--text-2); text-align: center; transition: background-color 150ms var(--ease), color 150ms var(--ease); }
+.more:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .more:hover { color: var(--text); background: var(--fill); } }
 .detail pre { max-height: 240px; overflow: auto; }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }

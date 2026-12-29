@@ -3,7 +3,7 @@ import { heightOf, useRoom } from './room.ts';
 import { usePhone } from './phone.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
-import { AccentIcon, KageAvatar } from './Avatar.tsx';
+import { AccentIcon } from './Avatar.tsx';
 import { Button } from './Button.tsx';
 import { useKeptScroll } from './kept-scroll.ts';
 import styles from './Thread.module.css';
@@ -26,8 +26,8 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
         {title && (onRenamed ? <RenameField title={editName ?? title} onDone={onRenamed} /> : onDetails
-          ? <button type="button" className={styles.titleButton} data-who={icon === 'kage' || undefined} onClick={onDetails} title={title} aria-label={[title, icon === 'kage' && typeof sub === 'string' && sub, 'open details'].filter(Boolean).join(', ')}>{icon === 'kage' ? <><KageAvatar size={34} /><span className={styles.who}><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title} dir="auto">{title}</span></>}{!phone && icon !== 'kage' && <Icon name="down" size={14} />}</button>
-          : <h1 className={styles.title} dir="auto" title={title} aria-label={title}>{icon === 'kage' ? <KageAvatar size={28} /> : title}</h1>)}
+          ? <button type="button" className={styles.titleButton} data-who={icon === 'kage' || undefined} onClick={onDetails} title={title} aria-label={[title, icon === 'kage' && typeof sub === 'string' && sub, 'open details'].filter(Boolean).join(', ')}>{icon === 'kage' ? <span className={styles.who}><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</span> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title} dir="auto">{title}</span></>}{!phone && icon !== 'kage' && <Icon name="down" size={14} />}</button>
+          : <h1 className={styles.title} dir="auto" title={title} aria-label={title}>{title}</h1>)}
         {sub && icon !== 'kage' && <span className={styles.sub}>{sub}</span>}
       </div>
       <div className={styles.tools}>{tools}</div>

@@ -16,3 +16,12 @@ export function focusAfter(active: 'lost' | 'here' | 'away', open: string | unde
   return card === undefined ? 'composer' : { card };
 }
 
+const SHOWN = 3;
+
+export function firstCards<T extends Choosable>(cards: readonly T[], before: readonly string[], all: boolean): { shown: readonly T[]; more: number } {
+  if (all || cards.length <= SHOWN) return { shown: cards, more: 0 };
+  const newest = cards.findLast(c => !c.buttons);
+  const first = new Set(cards.filter(c => c.buttons || c === newest || before.includes(c.id)));
+  for (const card of cards) if (first.size < SHOWN) first.add(card);
+  return { shown: cards.filter(c => first.has(c)), more: cards.length - first.size };
+}

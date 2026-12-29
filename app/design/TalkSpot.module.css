@@ -42,7 +42,7 @@
 .float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: var(--s-4); right: var(--s-4); margin: 0 auto; touch-action: auto; cursor: auto; transition: var(--come), bottom var(--spring-ms) var(--spring); }
 @media (prefers-reduced-motion: reduce) { .float[data-corner][data-corner][data-corner] { scale: none; transition: opacity 150ms; } }
 .docked:has(> [data-compact]) { margin-bottom: 0; }
-.docked > [data-talk-bar][data-compact] { border-radius: 32px; min-height: 60px; background: var(--paper); box-shadow: var(--float); transform: none; filter: none; transition: none; }
+.docked > [data-talk-bar][data-compact] { min-height: 52px; background: none; transform: none; filter: none; transition: none; }
 .docked > [data-compact] > * { transition: opacity 160ms var(--ease) 80ms; }
 .docked > [data-compact][data-leaving] > * { opacity: 0; transition: opacity 100ms var(--ease); }
 @starting-style {
