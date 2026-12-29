@@ -49,11 +49,13 @@ function seededHome() {
   store.seen('dm', { connector: 'slack', chat: 'D0TESTDM1', thread: '', kind: 'dm' }, 'your DM', Date.now())
   const script = join(home, 'check.sh')
   writeFileSync(script, 'echo edited\n')
-  store.addSchedule({ id: 'broken', key: 'dm', cron: '0 0 1 1 *', prompt: 'check', recurring: true, created: Date.now(), lastFired: Date.now(), fromOwner: true, trigger: { kind: 'probe', probe: { command: `sh ${script}`, pins: { [script]: 'x' }, ignore: [], reads: [], writes: [] } } }, { fails: 0, refused: 'changed or missing', dead: { since: 0 } })
+  store.seen('C0TEST1:1.1', { connector: 'slack', chat: 'C0TEST1', thread: '1.1', kind: 'channel' }, '#ops', Date.now())
+  for (const [id, key] of [['broken', 'C0TEST1:1.1'], ['mine', 'dm']] as const)
+    store.addSchedule({ id, key, cron: '0 0 1 1 *', prompt: `check ${id}`, recurring: true, created: Date.now(), lastFired: Date.now(), fromOwner: true, trigger: { kind: 'probe', probe: { command: `sh ${script}`, pins: { [script]: 'x' }, ignore: [], reads: [], writes: [] } } }, { fails: 0, refused: 'changed or missing', dead: { since: 0 } })
   return { home, db }
 }
 
-test('the hub pauses a job that cannot run, and the steps it sends take it back to running', { timeout: 150_000 }, async () => {
+test('the hub pauses a channel job that cannot run and its steps bring it back, and asks about the edited script of an own check without pausing it', { timeout: 150_000 }, async () => {
   const slack = await fakeSlack(), { home, db } = seededHome()
   const hub = spawn(process.execPath, [ROUTER], {
     cwd: home, detached: true,
@@ -65,18 +67,21 @@ test('the hub pauses a job that cannot run, and the steps it sends take it back 
   const exited = new Promise(ok => hub.on('exit', ok))
   const told = () => slack.posts.find(p => p.startsWith('Job broken is paused:'))
   const paused = () => pausedJobsIn(db).map(s => s.id)
-  const asks = () => openWaiting(openLedgers(join(home, '.config', 'kage')).text('waiting')).filter(i => i.what.startsWith('Job broken is paused:'))
+  const asks = () => openWaiting(openLedgers(join(home, '.config', 'kage')).text('waiting')).filter(i => i.what === 'Bring back “check broken”? (job broken)')
+  const scriptAsks = () => openWaiting(openLedgers(join(home, '.config', 'kage')).text('waiting')).filter(i => i.what.endsWith('(job mine)'))
   const until = async (done: () => unknown) => { for (const end = Date.now() + 70_000; Date.now() < end && !done();) await sleep(500) }
   const kage = (...args: string[]) => new Promise<string>(ok => execFile(process.execPath, [SCHEDULE, ...args], { env: { PATH: process.env.PATH, HOME: home, KAGE_TELEMETRY: 'off', NODE_NO_WARNINGS: '1' } }, (_e, stdout, stderr) => ok(stdout + stderr)))
   try {
-    await until(() => told() && paused().length)
+    await until(() => told() && paused().length && scriptAsks().length)
     assert.ok(told(), `no pause message. Posted: ${JSON.stringify(slack.posts)}\n${out.slice(-2000)}`)
     assert.deepEqual([paused(), asks().length], [['broken'], 1])
+    assert.deepEqual([slack.posts.filter(p => p.startsWith('A check stopped because its script was edited: “check mine”')).length, scriptAsks().map(i => i.options)], [1, [['Let it run', 'Remove the check']]])
     const command = /--probe '([^']+)'/.exec(told()!)![1]!
     assert.equal(await kage('resume', 'broken'), 'Resumed broken.\n')
     assert.equal(asks().length, 0, 'the waiting item is closed')
     assert.equal(await kage('tune', 'broken', '--probe', command), 'Tuned broken.\n')
     assert.deepEqual([paused(), openStore(db).jobState('broken')], [[], { fails: 0 }])
+    assert.ok(openStore(db).jobState('mine').refused, 'the edited check stays off until the owner answers')
   } finally {
     try { process.kill(-hub.pid!, 'SIGKILL') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e }
     await exited
