@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -171,4 +171,14 @@ test('a very long sentence is said in parts, cut after a comma or between words,
   assert.deepEqual(breaths('it now costs 5 lakh in all', 15), ['it now costs', '5 lakh in all'])
   assert.deepEqual(breaths('call me on 98765 43210 today', 19), ['call me on', '98765 43210 today'])
   assert.deepEqual(breaths('x'.repeat(30), 14), ['x'.repeat(30)])
+})
+
+test('a long sentence starts with its first few words, cut only where a speaker would pause', () => {
+  const long = 'The refund went out this morning, and the dialer is calling again with three retries for every number.'
+  assert.deepEqual(soonest(long), ['The refund went out this morning,', 'and the dialer is calling again with three retries for every number.'])
+  assert.deepEqual(soonest('The refund went out, and calls work.'), ['The refund went out, and calls work.'])
+  const straight = 'The dialer is calling again with three retries for every number on the list we made today.'
+  assert.deepEqual(soonest(straight), [straight])
+  assert.equal(soonest(`Well, ${long}`)[0], 'Well, The refund went out this morning,')
+  assert.deepEqual(soonest('It moved 12,000 calls from the old list to the new one over the weekend, and all of them worked.')[0], 'It moved 12,000 calls from the old list to the new one over the weekend,')
 })

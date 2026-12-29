@@ -6,15 +6,14 @@ import { numbersAsWords } from '../../core/spoken-numbers.ts'
 import { childModel, type ChildModel } from './child-model.ts'
 import { speechFiles, type SpeechFiles } from './speech-files.ts'
 
-export type NearVoice = { fetch: () => void; warm: (locale?: string) => Promise<void>; say: (text: string, locale: string | undefined) => Promise<Buffer | undefined>; close: () => void }
+export type NearVoice = { fetch: () => void; warm: (locale?: string) => Promise<void>; say: (text: string, locale: string | undefined, spareMs?: number) => Promise<Buffer | undefined>; close: () => void }
 type Model = ChildModel<{ text: string; language: string }, Uint8Array>
 type Options = { files?: SpeechFiles; model?: Model; retryMs?: number; patienceMs?: number; home?: () => Promise<string | undefined> }
 
 const LANGUAGES = new Set(['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'])
 const LOAD_MS = 30_000
 const ASK_MS = 30_000
-const PATIENCE_MS = 5_000
-const AFTER_A_SLOW_ONE = 0.4
+const PATIENCE_MS = 1_500
 const TRIES = 2
 const RETRY_MS = 10 * 60_000
 
@@ -25,17 +24,16 @@ const ofThisMac = () => promisify(execFile)('/usr/bin/defaults', ['read', '-g', 
 const told = (what: string) => (e: unknown) => { console.error(`kage talk: the voice on this Mac ${what}, so the built-in one speaks:`, e) }
 
 function patience(ms: number) {
-  let late: Promise<unknown> | undefined, waitMs = ms
+  let late: Promise<unknown> | undefined
   return {
     behind: () => late !== undefined,
-    forget: () => { late = undefined; waitMs = ms },
-    async inTime<T>(voice: Promise<T>): Promise<T | undefined> {
+    forget: () => { late = undefined },
+    async inTime<T>(voice: Promise<T>, spareMs: number): Promise<T | undefined> {
       const answered = new AbortController()
-      const tooLate = sleep(waitMs, true, { signal: answered.signal }).catch(() => false)
+      const tooLate = sleep(ms + spareMs, true, { signal: answered.signal }).catch(() => false)
       const slow = await Promise.race([voice.then(() => false), tooLate])
       answered.abort()
-      if (!slow) { waitMs = ms; return voice }
-      waitMs = ms * AFTER_A_SLOW_ONE
+      if (!slow) return voice
       console.error('kage talk: the voice on this Mac is slow, so the built-in one speaks until it is done')
       const mine = voice.then(() => { if (late === mine) late = undefined })
       late = mine
@@ -88,11 +86,11 @@ export function nearVoice(room: string, { files = speechFiles(room), model = chi
   return {
     fetch: () => { if (!files.here()) fetchOnce() },
     warm: async locale => { if (LANGUAGES.has(await tongueOf(locale) ?? '')) void ready() },
-    async say(text, locale) {
+    async say(text, locale, spareMs = 0) {
       const language = await tongueOf(locale) ?? '', said = language === 'en' ? numbersAsWords(text) : text
       if (NOTHING_TO_SAY.test(text)) return Buffer.alloc(0)
       if (!LANGUAGES.has(language) || /\p{N}/u.test(said) || (language === 'en' && OTHER_LETTERS.test(said)) || wait.behind()) return undefined
-      return wait.inTime(made(said, language))
+      return wait.inTime(made(said, language), spareMs)
     },
     close() { loading = undefined; failed = 0; wait.forget(); model.close() },
   }

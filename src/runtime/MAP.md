@@ -91,6 +91,7 @@ Where sessions run, and the hub's state on disk. Search this page for a word fro
 | `talk/ears.ts` | Keeps one speech reader ready between calls, and starts another for a new language. |
 | `talk/voice.ts` | Text to speech: the voice on this Mac, or the others from `voice.py` on a computer reached over ssh. |
 | `talk/near-voice.ts` | The voice on this Mac: a small model that needs no other computer. When it is missing or fails, or does not speak the language, Apple's built-in voice speaks. |
+| `talk/quick-voice.ts` | Keeps the voice on this Mac quick: starts with the first few words, and makes the built-in voice ready early in case the good one is late. |
 | `talk/near-speech.ts` | The process that runs that model: turns a sentence into sound. |
 | `talk/speech-files.ts` | Downloads that model once and keeps it only if every file is whole. |
 | `talk/voices.ts` | Which voices are awake: one on this Mac and at most one computer. The Mac speaks while a newly picked computer wakes. |

@@ -128,21 +128,6 @@ test('a slow sentence is not a crash: the built-in voice speaks until it is done
   assert.deepEqual([s.loads, s.closed], [1, 0])
 })
 
-test('a Mac that stays slow keeps the caller waiting less after the first slow sentence', async t => {
-  const { s, speaks } = setup(t, { patienceMs: 400 })
-  const waits: number[] = []
-  for (let sentence = 0; sentence < 3; sentence++) {
-    let done = () => {}
-    s.making = new Promise(r => { done = r })
-    const began = performance.now()
-    assert.equal(await speaks(), false)
-    waits.push(performance.now() - began)
-    done()
-    await soon()
-  }
-  assert.ok(waits[1]! < waits[0]! * 0.75 && waits[2]! < waits[0]! * 0.75, waits.join(' '))
-})
-
 test('a good sentence between two crashes clears the first one', async t => {
   const { s, speaks } = setup(t)
   for (let crash = 0; crash < 3; crash++) {
@@ -171,21 +156,12 @@ test('after many slow sentences the good voice still has time to come back', asy
   assert.equal(await speaks('ordinary'), true)
 })
 
-test('a sentence in time gives the next one the full wait again', async t => {
-  const { s, speaks } = setup(t, { patienceMs: 1_000 })
-  await slowOnes({ s, speaks }, 1)
-  s.making = undefined
-  assert.equal(await speaks('in time'), true)
-  s.making = passing(650)
-  assert.equal(await speaks('long'), true)
-})
-
-test('a new talk starts with the full wait', async t => {
-  const { near, s, speaks } = setup(t, { patienceMs: 1_000 })
-  await slowOnes({ s, speaks }, 1)
-  near.close()
-  s.making = passing(650)
-  assert.equal(await speaks('long'), true)
+test('while earlier words still play, a sentence gets that much longer', async t => {
+  const { near, s } = setup(t, { patienceMs: 50 })
+  s.making = passing(200)
+  assert.ok(await near.say('long', 'en', 1_000))
+  s.making = passing(200)
+  assert.equal(await near.say('long', 'en'), undefined)
 })
 
 test('a sentence still being made when the voices close does not silence the next talk', async t => {

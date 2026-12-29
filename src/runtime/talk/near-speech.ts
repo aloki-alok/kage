@@ -7,7 +7,7 @@ type Tts = { sampleRate: number; generate: (o: { text: string; enableExternalBuf
 type Sherpa = { OfflineTts: new (o: object) => Tts; LinearResampler: new (from: number, to: number) => { flush: (samples: Float32Array) => Float32Array } }
 type Ask = { id: number; text: string; language: string }
 
-const VOICE = 0, STEPS = 8, SPEED = 1.05, THREADS = 2, RATE = 24_000
+const VOICE = 0, STEPS = 5, SPEED = 1.05, THREADS = 2, RATE = 24_000
 const { OfflineTts, LinearResampler } = createRequire(import.meta.url)('sherpa-onnx-node') as Sherpa
 const file = (name: string) => join(process.argv[2]!, name)
 const tts = new OfflineTts({

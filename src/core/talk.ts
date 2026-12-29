@@ -98,6 +98,13 @@ export function breaths(text: string, most = LONGEST_BREATH): string[] {
   return end ? [text.slice(0, end), ...breaths(text.slice(end + 1), most)] : [text]
 }
 
+const FIRST_WORDS = 60, TOO_FEW = 20
+export function soonest(text: string): string[] {
+  if (text.length <= FIRST_WORDS) return [text]
+  const pause = [...text.matchAll(/(?<=\p{L}[,;:])\s/gu)].map(m => m.index).find(at => at >= TOO_FEW && text.length - at > TOO_FEW)
+  return pause ? [text.slice(0, pause), ...breaths(text.slice(pause + 1))] : breaths(text)
+}
+
 export function pcmIn(file: Buffer): Buffer {
   for (let at = 12; at + 8 <= file.length;) {
     const size = file.readUInt32LE(at + 4)
