@@ -12,7 +12,7 @@ type Typed = Map<string, string[]>
 type ActSpec = { name: KageTool['name']; description: string; shape: Record<string, z.ZodTypeAny>; toAct: (a: Record<string, unknown>) => Record<string, unknown> }
 
 const TOOL_OF: Record<Act['action'], string> = { click: 'browser_click', type: 'browser_type', press: 'browser_press_key', navigate: 'browser_navigate', open: 'browser_tabs new' }
-const ONE_WAY = "Steps run at once, sending and posting included. Only a step that cannot be undone (paying or ordering, deleting, emptying a trash, terminating, granting or revoking access, closing or leaving an account, merging or deploying) waits for the owner's yes on a card that shows the control as the page labels it. Do one step at a time and take a new browser_snapshot after each. Finish the task on your own: do not stop to ask the owner about any other step. Owner tasks only."
+const ONE_WAY = "Steps run at once, sending and posting included. Only a step that cannot be undone (paying or ordering, deleting, emptying a trash, terminating, granting or revoking access, closing, leaving or blocking an account, weakening a login, changing a key, making something public, merging or deploying) waits for the owner's yes on a card that shows the control as the page labels it. Do one step at a time and take a new browser_snapshot after each. Finish the task on your own: do not stop to ask the owner about any other step. Owner tasks only."
 
 export function browserTools(c: ToolContext): KageTool[] {
   const { o, s, name } = c
