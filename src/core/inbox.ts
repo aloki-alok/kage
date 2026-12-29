@@ -1,12 +1,13 @@
 import { CONNECTOR_ASKS, openWaiting } from './ledgers.ts'
+import type { AskBrief } from './ask-brief.ts'
 import { oneLine } from './text.ts'
 
-type Item = { thread: string; link: string; what: string; draft: string; like?: string; when: string }
+type Item = { thread: string; link: string; what: string; draft: string; like?: string; when: string; brief?: AskBrief }
 type Command = { action: 'send' | 'skip'; n: number }
 
 export function inboxItems(waitingTsv: string): Item[] {
   return openWaiting(waitingTsv).sort((a, b) => Number(b.thread === CONNECTOR_ASKS) - Number(a.thread === CONNECTOR_ASKS) || b.when.localeCompare(a.when))
-    .map(i => ({ thread: i.thread, link: i.link, what: i.what, draft: i.draft ?? '', ...i.like && { like: i.like }, when: i.when }))
+    .map(i => ({ thread: i.thread, link: i.link, what: i.what, draft: i.draft ?? '', ...i.like && { like: i.like }, when: i.when, ...i.brief && { brief: i.brief } }))
 }
 
 export function inboxNote(items: Item[], placeOf: (thread: string) => string, most = items.length): string | undefined {

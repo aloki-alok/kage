@@ -8,6 +8,7 @@ import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ProbeArg } from '../probe-jobs.ts'
 import { noThreadAt } from '../slack-read-tools.ts'
+import { approveScriptTool } from './script-tools.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
@@ -20,7 +21,7 @@ export function scheduleTools(c: ToolContext): KageTool[] {
 function jobTools(c: ToolContext, jobs: Jobs): KageTool[] {
   return [
     scheduleTool(c, jobs), unscheduleTool(c, jobs), ...jobs.move ? [moveJobTool(c, jobs)] : [], shadowVerdictTool(c),
-    ...jobs.restore ? [restoreJobTool(c, jobs)] : [], ...jobs.tune ? [tuneJobTool(c, jobs)] : [], schedulesTool(jobs),
+    ...jobs.restore ? [restoreJobTool(c, jobs)] : [], ...jobs.tune ? [tuneJobTool(c, jobs)] : [], ...jobs.scripts ? [approveScriptTool(c, jobs.scripts)] : [], schedulesTool(jobs),
   ]
 }
 

@@ -9,6 +9,7 @@ export { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from './talk-options.ts'
 export { cadence } from './cron.ts'
 export { MODELS, optionRows, type OptionRow } from './app-options.ts'
 export type { TalkAct, TalkEvent, TalkStep }
+export { readBrief, type AskBrief } from './ask-brief.ts'
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798

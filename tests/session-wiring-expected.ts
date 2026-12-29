@@ -1,6 +1,6 @@
 export const ORDER = ['connectSlack', 'tmuxPanes', 'startBrowser', 'loadSdk', 'hubKagelets', 'sdkSessions', 'adoptable', 'limits.restore', 'scheduler', 'importCrons', 'startConnectors', 'hubClocks', 'openAppSocket', 'slack.start']
 const SCREEN_TOOLS = process.platform === 'darwin' ? ['computer_act', 'computer_look', 'computer_record'] : []
-export const OWNER_TOOLS = ['app_do', 'app_look', 'away', 'back', ...SCREEN_TOOLS, 'db_read', 'delete_message', 'edit_canvas', 'edit_message', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'link_issue', 'log_prod_write', 'make_canvas', 'manage_kagelet', 'mark_handled', 'meeting_join', 'message_people', 'move_job', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'reply', 'restore_job', 'review_kagelet_memory', 'schedule', 'schedules', 'send_file', 'set_model', 'set_setting', 'shadow_verdict', 'slack_read', 'slack_search', 'tell_kagelet', 'tune_job', 'unschedule', 'waiting']
+export const OWNER_TOOLS = ['app_do', 'app_look', 'approve_script', 'away', 'back', ...SCREEN_TOOLS, 'db_read', 'delete_message', 'edit_canvas', 'edit_message', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'link_issue', 'log_prod_write', 'make_canvas', 'manage_kagelet', 'mark_handled', 'meeting_join', 'message_people', 'move_job', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'reply', 'restore_job', 'review_kagelet_memory', 'schedule', 'schedules', 'send_file', 'set_model', 'set_setting', 'shadow_verdict', 'slack_read', 'slack_search', 'tell_kagelet', 'tune_job', 'unschedule', 'waiting']
 
 const flags = {
   settingSources: ['user', 'project', 'local'],
@@ -28,7 +28,7 @@ const given = {
   slack: true,
   appHolds: 'fn',
   appLater: 'fn',
-  schedules: ['add', 'hookUrl', 'list', 'measures', 'move', 'remove', 'removeAnywhere', 'restore', 'tune'],
+  schedules: ['add', 'hookUrl', 'list', 'measures', 'move', 'remove', 'removeAnywhere', 'restore', 'scripts', 'tune'],
   ownerChannel: 'fn',
   tellOwner: 'fn',
   afk: 'fn',

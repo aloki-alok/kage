@@ -1,5 +1,6 @@
 import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
 import { pauseDeadJobs, retirable } from './dead-jobs.ts'
+import { scriptReviews } from './script-review.ts'
 import { jobSkipped, reportHint, skipOld } from './monitor-health.ts'
 import { ownerLines } from '../core/messages.ts'
 import { log } from './log.ts'
@@ -45,7 +46,8 @@ type Options = {
   repairs?: (s: Schedule) => boolean
   hide: (s: string) => string
   pause?: (id: string) => boolean
-  waiting?: (s: Schedule, what: string) => void
+  waiting?: (s: Schedule, what: string, why?: string) => void
+  unasked?: (s: Schedule) => void; askOpen?: (s: Schedule) => boolean
   jobStateDir?: string
   job: { end: (key: string) => void; freshEvery: () => number; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
 }
@@ -53,7 +55,7 @@ type Burst = { first: number; last: number }
 type Clock = {
   o: Options; store: Store; clock: () => number; soon: (fn: (now: number) => void, ms: number) => void
   dueSince: Map<string, number>; heardFor: Map<string, string[]>; burst: Map<string, Burst>; retrying: Set<string>
-  woken: Map<string, Woken>; handing: Set<string>; reading: Map<string, Promise<void>>; wakeSince: Map<string, number>; nextLate: number; probes: ReturnType<typeof probeJobs>; retiring?: Promise<unknown>
+  woken: Map<string, Woken>; handing: Set<string>; reading: Map<string, Promise<void>>; wakeSince: Map<string, number>; nextLate: number; probes: ReturnType<typeof probeJobs>; scripts: ReturnType<typeof scriptReviews>; retiring?: Promise<unknown>
 }
 
 const quietAt = (b: Burst) => Math.min(b.last + QUIET_MS, b.first + QUIET_CAP_MS)
@@ -224,7 +226,7 @@ function retireDead(k: Clock, now: number) {
   if (!pause || !waiting || !owner) return
   const cfg = tripwireCfg(o.tripwires?.() ?? {})
   k.retiring = pauseDeadJobs({
-    store, owner, pause, waiting, patternMax: cfg.patternMax, probes: cfg.on,
+    store, owner, pause, waiting, review: k.scripts, patternMax: cfg.patternMax, probes: cfg.on,
     lacks: s => lacksAll(o, s, !s.trigger || (s.trigger.kind === 'probe' && !cfg.on)) ? toolless(s.needs, store.jobState(s.id).missing) : [],
   }, now).catch(e => log('could not pause a job that cannot run', e))
 }
@@ -255,11 +257,12 @@ function clockOf(o: Options): Clock {
   const k = {
     o, store, clock: o.now ?? Date.now, soon: o.soon ?? ((fn, ms) => { setTimeout(() => fn(Date.now()), ms).unref() }),
     dueSince: new Map(), heardFor: new Map(), burst: new Map(), retrying: new Set(), woken: new Map(), reading: new Map(), wakeSince: new Map(), handing: new Set(), nextLate: -Infinity,
-  } as Omit<Clock, 'probes'> as Clock
+  } as Omit<Clock, 'probes' | 'scripts'> as Clock
   k.probes = probeJobs({
     store, trusted: o.trusted, repairs: s => o.repairs?.(s) ?? false, pausable: s => !!o.pause && !!o.waiting && !!o.owner && retirable(store, s), offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t), hide: o.hide,
     wake: (s, text, now) => probeWake(k, s, text, now),
   })
+  k.scripts = scriptReviews({ store, hide: o.hide, unasked: s => o.unasked?.(s), askOpen: s => o.askOpen?.(s) ?? true, tell: t => o.owner?.(t), mine: s => (!!s.fromOwner || !!s.byOwner) && (o.repairs?.(s) ?? false), wake: (s, text, now) => probeWake(k, s, text, now) })
   return k
 }
 
@@ -285,6 +288,7 @@ export function scheduler(o: Options) {
       run(k, s, `${lead ? `${lead}\n` : ''}Run now of job ${id}, asked for outside its schedule (${s.cron}). Nobody wrote a new message.\n${s.prompt}`)
     },
     tune: (from: string, id: string, t: TuneArg, now: number) => tune(o, from, id, t, now),
+    askAboutScript: k.scripts.ask, approveScript: k.scripts.approve,
     waiting: (id: string) => k.handing.has(id),
     settled: async () => { while (k.reading.size) await Promise.all(k.reading.values()); await k.probes.settled(); await k.retiring },
     remove(key: string, id: string) { if (store.removeSchedule(id, threadOfJobLane(key))) log('unscheduled', id, 'for', key) },

@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { commandWords, lineHasher, pinsChanged, safePattern, type Probe } from '../core/tripwire.ts'
 
-const ABSENT = 'absent'
+export const ABSENT = 'absent'
 
 const stateOf = (path: string): string | undefined => {
   try { return statSync(path).isFile() ? createHash('sha256').update(readFileSync(path)).digest('hex') : undefined } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? ABSENT : undefined }
