@@ -2,18 +2,19 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { nearVoice } from '../near-voice.ts'
 
-function setup(t: TestContext, { here = true, starts = true, home = 'en' } = {}) {
+function setup(t: TestContext, { here = true, starts = true, home = 'en', patienceMs = 1_000 } = {}) {
   t.mock.method(console, 'error', () => {})
-  const s = { here, starts, awake: false, loads: 0, fetches: 0, closed: 0, asked: [] as string[], fails: undefined as undefined | (() => void), arrive: () => {}, refuse: () => {} }
+  const s = { here, starts, awake: false, loads: 0, fetches: 0, closed: 0, asked: [] as string[], fails: undefined as undefined | (() => void), arrive: () => {}, refuse: () => {}, started: () => {}, starting: undefined as undefined | Promise<void>, making: undefined as undefined | Promise<void> }
   const near = nearVoice('/none', {
     files: { folder: '/none', here: () => s.here, fetch: () => { s.fetches++; return new Promise<void>((done, no) => { s.arrive = () => { s.here = true; done() }; s.refuse = () => no(new Error('offline')) }) } },
     model: {
-      ready: async () => { s.loads++; if (!s.starts) throw new Error('no start'); s.awake = true },
+      ready: async () => { s.loads++; await s.starting; if (!s.starts) throw new Error('no start'); s.awake = true },
       awake: () => s.awake,
-      ask: async ({ text, language }) => { s.asked.push(`${language} ${text}`); if (s.fails) { s.fails(); throw new Error('failed') } return Uint8Array.from([1, 2]) },
+      ask: async ({ text, language }) => { s.asked.push(`${language} ${text}`); await s.making; if (s.fails) { s.fails(); throw new Error('failed') } return Uint8Array.from([1, 2]) },
       close: () => { s.awake = false; s.closed++ },
     },
     retryMs: 30,
+    patienceMs,
     home: async () => home || undefined,
   })
   const speaks = async (text = 'hi', locale?: string) => await near.say(text, locale) !== undefined
@@ -79,28 +80,52 @@ test('a failed download is tried again later, not at every sentence', async t =>
   assert.equal(s.fetches, 2)
 })
 
-test('a voice that cannot start is tried once, and again after the voices were closed', async t => {
+test('a voice that cannot start gets a second try, then rests until the voices are closed', async t => {
   const { near, s, speaks } = setup(t, { starts: false })
-  assert.equal(await speaks(), false)
-  assert.equal(await speaks(), false)
-  assert.equal(s.loads, 1)
+  for (let sentence = 0; sentence < 4; sentence++) assert.equal(await speaks(), false)
+  assert.equal(s.loads, 2)
   near.close()
   s.starts = true
   assert.equal(await speaks(), true)
 })
 
-test('a crash leaves the rest of the talk to the built-in voice, and a sentence it cannot say costs only that sentence', async t => {
-  const { near, s, speaks } = setup(t)
-  s.fails = () => {}
-  assert.equal(await speaks('odd'), false)
-  s.fails = undefined
-  assert.equal(await speaks(), true)
+test('a crash costs one sentence, and the voice is back for the next', async t => {
+  const { s, speaks } = setup(t)
   s.fails = () => { s.awake = false }
   assert.equal(await speaks(), false)
   s.fails = undefined
-  assert.equal(await speaks(), false)
-  near.close()
   assert.equal(await speaks(), true)
+  assert.equal(s.loads, 2)
+})
+
+test('a voice that crashes at every sentence is left alone after two', async t => {
+  const { s, speaks } = setup(t)
+  s.fails = () => { s.awake = false }
+  for (let sentence = 0; sentence < 4; sentence++) assert.equal(await speaks(), false)
+  assert.equal(s.asked.length, 2)
+})
+
+test('a slow start gives the built-in voice one sentence, and the same start serves the next', async t => {
+  const { s, speaks } = setup(t, { patienceMs: 20 })
+  s.starting = new Promise(done => { s.started = done })
+  assert.equal(await speaks(), false)
+  s.started()
+  await soon()
+  assert.equal(await speaks(), true)
+  assert.equal(s.loads, 1)
+})
+
+test('a slow sentence is not a crash: the built-in voice speaks until it is done, then the same voice is back', async t => {
+  const { s, speaks } = setup(t, { patienceMs: 20 })
+  let done = () => {}
+  s.making = new Promise(r => { done = r })
+  assert.equal(await speaks('slow'), false)
+  assert.equal(await speaks('meanwhile'), false)
+  assert.deepEqual(s.asked, ['en slow'])
+  done()
+  await soon()
+  assert.equal(await speaks('after'), true)
+  assert.deepEqual([s.loads, s.closed], [1, 0])
 })
 
 test('closing in the middle of a sentence is not a crash', async t => {
