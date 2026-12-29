@@ -177,12 +177,21 @@ test('a long sentence starts with its first few words, cut where a speaker would
   const long = 'The refund went out this morning, and the dialer is calling again with three retries for every number.'
   assert.deepEqual(soonest(long), ['The refund went out this morning,', 'and the dialer is calling again with three retries for every number.'])
   assert.equal(soonest(`Well, ${long}`)[0], 'Well, The refund went out this morning,')
-  assert.equal(soonest('आपका पैसा आज सुबह वापस भेज दिया गया है, और अब डायलर हर नंबर पर तीन बार फिर से कोशिश कर रहा है।').length, 2)
+  assert.equal(soonest('आपका पैसा आज सुबह वापस भेज दिया गया है, और अब डायलर फिर से कोशिश कर रहा है।')[0], 'आपका पैसा आज सुबह वापस भेज दिया गया है,')
   assert.equal(soonest('لقد تم إرسال المبلغ المسترد هذا الصباح، والنظام يتصل الآن مرة أخرى بكل رقم في القائمة.').length, 2)
 })
 
 test('a sentence stays whole when it is short, when a cut would leave a scrap, or when the comma sits between numbers', () => {
   for (const whole of ['The refund went out today, and calls are working fine.', 'The dialer is calling every number on the list again today, as you asked.', 'We moved lists number 12, 14 and 15 from the old dialer over to the new one last night.']) assert.deepEqual(soonest(whole), [whole])
+})
+
+test('a long sentence with no good place for an early cut is still said in parts of an ordinary size', () => {
+  const words = 'the dialer is calling every number on the list again '.repeat(9).trim()
+  for (const text of [`${'98765 43210 '.repeat(7)}${words}`, `I ${'x'.repeat(100)} ${words}`]) {
+    const parts = soonest(text)
+    assert.ok(parts.every(p => p.length <= 220 && p.length >= 20), parts.map(p => p.length).join(' '))
+    assert.equal(parts.join(' '), text)
+  }
 })
 
 test('a long sentence with no early pause still starts with a short part, and loses no word', () => {

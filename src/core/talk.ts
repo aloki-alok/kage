@@ -103,7 +103,7 @@ export function soonest(text: string): string[] {
   if (text.length <= FIRST_WORDS) return [text]
   const latest = Math.min(LONGEST_FIRST, text.length - TOO_FEW), pause = [...text.matchAll(/(?<=[\p{L}\p{M}][,;:،])\s/gu)].map(m => m.index).find(at => at >= TOO_FEW && at <= latest)
   const end = pause ?? (text.length > LONGEST_WHOLE ? breaths(text, latest)[0]!.length : text.length)
-  return end < text.length ? [text.slice(0, end), ...breaths(text.slice(end + 1))] : [text]
+  return end >= TOO_FEW && end < text.length ? [text.slice(0, end), ...breaths(text.slice(end + 1))] : breaths(text)
 }
 
 export function pcmIn(file: Buffer): Buffer {
