@@ -4,7 +4,8 @@ import { AccentTile, KageAvatar } from './Avatar.tsx';
 import { Button } from './Button.tsx';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
-import { useOpenCard } from './useOpenCard.ts';
+import { firstCards } from './decision-open.ts';
+import { focusCard, useOpenCard } from './useOpenCard.ts';
 import { useFoldAway } from './useFoldAway.ts';
 import { usePhone } from './phone.ts';
 import { takes, watchAnswers } from './still-press.ts';
@@ -74,6 +75,10 @@ function Open({ d, id, acting, counts }: { d: Decision; id: string } & Guard) {
   );
 }
 
+export function Brief({ about, now, pick }: { about: string; now: string; pick: string }) {
+  return <div className={styles.brief}><p>{about}</p><p>{now}</p><p className={styles.pick}><b>I’d do this:</b> {pick}</p></div>;
+}
+
 function LostWords({ lost, counts }: { lost: Lost; counts: Guard['counts'] }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -92,12 +97,15 @@ function LostWords({ lost, counts }: { lost: Lost; counts: Guard['counts'] }) {
 type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string; onUndo?: () => void }[]; lost?: readonly Lost[]; replacing?: boolean };
 
 export function DecisionStack({ decisions, done = [], lost = [], replacing = false }: StackProps) {
-  const box = useRef<HTMLElement>(null), phone = usePhone(), held = useFoldAway(decisions, phone, box);
+  const before = useRef<string[]>([]), [all, setAll] = useState(false), { shown, more } = firstCards(decisions, before.current, all);
+  before.current = shown.map(d => d.id);
+  const box = useRef<HTMLElement>(null), phone = usePhone(), held = useFoldAway(shown, phone, box);
   const { open, pick, acting } = useOpenCard(held.map(h => h.item), replacing, box), group = useId(), alone = held.length === 1;
   const [refused, setRefused] = useState(false);
   const asking = held.length + lost.length > 0;
   useEffect(() => (asking ? watchAnswers() : undefined), [asking]);
   const counts = (event: MouseEvent<HTMLButtonElement>) => { const ok = takes(event.currentTarget, event); setRefused(!ok); return ok; };
+  const showAll = () => { const next = decisions.find(d => !shown.includes(d)); setAll(true); requestAnimationFrame(() => next && focusCard(box.current, next.id)); };
   if (!held.length && !done.length && !lost.length) return null;
   return (
     <section ref={box} className={styles.stack} aria-label="Waiting for you">
@@ -105,15 +113,16 @@ export function DecisionStack({ decisions, done = [], lost = [], replacing = fal
       {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span>{d.onUndo && <button type="button" className={styles.undo} onClick={d.onUndo}>Undo</button>}</p>)}
       {lost.map(l => <LostWords key={l.id} lost={l} counts={counts} />)}
       {held.map(({ item: d, leaving }) => {
-        const on = phone || d.id === open, body = `${group}-${d.id}`;
+        const on = d.id === open, body = `${group}-${d.id}`;
         const head = <>{d.icon === 'words' ? <KageAvatar size={32} /> : <AccentTile name={d.icon} size={32} />}<span className={styles.words}><b data-shown dir="auto">{d.question}</b><span><bdi>{d.from}</bdi>{d.age && <> <time>{d.age}</time></>}</span></span></>;
         return (
           <article key={d.id} className={styles.decision} data-card={d.id} tabIndex={-1} data-accent={d.accent} data-open={on || undefined} data-leaving={leaving || undefined} inert={leaving}>
-            {phone || (alone && on) ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}
+            {alone && on ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}
             {on && <Open d={d} id={body} acting={() => acting(d.id)} counts={counts} />}
           </article>
         );
       })}
+      {more > 0 && <button type="button" className={styles.more} onClick={showAll}>Show {more} more</button>}
     </section>
   );
 }

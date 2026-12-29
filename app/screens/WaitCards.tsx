@@ -1,6 +1,6 @@
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { CodeBlock } from '../design/Chat.tsx';
-import { DecisionStack, type Decision, type DecisionAnswer } from '../design/Decision.tsx';
+import { Brief, DecisionStack, type Decision, type DecisionAnswer } from '../design/Decision.tsx';
 import { usePhone } from '../design/phone.ts';
 import { KageTurn } from '../design/Thread.tsx';
 import { copyText } from '../host/prefs.ts';
@@ -20,9 +20,10 @@ function approval(card: AppCard, phone: boolean): Pick<Decision, 'answers' | 'bu
 }
 
 function question(w: Wait, stack: Stack): Pick<Decision, 'answers' | 'detail' | 'note' | 'ownWords' | 'where'> {
-  const open = canAnswer(w.key), draft = w.draft && <><p>{w.draft}</p>{w.like && <p>Like your reply: “{w.like}”</p>}</>;
+  const open = canAnswer(w.key), brief = w.brief && <Brief {...w.brief} />;
+  const draft = w.draft && <><p>{w.draft}</p>{w.like && <p>Like your reply: “{w.like}”</p>}</>;
   const ownWords = open ? { hint: w.options || w.draft ? 'Or write your own answer' : 'Write your answer', text: stack.drafts.of(w.id), onText: (text: string) => stack.drafts.write(w.id, text), onSend: (text: string) => void stack.onAct(w, { by: 'words', text }) } : undefined;
-  return { answers: w.draft ? [{ label: SEND }] : open ? (w.options ?? []).map(label => ({ label })) : [], detail: draft, note: open ? answerPlace(w) : 'Answer this one where it was asked.', ownWords, where: whereAsked(w) };
+  return { answers: w.draft ? [{ label: SEND }] : open ? (w.options ?? []).map(label => ({ label })) : [], detail: (brief || draft) && <>{brief}{draft}</>, note: open ? answerPlace(w) : 'Answer this one where it was asked.', ownWords, where: whereAsked(w) };
 }
 
 function decisionOf(w: Wait, row: SideRow, stack: Stack, onOpen: (row: SideRow) => void, phone: boolean): Decision {

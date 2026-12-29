@@ -93,7 +93,10 @@ test('the steps in the message take a paused job back to running', async () => {
   writeFileSync(`${t.dir}/p1.sh`, 'echo changed\n')
   await t.run(2, 70)
   const command = /--probe '([^']+)'/.exec(t.dms[0]!)![1]!
+  const paused = t.store.load('paused-jobs') as Record<string, { state: object }>
+  t.store.save('paused-jobs', { p1: { ...paused.p1, state: { ...paused.p1!.state, review: { print: 'old', asked: 1 } } } })
   assert.match((t.jobs({ action: 'resume', id: 'p1' }) as { text: string }).text, /Resumed p1/)
+  assert.equal(t.store.jobState('p1').review, undefined)
   assert.match((t.jobs({ action: 'tune', id: 'p1', change: { command } }) as { text: string }).text, /Tuned p1/)
   await t.run(71, 150)
   const state = t.store.jobState('p1')

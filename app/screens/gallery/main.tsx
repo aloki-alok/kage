@@ -5,6 +5,7 @@ import { TooltipProvider } from '../../design/Tooltip.tsx';
 import { connectorList } from './fixtures.ts';
 import { ConnectorsPage, DownPage, StoppedPage, DetailsPage, SettingsPage } from './FormPages.tsx';
 import { Screen } from '../../design/gallery/Screens.tsx';
+import { AsksPage } from './AsksPage.tsx';
 import { HomePage } from './HomePage.tsx';
 import { TalkPage } from './TalkPage.tsx';
 import { PHONE_PAGES } from './PhonePages.tsx';
@@ -12,6 +13,7 @@ import { FirstRunPage, NewChatPage, PalettePage, WhatsappPage } from './OverlayP
 
 const PAGES: Record<string, () => ReactNode> = {
   home: () => <HomePage />,
+  asks: () => <AsksPage />,
   chat: () => <Screen name="jobs" />,
   main: () => <Screen name="main" />,
   thread: () => <Screen name="thread" />,

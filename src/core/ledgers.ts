@@ -1,3 +1,4 @@
+import { briefOf, type AskBrief } from './ask-brief.ts'
 import { quotedLine } from './text.ts'
 import { MAIN_CHAT, isJobLane } from './conversations.ts'
 import type { KageEvent } from './events.ts'
@@ -7,7 +8,7 @@ import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: string; stopsJob?: string }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: string; stopsJob?: string; brief?: AskBrief }
 
 export function optionsOf(cell: string | undefined): string[] | undefined {
   if (!cell) return undefined
@@ -34,9 +35,9 @@ export function appWaitingRow(status: 'open' | 'expired', thread: string, what: 
 }
 
 function waitingFrom(cells: string[]): Waiting {
-  const [when = '', , thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = '', pull = '', stopsJob = ''] = cells
-  const options = optionsOf(offered)
-  return { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const }, ...pull && { pull }, ...stopsJob && { stopsJob } }
+  const [when = '', , thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = '', pull = '', stopsJob = '', briefed = ''] = cells
+  const options = optionsOf(offered), brief = briefOf(briefed)
+  return { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const }, ...pull && { pull }, ...stopsJob && { stopsJob }, ...brief && { brief } }
 }
 
 export function askState(tsv: string): { open: Waiting[]; handled: Handled[] } {
@@ -81,8 +82,8 @@ export function answeredAsk(m: Parameters<typeof senderOf>[0] & { meta: { channe
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
-  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link, draft, like, options }) => ({
-    when, place: placeOf(thread), thread, what, link, ...draft && { draft }, ...draft && like && { like }, ...options && { options },
+  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link, draft, like, options, brief }) => ({
+    when, place: placeOf(thread), thread, what, link, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...brief && { brief },
   }))
 }
 

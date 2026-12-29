@@ -12,7 +12,8 @@ type Deps = {
   lacks: (s: Schedule) => string[]
   owner: (text: string) => unknown
   pause: (id: string) => boolean
-  waiting: (s: Schedule, what: string) => void
+  waiting: (s: Schedule, what: string, why?: string) => void
+  review: { look: (s: Schedule, now: number, since: number) => 'wait' | { why: string; again: boolean } | undefined; asked: (s: Schedule, now: number) => void; settled: (s: Schedule) => void; line: (s: Schedule, why: string) => string }
 }
 
 export function retirable(store: Pick<Store, 'schedules' | 'jobState'>, s: Schedule): boolean {
@@ -41,10 +42,18 @@ function toollessText(d: Deps, s: Schedule): string | undefined {
 }
 
 async function step(d: Deps, s: Schedule, now: number) {
-  const { dead, ...state } = d.store.jobState(s.id)
+  const { dead, review: _review, ...state } = d.store.jobState(s.id)
   const what = refusedText(d, s) ?? toollessText(d, s)
-  if (!what) { if (dead) d.store.setJobState(s.id, state); return }
+  if (!what) { if (dead) { d.review.settled(s); d.store.setJobState(s.id, state) } return }
   if (dead && now - dead.since < DEAD_AFTER_MS) return
+  const seen = dead && refusedText(d, s) ? d.review.look(s, now, dead.since) : undefined
+  if (seen === 'wait') return
+  if (seen) {
+    if (!seen.again && !await d.owner(d.review.line(s, seen.why))) return
+    d.waiting(s, what, seen.why)
+    d.review.asked(s, now)
+    return
+  }
   d.store.setJobState(s.id, { ...state, dead: { since: now } })
   if (!dead || !await d.owner(what) || !d.store.schedules().some(x => x.id === s.id)) return
   d.waiting(s, what)

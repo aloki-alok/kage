@@ -69,18 +69,14 @@
 .head:has(+ .scroller [data-form-page]) .sub { display: flex; gap: 8px; align-items: center; }
 .head:has(+ .scroller [data-form-page]) .sub::before { content: ''; width: 14px; height: 10px; background: var(--reflection); color: var(--sun); }
 @media (min-width: 720px) {
-  :global(:not([data-collapsed], [data-alone]) > main) .titleButton[data-who] [data-kage] { display: none; }
-}
-@media (min-width: 720px) {
   .scroller:has([data-quiet]) { display: grid; align-content: safe end; }
   .scroller:has([data-quiet]) .column { width: 100%; padding-bottom: 32px; }
   .scroller:has([data-quiet]) + .dock::before { display: none; }
 }
-.titleButton[data-who] { height: 48px; gap: 10px; padding: 0 18px 0 7px; border-radius: var(--r-full); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); transition: transform var(--press); }
+.titleButton[data-who] { height: 44px; padding: 0 18px; border-radius: var(--r-full); transition: transform var(--press); }
 .titleButton[data-who]:active { transform: scale(0.97); }
-.who { display: grid; min-width: 0; text-align: left; }
+.who { display: grid; justify-items: center; min-width: 0; }
 .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/20px var(--ui); letter-spacing: -0.01em; }
 .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/16px var(--ui); color: var(--text-3); }
-@media (min-width: 720px) { :global(:not([data-collapsed], [data-alone]) > main) .titleButton[data-who] { padding: 0 18px; background: none; box-shadow: none; } :global(:not([data-collapsed], [data-alone]) > main) .who { justify-items: center; } }
-@media (hover: hover) and (pointer: fine) { .titleButton[data-who]:hover { background: var(--fill) !important; } }
+@media (hover: hover) and (pointer: fine) { .titleButton[data-who]:hover { background: var(--fill); } }
 @media (prefers-reduced-motion: reduce) { .titleButton[data-who] { transition: none; } }

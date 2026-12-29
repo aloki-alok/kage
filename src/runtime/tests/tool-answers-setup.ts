@@ -54,7 +54,7 @@ const mute = new Proxy({}, { get: (_, area) => area === 'then' ? undefined : new
 const everyTool = (r: Run, turn: () => Task[]): Tools => sessionTools({
   title: 'Kage', bot: mute, user: mute, owner: () => 'UOWNER', botDm: () => 'DBOT', dir: mkdtempSync(join(tmpdir(), 'kage-answers-')),
   ledgers: openLedgers(mkdtempSync(join(tmpdir(), 'kage-answers-'))), send: () => {}, memory: { own: '/own-memory', owner: '/owner' },
-  schedules: { add: never, remove: never, list: () => [], tune: () => 'no', restore: () => 'no', move: () => 'no' }, afk: never,
+  schedules: { add: never, remove: never, list: () => [], tune: () => 'no', scripts: { approve: () => 'no', ask: () => 'no' }, restore: () => 'no', move: () => 'no' }, afk: never,
   follow: { set: never, stop: never, clear: never, live: () => true }, waChat: { takeOver: never, stop: never },
   calm: { on: () => true, keep: () => false, more: () => '' }, turn, slack: r.slack, kagelet: r.kagelet, handedOnly: () => r.handedOnly === true, dreaming: r.dreaming,
   ...r.dreamLessons && { dreamLessons: () => '' }, flagKnowledge: () => {}, report: { repo: () => 'x/y', system: 'x', approve: never } as never,

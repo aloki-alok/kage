@@ -37,6 +37,7 @@ const TOOLS = {
   move_job: { card: true },
   restore_job: { card: true },
   tune_job: { card: true },
+  approve_script: { card: false },
   shadow_verdict: { card: true },
   away: { card: true },
   back: { card: true },

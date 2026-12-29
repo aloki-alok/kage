@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { BRIEF } from '../../core/tests/sample-brief.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,7 +57,7 @@ test('hurt customers, a step for the owner and a post they asked for go out at o
 test('a question that waits on the owner posts at once', async () => {
   const s = setup()
   s.arrive({ scheduled: true, job: 'ab12' })
-  await s.reply({ text: 'Release the old number?', waiting: 'Release the old number?', waiting_on: 'owner' })
+  await s.reply({ text: 'Release the old number?', waiting: 'Release the old number?', waiting_on: 'owner', brief: BRIEF })
   assert.equal(s.posts.length, 1)
 })
 

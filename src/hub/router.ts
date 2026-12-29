@@ -89,7 +89,7 @@ import { waitingUpkeep } from './waiting-upkeep.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
-import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
+import { askPausedJob, closePausedJob, editedScriptAsked } from './paused-job-asks.ts'
 import { jobBudget } from './job-budget.ts'
 import { selfCheck } from './self-check.ts'
 import { hubClocks } from './clocks.ts'
@@ -218,7 +218,7 @@ const inOwnerDm = (key: string) => store.conversation(key)?.conversation.chat ==
   ready: key => d.ready(key),
   trusted: key => store.trust(key) === true, shared: () => config.sharedTools ?? [], job: { end: k => { if (!d.hasBackground(k)) d.reset(k) }, project: PROJECT, carryChars: () => config.harness?.jobCarryChars ?? 500, laneDefault: () => config.harness?.jobLaneDefault ?? true, freshEvery: () => config.harness?.jobFreshEvery ?? 20, carryCount: () => config.harness?.jobCarry ?? 5, posted: () => ledgers.text('posted'), catchUp: () => ({ hours: config.harness?.jobCatchUpHours ?? 12, staggerSeconds: config.harness?.jobCatchUpStaggerSeconds ?? 15 }) },
   ran: j => ledgers.add('runs', [j.id, j.key]), board: kag.jobGoals.board, held: jobBudget({ cap: () => config.jobs?.dailyUsd, costs: since => ledgers.text('costs', new Date(since).toISOString()), tell: t => void owner.say(t), store }).held,
-  offline: () => !slackLink.up, tripwires: () => config.tripwires ?? {}, event: e => ledgers.event(e), owner: t => owner.say(t), pause: id => 'text' in jobHands({ action: 'pause', id }), waiting: (s, what) => askPausedJob(ledgers, s.key, what), repairs: s => calm.on() && inOwnerDm(s.key), ping: async (s, text) => inOwnerDm(s.key) && calm.quiet(text) || pingThread(s.key, text, s.id),
+  offline: () => !slackLink.up, tripwires: () => config.tripwires ?? {}, event: e => ledgers.event(e), owner: t => owner.say(t), pause: id => 'text' in jobHands({ action: 'pause', id }), waiting: (s, what, why) => askPausedJob(ledgers, s, what, why), unasked: s => closePausedJob(ledgers, s.key, s.id), askOpen: s => editedScriptAsked(ledgers, s), repairs: s => calm.on() && inOwnerDm(s.key), ping: async (s, text) => inOwnerDm(s.key) && calm.quiet(text) || pingThread(s.key, text, s.id),
 })
 importCrons(DIR, runningAtStart.size, schedules, t => void owner.say(t))
 

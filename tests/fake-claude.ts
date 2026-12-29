@@ -89,7 +89,7 @@ async function turn(content: string) {
     return reply(`card answered ${answer.behavior}`)
   }
   if (content.includes('PLEASE-HOLD')) await new Promise(done => setTimeout(done, 5000))
-  if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', options: ['Red', 'Blue'] })
+  if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', brief: { about: 'The colour of the test button.', now: 'Two colours fit.', pick: 'Red, because it is easier to see.' }, options: ['Red', 'Blue'] })
   return reply(`echo: ${/say [a-z ]+[a-z]/.exec(content)?.[0] ?? 'ok'}`)
 }
 

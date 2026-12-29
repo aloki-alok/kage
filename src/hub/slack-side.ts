@@ -1,3 +1,4 @@
+import { withBrief } from '../core/ask-brief.ts'
 import type { WebClient } from '@slack/web-api'
 import { localClients, localSlack, type Keep } from '../connectors/slack/absent.ts'
 import type { SlackLink } from '../connectors/slack/connect.ts'
@@ -42,7 +43,7 @@ function moveMainChat({ store, ledgers }: Options, dm: string) {
   for (const q of open.filter(q => q.thread === from)) {
     const moved = q.app ? appWaitingRow('open', to, q.what, q.options)
       : ['open', to, q.link, q.what, q.kind ?? '', q.reach ?? '', q.who ?? '', q.would ?? '', q.draft ?? '', q.like ?? '', q.options ? JSON.stringify(q.options) : '', '', q.pull ?? '', q.stopsJob ?? '']
-    if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', moved)
+    if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', withBrief(moved, q.brief))
     ledgers.add('waiting', ['expired', from, '', q.what])
   }
   store.rechat(LOCAL_DM, dm)
