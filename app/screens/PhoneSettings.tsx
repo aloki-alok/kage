@@ -65,7 +65,7 @@ export function SettingsPage(page: Omit<SettingsProps, 'onSection' | 'onWelcome'
       <FormPage>
         <SettingsGate settings={settings}>
           <SavedNote settings={settings} />
-          {theirs ? <SetOnComputer settings={settings} runner={runner} /> : <SectionPage {...page} />}
+          {theirs ? <>{section === 'you' && <AppearanceGroup />}<SetOnComputer settings={settings} runner={runner} /></> : <SectionPage {...page} />}
         </SettingsGate>
       </FormPage>
     </Shell>
