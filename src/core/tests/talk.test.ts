@@ -173,12 +173,24 @@ test('a very long sentence is said in parts, cut after a comma or between words,
   assert.deepEqual(breaths('x'.repeat(30), 14), ['x'.repeat(30)])
 })
 
-test('a long sentence starts with its first few words, cut only where a speaker would pause', () => {
+test('a long sentence starts with its first few words, cut where a speaker would pause', () => {
   const long = 'The refund went out this morning, and the dialer is calling again with three retries for every number.'
   assert.deepEqual(soonest(long), ['The refund went out this morning,', 'and the dialer is calling again with three retries for every number.'])
-  assert.deepEqual(soonest('The refund went out, and calls work.'), ['The refund went out, and calls work.'])
-  const straight = 'The dialer is calling again with three retries for every number on the list we made today.'
-  assert.deepEqual(soonest(straight), [straight])
   assert.equal(soonest(`Well, ${long}`)[0], 'Well, The refund went out this morning,')
-  assert.deepEqual(soonest('It moved 12,000 calls from the old list to the new one over the weekend, and all of them worked.')[0], 'It moved 12,000 calls from the old list to the new one over the weekend,')
+  assert.equal(soonest('आपका पैसा आज सुबह वापस भेज दिया गया है, और अब डायलर हर नंबर पर तीन बार फिर से कोशिश कर रहा है।').length, 2)
+  assert.equal(soonest('لقد تم إرسال المبلغ المسترد هذا الصباح، والنظام يتصل الآن مرة أخرى بكل رقم في القائمة.').length, 2)
+})
+
+test('a sentence stays whole when it is short, when a cut would leave a scrap, or when the comma sits between numbers', () => {
+  for (const whole of ['The refund went out today, and calls are working fine.', 'The dialer is calling every number on the list again today, as you asked.', 'We moved lists number 12, 14 and 15 from the old dialer over to the new one last night.']) assert.deepEqual(soonest(whole), [whole])
+})
+
+test('a long sentence with no early pause still starts with a short part, and loses no word', () => {
+  const words = 'the dialer is calling every number on the list again '.repeat(9).trim()
+  for (const text of [words, `${words}, and then it stops for the day.`, words.slice(0, 110).trim()]) {
+    const parts = soonest(text)
+    assert.ok(parts[0]!.length <= 70 && parts.every(p => p.length <= 220), parts.map(p => p.length).join(' '))
+    assert.ok(parts.at(-1)!.length >= 15)
+    assert.equal(parts.join(' '), text)
+  }
 })

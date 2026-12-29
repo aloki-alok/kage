@@ -13,7 +13,7 @@ type Options = { files?: SpeechFiles; model?: Model; retryMs?: number; patienceM
 const LANGUAGES = new Set(['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'])
 const LOAD_MS = 30_000
 const ASK_MS = 30_000
-const PATIENCE_MS = 1_500
+const PATIENCE_MS = 2_000
 const TRIES = 2
 const RETRY_MS = 10 * 60_000
 

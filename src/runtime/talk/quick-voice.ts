@@ -6,6 +6,7 @@ type Options = { good: Good; backup: Backup; headStartMs?: number }
 
 const HEAD_START_MS = 600
 const BYTES_PER_MS = 48
+const FASTEST_PACE = 1.5
 const shownToCaller = () => undefined
 
 export function quickVoice({ good, backup, headStartMs = HEAD_START_MS }: Options) {
@@ -29,7 +30,8 @@ export function quickVoice({ good, backup, headStartMs = HEAD_START_MS }: Option
     for (const part of soonest(text)) {
       if (signal.aborted) return
       const voice = await soundOf(part, signal, locale)
-      playsUntil = Math.max(playsUntil, performance.now()) + voice.length / BYTES_PER_MS
+      if (signal.aborted) return
+      playsUntil = Math.max(playsUntil, performance.now()) + voice.length / BYTES_PER_MS / FASTEST_PACE
       yield voice
     }
   }

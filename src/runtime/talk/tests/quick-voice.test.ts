@@ -50,8 +50,8 @@ test('words that still play give the next ones more time, and a new reply starts
   await hear('three', reply)
   await hear('other')
   assert.equal(s.spare[0], 0)
-  assert.ok(s.spare[1]! > 2_500 && s.spare[1]! <= 3_000, String(s.spare))
-  assert.ok(s.spare[2]! > 5_000 && s.spare[2]! <= 6_000, String(s.spare))
+  assert.ok(s.spare[1]! > 1_500 && s.spare[1]! <= 2_000, String(s.spare))
+  assert.ok(s.spare[2]! > 3_000 && s.spare[2]! <= 4_000, String(s.spare))
   assert.equal(s.spare[3], 0)
 })
 
@@ -60,4 +60,29 @@ test('a caller who cuts in hears nothing more', async () => {
   cut.abort()
   assert.deepEqual(await hear('hi', cut.signal), [])
   assert.deepEqual(s.spare, [])
+})
+
+test('a long sentence is heard in parts, the first one while the rest is made', async () => {
+  const { hear } = setup()
+  assert.deepEqual(await hear('The refund went out this morning, and the dialer is calling again with three retries for every number.'), ['good', 'good'])
+})
+
+test('no backup is made while earlier words still play', async () => {
+  const { s, hear } = setup({ seconds: 3, headStartMs: 20 }), reply = new AbortController().signal
+  await hear('one', reply)
+  s.goodMs = 150
+  await hear('two', reply)
+  assert.equal(s.backups, 0)
+})
+
+test('a sentence that is cut off is not heard, and does not count as playing for the next reply', async () => {
+  const { s, hear } = setup({ goodMs: 50, seconds: 3 }), cut = new AbortController(), next = new AbortController().signal
+  const first = hear('one', cut.signal)
+  cut.abort()
+  s.goodMs = 100
+  const second = hear('two', next)
+  assert.deepEqual(await first, [])
+  await second
+  await hear('three', next)
+  assert.ok(s.spare[2]! <= 2_000, String(s.spare))
 })
