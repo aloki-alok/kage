@@ -3,7 +3,6 @@ import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import { newTitle } from '../hub-client/titles.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
-import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { phoneVerbs } from '../hub-client/phone-limits.ts';
@@ -65,12 +64,6 @@ export function useManage() {
     }), ...unread];
   }, [available, run, rename]);
 
-  const menuFor = useCallback((row: SideRow, archived: boolean, key: string, onRename?: () => void): MenuEntry[] => {
-    const verbs = verbsFor(row, archived, onRename);
-    const look = lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1));
-    return verbs.length ? [...verbs, { kind: 'separator' }, { kind: 'more', label: 'Change look', items: look }] : look;
-  }, [verbsFor]);
-
-  return { available, renaming, leaving, left, toasts, dismiss, menuFor, rename, run };
+  return { available, renaming, leaving, left, toasts, dismiss, menuFor: verbsFor, rename, run };
 }
 export type Manage = ReturnType<typeof useManage>;

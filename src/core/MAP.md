@@ -24,7 +24,7 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `app-settings.ts` | The settings the app may save (owner name, home, phone, notifications, Kage's name) and the owner profile edits it may make, checked before the hub sees them. |
 | `app-options.ts` | Every setting the app offers, connector by connector: its label, type, limits and usual value. Secrets show only whether they are saved. Keys that run a program are left out on purpose. |
 | `app-hands.ts` | The app actions Kage may do for the owner, what each needs, which wait for a card, and the check that a quote is the owner's own words. |
-| `app-orders.ts` | What Kage may change in the app window: open a chat or page, a chat's color and icon, theme, sounds, speech speed. A later order replaces the same kind, and a window runs each once. |
+| `app-orders.ts` | What Kage may change in the app window: open a chat or page, theme, sounds, speech speed. A later order replaces the same kind, and a window runs each once. |
 | `app-contract.ts` | What the Kage app may ask the bridge (ADR 0028): the default port, the questions it may put to the hub, the cookie and token lifetimes, and the route for each request, with a refusal for any host but this computer. |
 | `app-report.ts` | What a run from the app says: the doctor's lines or a command's output turned into a summary, what is fine, and each problem in plain words with the button or link that fixes it. A line with no app words never shows its command. |
 | `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |

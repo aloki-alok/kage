@@ -1,4 +1,4 @@
-.tabs { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: 100%; border-bottom: 1px solid var(--hair); max-width: 100%; }
+.tabs { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: 100%; max-width: 100%; }
 .tabs[data-fill] { display: grid; width: 100%; }
 .indicator { position: absolute; bottom: 0; left: 0; width: calc(100% / var(--n)); display: grid; justify-items: center; transition: transform var(--spring-ms) var(--spring); }
 .tabs[data-instant] .indicator { transition: none; }
@@ -13,4 +13,5 @@
 .tabs:has(.tab:nth-of-type(7)) .tab { padding: 0 var(--s-1); }
 @media (pointer: coarse) { .tab { height: 44px; } }
 @container (max-width: 560px) { .tab { padding: 0 var(--s-1); } .count { position: absolute; top: -6px; right: -2px; } }
-.indicator::after { content: ''; width: 18px; height: 9px; border-radius: 10px 10px 0 0; background: var(--sun); }
+.indicator { inset-block: 4px; }
+.indicator::after { content: ''; width: calc(100% - 8px); height: 100%; border-radius: var(--r-full); background: var(--fill-strong); }

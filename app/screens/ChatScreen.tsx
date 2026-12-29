@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { accentOf, chatIcon } from './chat-look.ts';
+import { ACCENT, chatIcon } from './chat-look.ts';
 import { Icon } from '../design/Icon.tsx';
 import { Sheet } from '../design/Dialog.tsx';
 import { Composer } from '../design/Composer.tsx';
@@ -30,6 +30,8 @@ import { FirstWords, useAccept, useFirstOffer } from './FirstJob.tsx';
 import type { Claude } from './useClaude.ts';
 import { useStopping } from './useStopping.ts';
 import styles from './App.module.css';
+import { activeThreads } from '../hub-client/threads.ts';
+import { there } from '../hub-client/computer.ts';
 import { HUB_DOWN } from '../hub-client/words.ts';
 import { StartKage } from './StartKage.tsx';
 
@@ -55,6 +57,12 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
     case 'needs': { const place = row.place ?? row.sub; return { title: row.title, sub: place ? `${place} · ${ago(row.meta)}` : ago(row.meta) }; }
     default: return { title: row.title, sub: row.sub };
   }
+}
+
+function doing({ offline, working, tasks }: { offline: boolean; working: boolean; tasks: number }): string {
+  if (offline) return 'Not answering';
+  if (tasks) return tasks === 1 ? 'Working on 1 task' : `Working on ${tasks} tasks`;
+  return working ? 'Working' : `Ready on ${there('this Mac')}`;
 }
 
 type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; notice?: string | undefined; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
@@ -154,9 +162,9 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const [offline, troubleLine] = troubleOf(unreadWhy(state) ? undefined : state.problem, sendProblem, runnerFix, hubOffline, name);
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
-  const rowMenu = manage.menuFor(row, isArchived(sidebar, row), key);
+  const rowMenu = manage.menuFor(row, isArchived(sidebar, row));
   useLeaves(manage.left, row.key, onLeft);
-  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
+  const more = rowMenu.length > 0 && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
   const offered = useAccept(first?.offer?.task, task => void tell(task));
@@ -174,10 +182,10 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   return (
     <Shell
       side={side}
-      accent={accentOf(key)}
-      icon={row.kind === 'main' ? 'kage' : chatIcon(row, key)}
+      accent={ACCENT}
+      icon={row.kind === 'main' ? 'kage' : chatIcon(row)}
       title={centred ? undefined : title}
-      sub={row.kind === 'needs' ? sub : undefined}
+      sub={row.kind === 'needs' ? sub : row.kind === 'main' ? doing({ offline: Boolean(offline), working, tasks: activeThreads(sidebar).length }) : undefined}
       onDetails={() => setDetailsOpen(true)}
       tools={resting ? undefined : more}
       editName={row.typed}

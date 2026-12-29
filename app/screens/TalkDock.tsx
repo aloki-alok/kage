@@ -5,7 +5,7 @@ import { TalkDocked, TalkFloat } from '../design/TalkSpot.tsx';
 import { placeFrom, type Place } from '../design/float-place.ts';
 import { onMac, talkKey } from '../host/keys.ts';
 import { readPref, writePref } from '../host/prefs.ts';
-import { accentOf } from './chat-look.ts';
+import { ACCENT } from './chat-look.ts';
 import type { Talk } from './useTalk.ts';
 import styles from './App.module.css';
 
@@ -31,14 +31,6 @@ function thenType(act: () => void) {
   const byKeyboard = document.activeElement?.matches('[data-talk-float] :focus-visible, [data-talk-bar] :focus-visible');
   act();
   if (byKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
-}
-
-function typeHere() {
-  const field = document.querySelector<HTMLElement>('[data-composer]'), box = field?.closest<HTMLElement>('[data-box]');
-  if (!field || !box) return;
-  box.dataset.typing = '';
-  field.addEventListener('blur', () => delete box.dataset.typing, { once: true });
-  field.focus();
 }
 
 const PLACE_PREF = 'kage.talkPlace';
@@ -91,10 +83,10 @@ export function useTalkDock(talk: Talk, { name, mark, phone, chat, archived, mus
   useEffect(() => { placed.current = Boolean(shown); if (!shown) spot.current = undefined; }, [shown]);
   const why = talk.why && <div className={styles.statusbar} role="alert">{talk.why}</div>;
   if (!shown) return { docked: why, floating: undefined };
-  const accent = accentOf(shown.key);
+  const accent = ACCENT;
   const small = !opened && !here && !phone;
   const bar = small ? <TalkMini phase={shown.view.phase} muted={shown.view.muted} since={shown.view.since} name={name} leaving={shown.leaving} level={talk.level} /> : (
-    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone || here} onType={here ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
+    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone || here} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
       options={options} {...(!here && { onShrink: phone ? undefined : () => resize(false), place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
   if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot} moved={moved}>{bar}</TalkDocked></>, floating: undefined };

@@ -14,7 +14,7 @@ const SENTENCES = /(?<=[.!?]) /;
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
   phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; live?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
-  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onType?: (() => void) | undefined; onShrink?: (() => void) | undefined;
+  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onShrink?: (() => void) | undefined;
 };
 
 export function Clock({ since }: { since: number }) {
@@ -53,7 +53,7 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
 
 const keepTyping = (event: PointerEvent) => event.preventDefault();
 
-export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType, onShrink }: TalkBarProps) {
+export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onShrink }: TalkBarProps) {
   const called = useName(), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
   const [more, setMore] = useState(false), shown = !compact || more;
   const mark = <>
@@ -78,7 +78,7 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
   return (
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
-      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{onType && <button type="button" className={styles.type} onClick={onType}>Type</button>}{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
+      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
       {compact && more && <div className={styles.more}>{live !== undefined || place ? state : <span className={styles.state} />}{settings}</div>}
       {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}

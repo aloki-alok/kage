@@ -152,7 +152,7 @@ Ask in any chat, or out loud on a call. Kage can do what the buttons in the Kage
 
 - **Questions that wait for you:** answer one, send its draft, or dismiss it.
 - **Chats:** open, rename, pin, mute, mark as unread, archive, restore, delete, stop, start a new one, or send a message to one.
-- **Looks and settings:** a chat's color and icon, the theme, call sounds, speaking speed, and the settings pages.
+- **Settings:** the theme, call sounds, speaking speed, and the settings pages.
 - **Jobs and connectors:** run, pause or resume a job, or disconnect a connector.
 
 Three limits hold:

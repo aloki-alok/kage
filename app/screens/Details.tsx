@@ -53,7 +53,7 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
         {waits.slice(0, NEEDS_SHOWN).map(w => (
           <PanelLine key={w.id} mark="needs" logo={logoFor((w.row ?? w.need)?.connector ?? '')} took={w.at ? ageLabel(w.at, Date.now()) : undefined} onSelect={() => { const target = w.row ?? w.need; if (target) onOpen(target); }}>
-            {w.headline}{w.place ? ` · ${w.place}` : ''}
+            {w.headline}{w.place && <span className={styles.from}>{w.place}</span>}
           </PanelLine>
         ))}
         <Rows rows={attention} onOpen={onOpen} />
@@ -204,7 +204,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
   );
 }
 
-const TITLES: Record<SideRow['kind'], string> = { main: 'Follow-up', chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
+const TITLES: Record<SideRow['kind'], string | undefined> = { main: undefined, chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
 
 export function DetailsBody(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean | undefined; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const { row } = p;

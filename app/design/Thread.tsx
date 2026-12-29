@@ -26,9 +26,9 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
         {title && (onRenamed ? <RenameField title={editName ?? title} onDone={onRenamed} /> : onDetails
-          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <><KageAvatar size={28} /><span className={styles.details}>Details</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title} dir="auto">{title}</span></>}{!phone && <Icon name="down" size={14} />}</button>
+          ? <button type="button" className={styles.titleButton} data-who={icon === 'kage' || undefined} onClick={onDetails} title={title} aria-label={[title, icon === 'kage' && typeof sub === 'string' && sub, 'open details'].filter(Boolean).join(', ')}>{icon === 'kage' ? <><KageAvatar size={34} /><span className={styles.who}><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title} dir="auto">{title}</span></>}{!phone && icon !== 'kage' && <Icon name="down" size={14} />}</button>
           : <h1 className={styles.title} dir="auto" title={title} aria-label={title}>{icon === 'kage' ? <KageAvatar size={28} /> : title}</h1>)}
-        {sub && <span className={styles.sub}>{sub}</span>}
+        {sub && icon !== 'kage' && <span className={styles.sub}>{sub}</span>}
       </div>
       <div className={styles.tools}>{tools}</div>
     </header>
