@@ -56,8 +56,4 @@
 .bar[data-compact] > .lead > .waiting { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shrink { display: grid; margin-left: auto; }
 .lead > .clock + .shrink { margin-left: 0; }
-.tools > .type { width: auto; min-width: 44px; height: 40px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: 500 var(--t-body)/20px var(--ui); }
-.tools > .type:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .tools > .type:hover { background: var(--fill-strong); } }
-@media (pointer: coarse) { .tools > .type { height: 44px; } }
 .lead > .waiting { color: var(--text-3); font-weight: 400; }

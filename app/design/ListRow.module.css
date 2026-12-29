@@ -4,7 +4,7 @@
 }
 .row:active { background: var(--fill-strong); }
 .face { grid-area: face; position: relative; color: var(--text-3); }
-.pulse { position: absolute; right: -4px; bottom: -4px; width: 9px; height: 9px; border: 2px solid var(--side); border-radius: 50%; background: var(--sun); animation: pulse 1.4s ease-in-out infinite alternate; }
+.pulse { position: absolute; right: -4px; bottom: -4px; width: 9px; height: 9px; border: 2px solid var(--side); border-radius: 50%; background: var(--text-3); animation: pulse 1.4s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
 .title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 14px/20px var(--ui); color: var(--text-2); }
 .time { grid-area: time; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -15,7 +15,7 @@
 .needs { margin-right: var(--s-2); color: var(--orange-text); }
 .row[data-unread] .title { font-weight: 500; color: var(--text); }
 .time[data-working] { font: 400 var(--t-sm)/16px var(--ui); }
-.row[aria-current] { background: var(--accent-wash); }
+.row[aria-current] { background: var(--fill-strong); }
 .row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -59,7 +59,6 @@
 .row[data-single] { grid-template-areas: "face title time"; }
 .row[data-single] .place { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 .row[data-unread]:not([data-needs], [data-unsent]) .time { font-size: 0; width: 8px; height: 8px; margin-right: var(--s-1); border-radius: 50%; background: var(--text-2); }
-.row:not([data-needs], [data-unread], [data-unsent]) .time { display: none; }
 .row[data-unread] .title { font-weight: 600; }
 @media (max-width: 719px) { .title { font-size: 15px; } .place { font-size: 14px; } }
 @media (hover: hover) and (pointer: fine) { .tile:hover:not([aria-current]), .connectors:hover { background: var(--fill-strong); } }

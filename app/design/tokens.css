@@ -182,3 +182,5 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 button:not(:disabled), summary, [role=option] { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 :root { --reflection: linear-gradient(currentColor 0 0) center top / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 74% 2px no-repeat, linear-gradient(currentColor 0 0) center bottom / 44% 2px no-repeat; }
+
+svg[data-icon] { flex: none; }
