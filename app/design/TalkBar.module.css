@@ -1,6 +1,5 @@
 .bar { padding: 16px; border-radius: var(--r-dock); background: var(--well); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-width: 0; align-items: center; column-gap: var(--s-4); }
-.tools button { border-radius: 50%; }
-.tools button[aria-pressed], .tools button:last-child { width: 40px; height: 40px; }
+:is(.tools, .more) button:not(.place) { width: 40px; height: 40px; border-radius: 50%; }
 .state { min-width: 0; }
 .phase { margin: 0; font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
 .place { display: block; max-width: 100%; margin: 0; padding: 0; border-radius: 4px; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

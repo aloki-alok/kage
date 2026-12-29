@@ -11,8 +11,7 @@ import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, stillConnecting, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
-import { ageLabel } from '../hub-client/age-label.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, recentLine, rowEnd, stateWord, stillConnecting, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
 
@@ -95,13 +94,9 @@ function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
 }
 
 function useFacts({ c, now }: Pick<CardProps, 'c' | 'now'>) {
-  const age = c.heard ? ageLabel(c.heard, now) : '';
-  const heard = age ? `heard ${age}${/^\d+[mh]$/.test(age) ? ' ago' : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={32} /> : <IconTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={32} />;
-  const guided = guidanceOf(c);
-  const desc = (guided && c.problem && c.failed > 0 ? `${guided} (${c.failed} failed in the last hour)` : guided) ?? connectorNote(c.name, c.state);
-  return { tile, pill: pillOf(c), about: [desc, heard].filter(Boolean).join(' · ') };
+  return { tile, pill: pillOf(c), about: guidanceOf(c) ?? connectorNote(c.name, c.state), recent: recentLine(c, now) };
 }
 
 function buttonOf(c: ConnectorView) {
@@ -112,7 +107,7 @@ function buttonOf(c: ConnectorView) {
 function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: Omit<CardProps, 'now'>) {
   const button = buttonOf(c);
   return <>
-    {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
+    {throughDoor && c.state !== 'on' && <span className={styles.state}>{c.state === 'trouble' ? 'Fix this on your computer' : 'Finish this on your computer'}</span>}
     {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{c.state === 'trouble' && button.action === 'connect' ? 'Connect again' : button.label}</Button>}
     {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
     {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
@@ -125,8 +120,8 @@ function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings
 }
 
 function Trouble({ onOpen, ...props }: CardProps & { onOpen: () => void }) {
-  const { tile, about } = useFacts(props);
-  return <article className={styles.trouble}><button type="button" className={styles.about} onClick={onOpen}>{tile}<span className={styles.words}><b>{props.c.title}</b><span>{about}</span></span></button><div className={styles.actions}><Actions {...props} /></div></article>;
+  const { tile, about, recent } = useFacts(props);
+  return <article className={styles.trouble}><button type="button" className={styles.about} onClick={onOpen}>{tile}<span className={styles.words}><b>{props.c.title}</b><span>{about}</span>{recent && <small>{recent}</small>}</span></button><div className={styles.actions}><Actions {...props} /></div></article>;
 }
 
 const tileWord = ({ c, waiting, timedOut }: Pick<CardProps, 'c' | 'waiting' | 'timedOut'>, said: string) => (waiting ? 'Waiting' : timedOut ? 'Timed out' : c.state === 'on' || said === 'Not set up' ? undefined : said);
@@ -141,7 +136,7 @@ function ConnectorTile({ onOpen, ...props }: CardProps & { onOpen: () => void })
 }
 
 function Opened({ why, onClose, settings, onSaved, onDisconnect, ...props }: CardProps & { why: string | undefined; settings: SettingsState; onClose: () => void; onSaved: () => void; onDisconnect: (name: string) => void }) {
-  const { about } = useFacts(props);
+  const facts = useFacts(props), about = [facts.about, facts.recent].filter(Boolean).join(' ');
   const body = <>{why && <Banner>{why}</Banner>}<div className={styles.actions}><Actions {...props} /></div></>;
   if (throughDoor || (props.c.name === 'whatsapp' && props.c.state === 'unset')) return <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={props.c.title} description={about}>{body}{!throughDoor && <GuideRow name={props.c.name} />}</Sheet>;
   return <ConnectorSheet c={props.c} about={about} settings={settings} onClose={onClose} onChanged={onSaved} onDisconnect={onDisconnect}>{body}</ConnectorSheet>;

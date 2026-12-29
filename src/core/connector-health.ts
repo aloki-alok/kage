@@ -21,6 +21,7 @@ const OUTGOING = /^(mail (sent|reply)|whatsapp (stand-in|reply|owner note sent|c
 const SLACK_UP = /^slack (http on|socket connected)\b/
 const SLACK_DOWN = /^slack socket (disconnected|reconnecting|down)\b/
 const POLL_FAILS = /^mail poll failed\b/, POLL_WORKS = /^mail poll works again\b/
+const BRIDGE_FAILS = /^\w+ bridge\b/
 const TRANSPORT = { http: 'HTTP', socket: 'Socket Mode' }
 const HOUR = 3_600_000
 
@@ -58,7 +59,7 @@ export function connectorHealth(startedAt: number) {
     if (/could not listen/.test(first)) on.delete(who)
     if (POLL_WORKS.test(first)) { fails.set(who, counted(fails.get(who), now).filter(f => !POLL_FAILS.test(f.text))); return }
     if (/bridge down/.test(first)) down.add(who)
-    if (/bridge back/.test(first)) { down.delete(who); return }
+    if (/bridge back/.test(first)) { down.delete(who); fails.set(who, counted(fails.get(who), now).filter(f => !BRIDGE_FAILS.test(f.text))); return }
     if (OUTGOING.test(first)) return
     if (!FAILS.test(first)) { heard.set(who, now); return }
     const why = oneLine(`${first}${rest.length ? `: ${errorText(rest)}` : ''}`).slice(0, 120)
@@ -80,7 +81,7 @@ export function connectorHealth(startedAt: number) {
   function row(name: HealthName, now: number) {
     if (name === 'jev') { const today = jev.day === dayOf(now) ? jev : { calls: 0, failed: 0 }; return { name, on: on.has(name), callsToday: today.calls, failedToday: today.failed } }
     const recent = counted(fails.get(name), now), at = heard.get(name)
-    return { name, on: on.has(name), ...name === 'slack' && { transport: transport ?? null }, bridgeDown: down.has(name), lastHeardAt: at === undefined ? null : new Date(at).toISOString(), failedLastHour: recent.length, lastFailure: recent.at(-1)?.text ?? null }
+    return { name, on: on.has(name), ...name === 'slack' && { transport: transport ?? null }, bridgeDown: down.has(name), lastHeardAt: at === undefined ? null : new Date(at).toISOString(), failedLastHour: recent.filter(f => now - f.at < HOUR).length, lastFailure: recent.at(-1)?.text ?? null }
   }
 
   return {

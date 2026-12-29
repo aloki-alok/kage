@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord, connectorCount, guideFor, stillConnecting } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, recentLine, rowEnd, stateWord, connectorCount, guideFor, stillConnecting } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -20,8 +20,8 @@ test('each connector shows one state from its setup and its health, carrying the
     { name: 7 },
   ] }
   assert.deepEqual(readConnectors(setup, health), [
-    { name: 'meeting', title: 'Meetings', state: 'trouble', failed: 2, problem: 'token expired' },
-    { name: 'whatsapp', title: 'WhatsApp', state: 'trouble', failed: 0, problem: 'Its bridge is not answering' },
+    { name: 'meeting', title: 'Meetings', state: 'trouble', failed: 2, problem: "Something failed with Meetings. Kage's log has the full error." },
+    { name: 'whatsapp', title: 'WhatsApp', state: 'trouble', failed: 0, problem: 'Kage lost its link to WhatsApp, so messages do not arrive.' },
     { name: 'sms', title: 'SMS', state: 'off', failed: 0, step: 'run kage connector on sms to turn it back on' },
     { name: 'email', title: 'Email', state: 'unset', failed: 0, step: 'needs connectors.email.address: run kage connector on email in a terminal to be asked' },
     { name: 'browser', title: 'Chrome', state: 'on', failed: 0 },
@@ -157,7 +157,7 @@ test('a connector that waits reads as not live yet with its next step, never as 
 
 test('a connector that should run and keeps failing to start has trouble, it is not Off', () => {
   const views = readConnectors({ rows: [{ name: 'siri', state: 'on' }] }, { rows: [{ name: 'siri', on: false, failedLastHour: 1, lastFailure: 'siri could not listen: port in use' }] })
-  assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'siri could not listen: port in use']])
+  assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'Another program uses the port this needs. Change Local port here, or close that program.']])
 })
 
 test('a channel that was never linked offers to link, not to link again', () => {
@@ -180,11 +180,11 @@ test('the count on the page counts the cards on the page', () => {
 })
 
 test('a log line of a failed connector becomes words a person can act on, and a sentence stays as it is', () => {
-  const said = (name: string, problem: string) => guidanceOf({ name, state: 'trouble', problem })
+  const said = (name: string, lastFailure: string) => guidanceOf(readConnectors({ rows: [{ name, state: 'on' }] }, { rows: [{ name, on: true, failedLastHour: 1, lastFailure }] })[0]!)
   assert.equal(said('email', 'mail poll failed: The security token included in the request is invalid.'), 'Kage cannot read its mailbox. Check the email settings here.')
-  assert.equal(said('sms', 'sms send failed: ref-4f2a fetch failed'), 'A text could not be handled. Check the SMS settings here.')
+  assert.equal(said('sms', 'sms send failed: ref-4f2a 401'), 'A text could not be handled. Check the SMS settings here.')
   assert.equal(said('siri', 'siri could not listen: port in use'), 'Another program uses the port this needs. Change Local port here, or close that program.')
-  assert.equal(said('google', 'Google no longer accepts the access you gave Kage.'), 'Google no longer accepts the access you gave Kage.')
+  assert.equal(guidanceOf({ name: 'google', state: 'trouble', problem: 'Google no longer accepts the access you gave Kage.' }), 'Google no longer accepts the access you gave Kage.')
 })
 
 test('a connector that connects stops counting as one that is still being connected', () => {
@@ -197,3 +197,27 @@ test('a connector with setup outside the app has a guide, and one finished in th
   assert.match(guideFor('siri') ?? '', /docs\/siri\.md$/)
   assert.equal(guideFor('github'), undefined)
 })
+
+test('a log line never reaches the screen: a person reads what broke, and a lost connection never blames the settings', () => {
+  const says = (name: string, lastFailure: string, more = {}) => readConnectors({ rows: [{ name, state: 'on' }] }, { rows: [{ name, on: true, failedLastHour: 2, lastFailure, ...more }] })[0]!.problem;
+  assert.equal(says('whatsapp', 'whatsapp bridge repair failed: Command failed: /srv/kage/waha/up.sh Image waha:1', { bridgeDown: true }), 'Kage lost its link to WhatsApp, so messages do not arrive.');
+  assert.equal(says('email', 'mail poll failed: getaddrinfo ENOTFOUND sqs.example.com'), 'Kage could not connect to Email. Check the internet connection where Kage runs.');
+  assert.equal(says('github', 'github could not read the events it missed: fetch failed'), 'Kage could not connect to GitHub. Check the internet connection where Kage runs.');
+  assert.equal(says('email', 'mail poll failed: socket hang up'), 'Kage could not connect to Email. Check the internet connection where Kage runs.');
+  assert.equal(says('email', 'mail poll failed: AccessDenied'), 'Kage cannot read its mailbox. Check the email settings here.');
+  assert.equal(says('whatsapp', 'whatsapp bridge repair failed: fetch failed'), "Something failed with WhatsApp. Kage's log has the full error.", 'its bridge runs on this computer, so the internet is not the cause');
+  assert.equal(says('github', 'github approve sweep failed: 403 /repos/x'), "Something failed with GitHub. Kage's log has the full error.");
+});
+
+test('how often it failed and when it last worked is one plain line, and says nothing when nothing is known', () => {
+  const now = Date.parse('2026-11-29T10:00:00Z'), at = (hours: number) => now - hours * 3_600_000;
+  assert.equal(recentLine({ state: 'trouble', failed: 14, heard: at(5) }, now), 'Failed 14 times in the last hour. Last activity 5h ago.');
+  assert.equal(recentLine({ state: 'trouble', failed: 1 }, now), 'Failed once in the last hour.');
+  assert.equal(recentLine({ state: 'on', failed: 0, heard: now - 10_000 }, now), 'Last activity just now.');
+  assert.equal(recentLine({ state: 'unset', failed: 0 }, now), undefined);
+});
+
+test('a mailbox that broke hours ago still shows trouble, and does not claim it failed in the last hour', () => {
+  const [email] = readConnectors({ rows: [{ name: 'email', state: 'on' }] }, { rows: [{ name: 'email', on: true, failedLastHour: 0, lastFailure: 'mail poll failed: AccessDenied' }] });
+  assert.deepEqual([email!.state, email!.problem, recentLine(email!, 0)], ['trouble', 'Kage cannot read its mailbox. Check the email settings here.', undefined]);
+});

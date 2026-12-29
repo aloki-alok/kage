@@ -51,7 +51,7 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-const keepTyping = (event: PointerEvent) => event.preventDefault();
+const keepTyping = (event: PointerEvent) => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) event.preventDefault(); };
 
 export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onShrink }: TalkBarProps) {
   const called = useName(), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
@@ -67,10 +67,8 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
       {place && <button type="button" className={styles.place} title={`Go back to ${place}`} onClick={onBack}>In {place}</button>}
     </div>
   );
-  const settings = <>
-    <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>
-    <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>
-  </>;
+  const voice = <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>;
+  const words = <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>;
   const call = <>
     <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
     <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="call" size={18} /></span></IconButton>
@@ -78,8 +76,8 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
   return (
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
-      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
-      {compact && more && <div className={styles.more}>{live !== undefined || place ? state : <span className={styles.state} />}{settings}</div>}
+      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{voice}{call}</div> : <>{state}<div className={styles.tools}>{voice}{words}{call}</div></>}
+      {compact && more && <div className={styles.more}>{live !== undefined || place ? state : <span className={styles.state} />}{words}</div>}
       {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}
     </section>

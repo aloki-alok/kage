@@ -4,6 +4,8 @@ import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
+import { connectorHealth } from '../../core/connector-health.ts'
+import { tapLog } from '../../runtime/log.ts'
 import { openStore } from '../../runtime/store.ts'
 import { bridgeClock, wahaSeen } from '../whatsapp.ts'
 import { wahaToOwner } from '../whatsapp-owner.ts'
@@ -220,6 +222,24 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
     const h = hub(undefined, { repair: async () => { repairs++; h.set(UP) } })
     h.set(DOWN); await h.check(); await h.check()
     assert.deepEqual([repairs, h.dms], [1, []])
+  })
+  test('a bridge Kage repaired is no longer shown as down', async () => {
+    const health = connectorHealth(0), down = () => health.rows(0).some(r => r.name === 'whatsapp' && 'bridgeDown' in r && r.bridgeDown)
+    tapLog(line => health.see(line, 0))
+    const h = hub(undefined, { repair: async () => {} })
+    h.set(DOWN); await h.check()
+    assert.equal(down(), true)
+    h.set(UP); await h.check()
+    assert.deepEqual([down(), h.dms], [false, []])
+  })
+  test('a bridge that comes back before its message reached the owner is not left shown as down', async () => {
+    const health = connectorHealth(0), down = () => health.rows(0).some(r => r.name === 'whatsapp' && 'bridgeDown' in r && r.bridgeDown)
+    tapLog(line => health.see(line, 0))
+    const h = hub()
+    h.slack(false); h.set({ reached: true, code: 200, status: 'SCAN_QR_CODE' }); await h.check()
+    assert.equal(down(), true)
+    h.set(UP); await h.check()
+    assert.deepEqual([down(), h.dms], [false, []])
   })
   test('a bridge two repairs did not bring back is told to the owner, also when the repair throws', async () => {
     let repairs = 0

@@ -30,7 +30,7 @@ export function useSettings() {
     setSavedNote(undefined);
     return queue.save(apply, () => saveSetting(patch), async got => {
       const saved = (got.ok && got.body as { saved?: { applies?: string }[] } | null || null)?.saved;
-      setSavedNote(saved?.[0]?.applies === 'when Kage is quiet' ? 'Saved. Applies when Kage is quiet.' : 'Saved.');
+      setSavedNote(saved?.[0]?.applies === 'when Kage is quiet' ? 'Saved. Kage uses it once it finishes its current work.' : 'Saved.');
       await load();
     });
   }, [queue, load]);

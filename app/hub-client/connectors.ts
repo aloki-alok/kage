@@ -1,3 +1,4 @@
+import { sinceLabel } from './age-label.ts';
 import { isObject, str } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { sourceOf } from './sidebar.ts';
@@ -22,6 +23,17 @@ function keyFieldsOf(raw: unknown): { key: string; label: string }[] | undefined
   return fields.length ? fields : undefined;
 }
 
+const NOT_LISTENING = /could not listen/, OFFLINE = /fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENETDOWN|socket hang up/;
+const BRIDGE_DOWN = 'Kage lost its link to WhatsApp, so messages do not arrive.';
+const SETTINGS_FAULT: Record<string, RegExp> = { email: /^mail poll failed\b/, sms: /^sms\b.*\bfailed\b/ };
+const SETTINGS_WORDS: Record<string, string> = { email: 'Kage cannot read its mailbox. Check the email settings here.', sms: 'A text could not be handled. Check the SMS settings here.' };
+
+function plainFailure(name: string, line: string): string {
+  if (NOT_LISTENING.test(line)) return 'Another program uses the port this needs. Change Local port here, or close that program.';
+  if (name !== 'whatsapp' && OFFLINE.test(line)) return `Kage could not connect to ${titleOf(name)}. Check the internet connection where Kage runs.`;
+  return SETTINGS_FAULT[name]?.test(line) ? SETTINGS_WORDS[name]! : `Something failed with ${titleOf(name)}. Kage's log has the full error.`;
+}
+
 function viewOf(name: string, setup: Record<string, unknown> | undefined, health: Record<string, unknown> | undefined): ConnectorView {
   const failed = typeof health?.failedLastHour === 'number' ? health.failedLastHour : 0;
   const heard = str(health?.lastHeardAt) ? Date.parse(String(health?.lastHeardAt)) : NaN;
@@ -30,8 +42,8 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const stopped = health?.on === false && !failed;
   const set = hubTrouble ? 'trouble' : setup?.state === 'waiting' ? 'waiting' : setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || stopped ? 'off' : 'on';
   const down = health?.bridgeDown === true;
-  const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
-  const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
+  const state: ConnectorState = set === 'on' && (down || failed > 0 || lastFailure) ? 'trouble' : set;
+  const problem = state !== 'trouble' ? undefined : hubTrouble ?? (down && name === 'whatsapp' ? BRIDGE_DOWN : lastFailure ? plainFailure(name, lastFailure) : down ? `Kage lost its link to ${titleOf(name)}.` : undefined);
   return {
     name, title: titleOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
@@ -165,11 +177,10 @@ const GUIDES: Record<string, string> = {
 export const guideFor = (name: string): string | undefined => (Object.hasOwn(GUIDES, name) ? GUIDES[name] : undefined);
 export const CALLS_GUIDE = `${DOCS}settings.md#voice-and-calls`;
 
-const LOG_WORDS: [RegExp, string][] = [
-  [/could not listen/, 'Another program uses the port this needs. Change Local port here, or close that program.'],
-  [/^mail poll failed\b/, 'Kage cannot read its mailbox. Check the email settings here.'],
-  [/^sms\b.*\bfailed\b/, 'A text could not be handled. Check the SMS settings here.'],
-];
+export function recentLine(c: Pick<ConnectorView, 'state' | 'failed' | 'heard'>, now: number): string | undefined {
+  const failed = c.state === 'trouble' && c.failed > 0 && `Failed ${c.failed === 1 ? 'once' : `${c.failed} times`} in the last hour.`;
+  return [failed, c.heard !== undefined && `Last activity ${sinceLabel(c.heard, now)}.`].filter(Boolean).join(' ') || undefined;
+}
 
 export function stillConnecting(list: ConnectorView[], name: string): boolean {
   const state = list.find(c => c.name === name)?.state;
@@ -177,7 +188,7 @@ export function stillConnecting(list: ConnectorView[], name: string): boolean {
 }
 
 export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create' | 'can'>): string | undefined {
-  if (c.problem) return LOG_WORDS.find(([line]) => line.test(c.problem!))?.[1] ?? wordsOnly(c.problem);
+  if (c.problem) return wordsOnly(c.problem);
   if (c.name === 'slack' && c.state === 'unset' && c.can === 'connect') return undefined;
   if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];

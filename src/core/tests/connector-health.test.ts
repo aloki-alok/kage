@@ -132,3 +132,22 @@ test('a Siri ask counts as heard, and a failed start counts as a failure', () =>
   h.see(['siri could not start', new Error('not_in_channel')], start + 2 * MIN)
   assert.equal(h.lines(start + 3 * MIN)[3], 'siri      on · last heard 2m ago · failed 1x in 1h: siri could not start: not_in_channel')
 })
+
+test('a mail poll that broke hours ago is still named, and is not counted in the last hour', () => {
+  const h = started('email')
+  h.see(['mail poll failed', new Error('AccessDenied')], start + MIN)
+  const row = h.rows(start + 5 * 60 * MIN).find(r => r.name === 'email')
+  assert.ok(row && 'failedLastHour' in row)
+  assert.deepEqual([row.failedLastHour, row.lastFailure], [0, 'mail poll failed: AccessDenied'])
+})
+
+test('a bridge that is back takes its own failures with it, and keeps the others', () => {
+  const h = started('whatsapp')
+  h.see(['whatsapp send failed', new Error('no chat')], start + MIN)
+  h.see(['whatsapp bridge down, repair 1 of 2'], start + 2 * MIN)
+  h.see(['whatsapp bridge repair failed', 'no docker'], start + 3 * MIN)
+  h.see(['whatsapp bridge back'], start + 4 * MIN)
+  const row = h.rows(start + 5 * MIN).find(r => r.name === 'whatsapp')
+  assert.ok(row && 'failedLastHour' in row)
+  assert.deepEqual([row.bridgeDown, row.failedLastHour, row.lastFailure], [false, 1, 'whatsapp send failed: no chat'])
+})
