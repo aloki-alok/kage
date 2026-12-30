@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+mod files;
 mod notifications;
 mod signin;
 use signin::signed_in_url;
@@ -19,6 +21,7 @@ fn main() {
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
+            let (page, own) = (app.handle().clone(), kage.clone());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kage")
                 .inner_size(1240.0, 820.0)
@@ -28,10 +31,12 @@ fn main() {
                 .disable_drag_drop_handler()
                 .traffic_light_position(LogicalPosition::new(18.0, 28.0))
                 .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
-                .on_new_window(|url, _| {
-                    open_in_browser(&url);
+                .on_new_window(move |url, _| {
+                    open_outside(&page, &url, &own);
                     NewWindowResponse::Deny
                 })
+                .on_download(files::save_and_show())
+                .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .on_page_load(move |window, load| {
                     if load.event() == PageLoadEvent::Finished && is_starting_page(load.url()) {
                         open_signed_in(window, resources.clone(), kage.clone(), load.url().fragment() == Some(USE_THIS_APP));
@@ -40,8 +45,22 @@ fn main() {
                 .build()?;
             Ok(())
         })
+        .on_window_event(hide_on_close)
         .run(tauri::generate_context!())
         .expect("Kage could not open its window");
+}
+
+fn hide_on_close(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        if window.app_handle().hide().is_ok() { api.prevent_close(); }
+    }
+}
+
+fn open_outside(app: &AppHandle, url: &Url, kage: &KageOrigin) {
+    match app.get_webview_window("main") {
+        Some(window) if stays_in_kage(url, kage) && files::is_chat_file(url) => files::save(&window, url),
+        _ => { open_in_browser(url); }
+    }
 }
 
 #[tauri::command]
@@ -80,6 +99,7 @@ fn notification_chat(opened: Option<String>) -> Option<String> {
 fn focus_chat(app: &AppHandle, key: &str) {
     if let Ok(mut pending) = PENDING.lock() { *pending = Some(key.to_owned()); }
     if let Some(window) = app.get_webview_window("main") {
+        let _ = app.show();
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

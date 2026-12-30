@@ -23,6 +23,7 @@ jobs:
         with:
           node-version-file: .node-version
       - run: desktop/build.sh
+      - run: cargo test --release --manifest-path desktop/Cargo.toml
       - name: Collect the download
         run: |
           mkdir out
@@ -71,6 +72,17 @@ jobs:
           pgrep -f Kage.app/Contents/MacOS
           sleep 5
           screencapture -x screen.png || true
+      - name: Close its window, and it keeps running
+        run: |
+          before=$(pgrep -f Kage.app/Contents/MacOS)
+          osascript -e 'tell application "System Events" to tell process "Kage" to click (first button of window 1 whose subrole is "AXCloseButton")'
+          sleep 3
+          test "$(pgrep -f Kage.app/Contents/MacOS)" = "$before"
+          test "$(osascript -e 'tell application "System Events" to visible of process "Kage"')" = false
+          open /Applications/Kage.app
+          sleep 3
+          test "$(pgrep -f Kage.app/Contents/MacOS)" = "$before"
+          test "$(osascript -e 'tell application "System Events" to visible of process "Kage"')" = true
       - name: Quit it and open it again
         run: |
           pkill -f Kage.app/Contents/MacOS
