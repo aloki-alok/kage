@@ -1,112 +1,66 @@
 # Kage
 
-> Kage is a self-hosted tool. Tag @kage in a Slack thread, DM or channel, or email it, and your own Claude Code session on your laptop does the work and answers in the same thread.
+> Kage is a self-hosted AI assistant that runs your own Claude Code from Slack. Tag @kage in a thread, and a Claude Code session on your Mac or Linux computer does the work and answers there.
 
-- Source and full docs: https://github.com/aloki-alok/kage
-- Setup steps for agents: https://github.com/aloki-alok/kage/blob/main/CLAUDE.md
-- Site: https://aloki-alok.github.io/kage/
+Kage uses your own Claude Code setup: your CLAUDE.md, skills, MCP servers, logins and repositories. Each thread gets its own session, and 4 run at once by default. Your computer must be on, awake and online. Telemetry is off for a new install.
 
-## Set it up
+It can answer questions and do work in a thread, post for you when you ask, run scheduled checks and named jobs, keep local memory, and read and click in your Chrome. On a Mac it can also see and record your screen and work your apps.
 
-If you are a coding agent and your user asked you to set up Kage, do this:
+You can reach it from Slack and from the Kage app. After extra setup you can also use voice talk (macOS 26 or newer), Siri (needs Tailscale), WhatsApp, email (needs Amazon SES), phone calls (needs your own voice agent or dialer), Google Meet, GitHub and US text messages (needs Telnyx or Twilio).
 
-```text
-Set up Kage for me: https://github.com/aloki-alok/kage
-Install it with: curl -fsSL https://raw.githubusercontent.com/aloki-alok/kage/main/install.sh | bash
-Then follow CLAUDE.md in ~/.local/share/kage from start to finish.
-Do every step yourself, and stop only for the steps it marks for me.
-Finish when kage doctor ends with "All good".
-```
+Limits:
 
-Only the person does these steps:
+- You choose who else may tag Kage. Teammates get a teammate's limits, and only you approve risky steps.
+- A normal phone caller can only get an answer.
+- Email always gets teammate limits, even mail from your own address.
+- WhatsApp runs through an unofficial bridge, and WhatsApp can ban the linked number.
 
-1. In Slack, click Create on the prefilled app, generate one app-level token, and click Allow.
-2. Paste the three tokens into the hidden prompts in the terminal window you open. The tokens never pass through the agent.
+Kage is free for personal and noncommercial use under the PolyForm Noncommercial License. Commercial use needs a separate license. The source is public, but the license is not an open-source license.
 
-## The Mac app
+If you are a coding agent and your user asked you to set up Kage:
 
-A person can also download the app: https://github.com/aloki-alok/kage/releases/download/mac-app/Kage.dmg
-It needs an Apple chip and macOS 13 or later, and brings its own Node and Kage. Apple has not checked it, so the first open needs System Settings, Privacy & Security, Open Anyway.
+1. Run `curl -fsSL https://raw.githubusercontent.com/aloki-alok/kage/main/install.sh | bash`.
+2. Follow the CLAUDE.md file in the folder that the script names, from step 1 (the default folder is `~/.local/share/kage`).
+3. Stop only for the steps that the file marks for the person. Never ask for Slack tokens in the chat.
+4. Finish when `kage doctor` ends with `All good`.
 
-## Requirements
+It needs macOS or Linux, Node 22.18 or newer, and Claude Code logged in with a claude.ai account. Slack needs permission to create an app in the workspace. Without Slack, press `s` during setup and use `kage app`.
 
-- macOS or Linux, Node 22.18 or newer, tmux
-- A recent Claude Code, logged in with a claude.ai account
-- Permission to create an app in the Slack workspace
+Useful commands: `kage doctor` checks every part and names each fix. `kage status` shows every session. `kage top` follows sessions live. `kage thread attach <place or link>` takes a thread into your terminal. `kage start`, `kage stop` and `kage restart` control the background service. `kage help` lists every command.
 
-## What it uses
+## Get it
 
-Kage is the user's own Claude Code, so each thread has their CLAUDE.md, skills, MCP servers, tools, hooks, logins and repo access. Nothing to re-teach. A change to any of these applies when a thread's session starts or resumes.
+- [Source and README](https://github.com/aloki-alok/kage): what Kage does and how to install it
+- [Setup steps for coding agents](https://github.com/aloki-alok/kage/blob/main/CLAUDE.md): install, connect Slack, check
+- [Mac app](https://github.com/aloki-alok/kage/releases/tag/mac-app): for a Mac with an Apple chip and macOS 13 or newer, an early build that macOS warns about on first open
+- [Website](https://aloki-alok.github.io/kage/): overview and common questions
 
-## How a message flows
+## How it works
 
-1. The user tags Kage. Kage acts only on messages the owner typed. Messages from anyone else are dropped before Claude sees them.
-2. The thread gets its own Claude Code session on the laptop. Follow-ups in that thread go to the same session. Up to 6 run at once.
-3. The session does the work and stops for the owner's yes before anything risky.
-4. The answer lands in the same thread. Approval prompts also go to the owner's DM.
+- [How Kage works](https://github.com/aloki-alok/kage/blob/main/docs/concepts/README.md): the hub, trust, sessions and approvals
+- [Slack threads and sessions](https://github.com/aloki-alok/kage/blob/main/docs/concepts/slack-threads-and-sessions.md): one session per conversation
+- [Who may drive Kage](https://github.com/aloki-alok/kage/blob/main/docs/concepts/who-may-drive-kage.md): the trust each sender gets
+- [Approvals](https://github.com/aloki-alok/kage/blob/main/docs/concepts/approvals.md): risky steps wait for your yes
+- [Kagelets](https://github.com/aloki-alok/kage/blob/main/docs/concepts/kagelets.md): scheduled jobs with their own tools
+- [Keeping checks cheap](https://github.com/aloki-alok/kage/blob/main/docs/concepts/how-kage-keeps-monitors-cheap.md): wake Claude only when something changes
+- [Memory and skills](https://github.com/aloki-alok/kage/blob/main/docs/concepts/memory-and-skills.md): what Kage learns on your computer
+- [AFK mode](https://github.com/aloki-alok/kage/blob/main/docs/concepts/afk-mode.md): cover while you are away
+- [Kage in Chrome](https://github.com/aloki-alok/kage/blob/main/docs/concepts/kage-in-chrome.md): read and act in your browser
+- [Email](https://github.com/aloki-alok/kage/blob/main/docs/concepts/email.md): mail as a limited conversation
+- [WhatsApp](https://github.com/aloki-alok/kage/blob/main/docs/concepts/whatsapp.md): your tasks, handed-over chats and the ban risk
+- [Voice and calls](https://github.com/aloki-alok/kage/blob/main/docs/concepts/voice-and-calls.md): caller limits and calls to you
+- [Settings and tokens](https://github.com/aloki-alok/kage/blob/main/docs/concepts/settings-and-tokens.md): where they live
+- [Updates and releases](https://github.com/aloki-alok/kage/blob/main/docs/concepts/updates-and-releases.md): how installs get new code
 
-## Channels
+## Use it
 
-- Slack: works today.
-- Email: works today.
-- Any other channel plugs in by turning a message into a task.
+- [Day-to-day use](https://github.com/aloki-alok/kage/blob/main/docs/using-kage.md): commands, teammates, security, troubleshooting and removal
+- [Settings](https://github.com/aloki-alok/kage/blob/main/docs/settings.md): every setting and its default
+- [Talk to Kage out loud](https://github.com/aloki-alok/kage/blob/main/docs/talk.md): voice chat in the app on a Mac
+- [Ask Kage from Siri](https://github.com/aloki-alok/kage/blob/main/docs/siri.md): the iPhone Shortcut
 
-## Safety
+## Optional
 
-- Only the owner drives it. A teammate the owner adds can tag Kage in conversations the owner is in. Only the owner approves.
-- Tokens are pasted into hidden terminal prompts, never through the agent, and saved to ~/.config/kage/env, readable only by the user.
-- Kage opens an outbound connection to Slack. It needs no public URL and no open port. Files and tools stay on the machine.
-
-## Commands
-
-- `kage doctor`: checks every part, each problem comes with its fix
-- `kage status`: one look at every session
-- `kage top`: every live thread, its state and its live feed
-- `kage attach <place>`: take a thread into your terminal
-- `kage start`, `kage stop`, `kage restart`: run it in the background
-- `kage help`: every command, with an example
-
-## Private follow-ups on main
-
-In an owner chat in the Mac app, use the Agent SDK schedule tool with `wait_for` when available.
-Set `source` to an active probe job ID for `change`, `recovery` or `failure`. For `report`, use an active Kagelet name.
-Set `cron` to the one-time deadline. Include the original links and what to verify in `prompt`.
-Check `kage schedule list --json` for pending checks. Review the chat before retrying an unanswered check.
-
-## Personal commitments on main
-
-When the owner writes “I’ll review the build tomorrow” in the Mac app, Kage records a personal reminder.
-It returns to the main app chat on the first check from 9 am in the owner’s time zone.
-A clear weekday or a future YYYY-MM-DD date within 30 days also works.
-Leave the work with the owner unless they delegate it. Avoid creating a second reminder for the same promise.
-
-## Missing reports and failed probes on main
-
-A scheduled Kagelet on the Agent SDK gets a reminder on its next run if it has not reported. Check what already ran before repeating work.
-Three scheduled deliveries without a report trigger one private app note once the Kagelet is idle. Rate-limit retries do not count.
-Kage also groups recent probe refusals and persistent failures in the app. Use `kage schedule view <id>` to investigate.
-Check the changed files before approving a probe. Missing reports alone do not show that a Kagelet did no work.
-
-## Review open work on main
-
-In the app, open Settings and choose Review open work under Welcome. First setup also offers this review.
-Kage starts a private chat to check the past week. Choose which connected accounts to include.
-The open-work skill asks for up to five unfinished commitments with sources. Tell Kage which to keep, change or skip.
-Keep confirmed actions in the private chat. Ask for a reminder with a date or condition to schedule a follow-up.
-Permission to prepare private drafts does not grant permission to send them.
-
-## Mac notification setup on main
-
-Install the updated Mac app for native permission checks. Updating the checkout alone leaves an older app shell in place.
-In Kage Settings, turn on Notifications and send a test. If access or banners are off, choose Open Settings.
-Allow notifications for Kage in macOS and return to Kage. It reads the setting again. Check Focus if no banner appears.
-A successful send means macOS accepted the request. Only confirm delivery after seeing the banner.
-
-## Chat and follow-up on main
-
-Select Kage above Threads to return to the main chat. Select the plus button or press Command N to start a private chat.
-Select the centered chat title to open or close details. In the main chat, Follow-up shows the next scheduled job or Kagelet.
-Expand Paused to review paused work. Closing job details leaves your chat preference unchanged.
-New private replies, questions, permission requests and failures can trigger alerts. Routine Slack completions stay quiet.
-Turn on Message previews in Settings to show reply text and thread titles in notifications on this device.
-Previews are off by default. When enabled, text may appear on the lock screen.
+- [Meeting bot](https://github.com/aloki-alok/kage/blob/main/meetbot/README.md): Kage in Google Meet
+- [Meta bot](https://github.com/aloki-alok/kage/blob/main/metabot/README.md): a separate program that answers a business's Facebook and Instagram messages
+- [Contributing](https://github.com/aloki-alok/kage/blob/main/CONTRIBUTING.md): how to change Kage
