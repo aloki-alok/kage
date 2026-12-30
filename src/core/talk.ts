@@ -29,7 +29,7 @@ const SENTENCE_END = /[.!?।]["')\]]*\s+|[。！？]["'」』）]*\s*/
 const HUM = /^(m+h*m*|h+m+|mhm+|m+-?hm+|uh[ -]?huh|um+|uh+)$/i
 const NOD = /^(?:m+(?:h+m*)?|h+m+|uhhuh|ok+(?:ay)?|yeah|yep|yup|ya|right|sure|cool|alright|haa?n(?:ji)?|ji|acc?h+a+|th?[ie]e?k|sahi|हाँ|हां|जी|हम्+म?|अच्छा|ठीक|सही)$/iu
 const NOD_PAIR = /^(?:uh huh|al right|got it|i see|th?[ie]e?k hai|sahi hai|ठीक है|सही है)$/iu
-const INVITES = /[?？؟]|\b(?:want me|shall (?:i|we)|should (?:i|we)|(?:do|would|can|could) you|can i|may i|confirm|ok(?:ay)? to|say (?:yes|no|ok|so)|tell me|let me know|your call|which one|kya|doon|karoon|batao|bataiye|bolo)\b|क्या|दूँ|दूं|करूँ|करूं|बताओ|बताइए|बोलो/iu
+const INVITES = /[?？؟]|\b(?:want me|shall (?:i|we)|should (?:i|we)|(?:do|would|can|could) you|can i|may i|confirm|ok(?:ay)? to|say (?:yes|no|ok|so)|tell me|let me know|your call|which one|yes or no|kya|doon|karoon|karun|bhejoon|bhejun|bataoon|bataun|batao|bataiye|bolo)\b|क्या|(?<!(?:^|[^\p{L}\p{M}])ह)[ूऊ][ँं](?![\p{L}\p{M}])|बताओ|बताइए|बोलो/iu
 const TAG = /<(task|do|open|learn)(?:\s+to=["']?(\d{1,3})["']?)?\s*>/
 const RECENT = 6
 const RECENT_CHARS = 400
