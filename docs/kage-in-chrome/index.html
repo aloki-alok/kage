@@ -45,13 +45,15 @@
     Session-&gt;&gt;Hub: List, read, capture, or inspect controls
     Hub-&gt;&gt;Extension: Local authenticated command
     Extension--&gt;&gt;Hub: Page data
-    Session-&gt;&gt;Hub: One proposed action
-    Hub-&gt;&gt;DM: Site, control, and optional picture
-    DM--&gt;&gt;Hub: Yes or no
+    Session-&gt;&gt;Hub: One step
+    opt The step cannot be undone, or sends something you did not ask for
+        Hub-&gt;&gt;DM: Site, control, and optional picture
+        DM--&gt;&gt;Hub: Yes or no
+    end
     Hub-&gt;&gt;Extension: Act only if site and control still match</template><div class="prose"><p>Only the owner&#39;s own tasks can use browser tools. Teammates, agents, callers, and kagelets cannot reach them.</p>
 <p>Kage can list tabs, read page text, capture the front tab, and inspect controls. Page words always arrive as data.</p>
 <p>Only web pages are readable. The block list also excludes every subdomain of a blocked site.</p>
-<p>Each click, typed value, key press, navigation, or new tab needs a private approval card.</p>
+<p>Most steps run at once: a click, a typed value, a key press, a new address or a new tab. A private approval card comes first when a step cannot be undone, such as paying, deleting, changing access, going public, merging or deploying. A send or post you did not ask for waits for a card too.</p>
 <p>The card names the real site and the control&#39;s current page label. A front tab can also provide a picture.</p>
 <p>Kage checks the site and selected control again after approval. A change to either cancels the action.</p>
 <p>Run <code>kage connector on browser</code> to set it up: it opens Chrome&#39;s Extensions page and prints each click. See <a href="https://github.com/aloki-alok/kage/blob/main/docs/settings.md">the settings reference</a> for browser policy.</p>
