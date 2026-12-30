@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice and calls | Kage docs</title>
+<meta name="description" content="The voice connector gives a phone agent one tool named ask_kage. One MCP session represents one call.">
+<link rel="canonical" href="https://aloki-alok.github.io/kage/docs/voice-and-calls/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kage">
+<meta property="og:title" content="Voice and calls | Kage docs">
+<meta property="og:description" content="The voice connector gives a phone agent one tool named ask_kage. One MCP session represents one call.">
+<meta property="og:url" content="https://aloki-alok.github.io/kage/docs/voice-and-calls/">
+<meta property="og:image" content="https://aloki-alok.github.io/kage/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kage","item":"https://aloki-alok.github.io/kage/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://aloki-alok.github.io/kage/docs/"},{"@type":"ListItem","position":3,"name":"Voice and calls","item":"https://aloki-alok.github.io/kage/docs/voice-and-calls/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Voice and calls","name":"Voice and calls | Kage docs","description":"The voice connector gives a phone agent one tool named ask_kage. One MCP session represents one call.","url":"https://aloki-alok.github.io/kage/docs/voice-and-calls/","image":"https://aloki-alok.github.io/kage/og.png","inLanguage":"en"}</script>
+<script>try{const t=localStorage.getItem('kage-docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../page.css" rel="stylesheet">
+</head><body data-page="10" data-base="../">
+<header><div class="bar">
+ <a class="logo" href="../../"><span class="cast" aria-label="kage">kage<span class="shadow" aria-hidden="true">kage</span></span><span class="t">DOCS</span></a>
+ <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
+ <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
+</div></header>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">10 / CONCEPTS</div><h1>Voice and calls</h1><p class="stand">The voice connector gives a phone agent one tool named <code>ask_kage</code>. One MCP session represents one call.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>1 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/voice-and-calls.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
+<a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
+<a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
+<a href="../approvals/" class=""><span class="n">03</span><span>Approvals</span></a>
+<a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
+<a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
+<a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
+<a href="../kage-in-chrome/" class=""><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
+<a href="../whatsapp/" class=""><span class="n">09</span><span>WhatsApp</span></a>
+<a href="../voice-and-calls/" class="on"><span class="n">10</span><span>Voice and calls</span></a>
+<a href="../settings-and-tokens/" class=""><span class="n">11</span><span>Settings and tokens</span></a>
+<a href="../updates-and-releases/" class=""><span class="n">12</span><span>Updates and releases</span></a>
+<a href="../how-kage-keeps-monitors-cheap/" class=""><span class="n">13</span><span>How Kage keeps monitors cheap</span></a><div class="prog"><i id="pbar"></i><span id="ptxt">00%</span></div></nav><main id="main"><div class="fade"><template class="m">flowchart TD
+    Caller[Voice agent] --&gt; MCP[Authenticated ask_kage call]
+    MCP --&gt; Code{Valid one-time owner code?}
+    Code --&gt;|No| Limited[Caller session: reply only]
+    Code --&gt;|Yes| Owner[Owner session: normal tools and approvals]
+    Limited --&gt; Spoken[Short spoken reply]
+    Owner --&gt; Spoken
+    AFK[AFK P0 or local call command] --&gt; Dialer[External dialer gets one-time code]
+    Dialer --&gt; MCP</template><div class="prose"><p>Kage treats an ordinary caller as unverified. Caller ID cannot prove identity, so the session can only reply.</p>
+<p>The restricted caller gets no shell, files, web, private sources, posts, schedules, or approval prompts.</p>
+<p>Kage can place a call to the owner through an external dialer. The dialer receives a short-lived, one-time code.</p>
+<p>The first call that claims that code gets owner trust until the call ends. It keeps normal tools and approval rules.</p>
+<p>Each call keeps one conversation, so later questions retain context. Idle calls release their session and slot.</p>
+<p>Call and hourly limits protect the owner&#39;s other sessions. A new call never evicts or jumps ahead of existing work.</p>
+<p>See <a href="https://github.com/aloki-alok/kage/blob/main/docs/settings.md">the settings reference</a> for voice, call, and capacity controls.</p>
+</div><div class="pager"><a class="prev" href="../whatsapp/"><div class="k">← PREVIOUS</div><div class="t">WhatsApp</div></a><a class="next" href="../settings-and-tokens/"><div class="k">NEXT →</div><div class="t">Settings and tokens</div></a></div></div></main></div>
+<div class="scrim" id="scrim"><div class="palette"><input id="q" placeholder="Search the docs" autocomplete="off"><div class="res" id="res"></div></div></div>
+<div class="zoom" id="zoom"></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="../search.js"></script>
+<script src="../page.js"></script>
+</body></html>

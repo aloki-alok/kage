@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Approvals | Kage docs</title>
+<meta name="description" content="An approval belongs to one tool call. The card's thread connects the decision to the waiting session, so the owner types no code.">
+<link rel="canonical" href="https://aloki-alok.github.io/kage/docs/approvals/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kage">
+<meta property="og:title" content="Approvals | Kage docs">
+<meta property="og:description" content="An approval belongs to one tool call. The card's thread connects the decision to the waiting session, so the owner types no code.">
+<meta property="og:url" content="https://aloki-alok.github.io/kage/docs/approvals/">
+<meta property="og:image" content="https://aloki-alok.github.io/kage/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kage","item":"https://aloki-alok.github.io/kage/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://aloki-alok.github.io/kage/docs/"},{"@type":"ListItem","position":3,"name":"Approvals","item":"https://aloki-alok.github.io/kage/docs/approvals/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Approvals","name":"Approvals | Kage docs","description":"An approval belongs to one tool call. The card's thread connects the decision to the waiting session, so the owner types no code.","url":"https://aloki-alok.github.io/kage/docs/approvals/","image":"https://aloki-alok.github.io/kage/og.png","inLanguage":"en"}</script>
+<script>try{const t=localStorage.getItem('kage-docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../page.css" rel="stylesheet">
+</head><body data-page="3" data-base="../">
+<header><div class="bar">
+ <a class="logo" href="../../"><span class="cast" aria-label="kage">kage<span class="shadow" aria-hidden="true">kage</span></span><span class="t">DOCS</span></a>
+ <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
+ <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
+</div></header>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">03 / CONCEPTS</div><h1>Approvals</h1><p class="stand">An approval belongs to one tool call. The card&#39;s thread connects the decision to the waiting session, so the owner types no code.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>1 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/approvals.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
+<a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
+<a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
+<a href="../approvals/" class="on"><span class="n">03</span><span>Approvals</span></a>
+<a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
+<a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
+<a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
+<a href="../kage-in-chrome/" class=""><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
+<a href="../whatsapp/" class=""><span class="n">09</span><span>WhatsApp</span></a>
+<a href="../voice-and-calls/" class=""><span class="n">10</span><span>Voice and calls</span></a>
+<a href="../settings-and-tokens/" class=""><span class="n">11</span><span>Settings and tokens</span></a>
+<a href="../updates-and-releases/" class=""><span class="n">12</span><span>Updates and releases</span></a>
+<a href="../how-kage-keeps-monitors-cheap/" class=""><span class="n">13</span><span>How Kage keeps monitors cheap</span></a><div class="prog"><i id="pbar"></i><span id="ptxt">00%</span></div></nav><main id="main"><div class="fade"><template class="m">sequenceDiagram
+    participant Session
+    participant Hub
+    participant DM as Owner's private DM
+    participant Tool
+    Session-&gt;&gt;Hub: One tool call and preview
+    Hub-&gt;&gt;DM: Approval card
+    DM-&gt;&gt;Hub: Yes or no in the card thread
+    Hub-&gt;&gt;Session: Allow or deny that call
+    Session-&gt;&gt;Tool: Run only after allow</template><div class="prose"><p>Only the owner can decide. Kage accepts the answer only inside the card&#39;s thread in the owner&#39;s bot DM.</p>
+<p>The card shows the tool, context, and a bounded preview. A cut preview tells the owner to inspect the terminal.</p>
+<p>An unclear answer stays on the card. A clear denial is safer than guessing permission.</p>
+<p>The first terminal or Slack decision wins. A stopped session denies every approval that remains open.</p>
+<p>Kagelets use a separate grant model. Their standing approvals cover named write tools, not arbitrary future calls.</p>
+</div><div class="pager"><a class="prev" href="../who-may-drive-kage/"><div class="k">← PREVIOUS</div><div class="t">Who may drive Kage</div></a><a class="next" href="../kagelets/"><div class="k">NEXT →</div><div class="t">Kagelets</div></a></div></div></main></div>
+<div class="scrim" id="scrim"><div class="palette"><input id="q" placeholder="Search the docs" autocomplete="off"><div class="res" id="res"></div></div></div>
+<div class="zoom" id="zoom"></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="../search.js"></script>
+<script src="../page.js"></script>
+</body></html>

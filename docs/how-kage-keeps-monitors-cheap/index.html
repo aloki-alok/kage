@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Kage keeps monitors cheap | Kage docs</title>
+<meta name="description" content="A monitor that asks a model what changed pays for a full run to learn that nothing did. Kage treats that model poll as the costly first draft of a monitor.">
+<link rel="canonical" href="https://aloki-alok.github.io/kage/docs/how-kage-keeps-monitors-cheap/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kage">
+<meta property="og:title" content="How Kage keeps monitors cheap | Kage docs">
+<meta property="og:description" content="A monitor that asks a model what changed pays for a full run to learn that nothing did. Kage treats that model poll as the costly first draft of a monitor.">
+<meta property="og:url" content="https://aloki-alok.github.io/kage/docs/how-kage-keeps-monitors-cheap/">
+<meta property="og:image" content="https://aloki-alok.github.io/kage/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kage","item":"https://aloki-alok.github.io/kage/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://aloki-alok.github.io/kage/docs/"},{"@type":"ListItem","position":3,"name":"How Kage keeps monitors cheap","item":"https://aloki-alok.github.io/kage/docs/how-kage-keeps-monitors-cheap/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How Kage keeps monitors cheap","name":"How Kage keeps monitors cheap | Kage docs","description":"A monitor that asks a model what changed pays for a full run to learn that nothing did. Kage treats that model poll as the costly first draft of a monitor.","url":"https://aloki-alok.github.io/kage/docs/how-kage-keeps-monitors-cheap/","image":"https://aloki-alok.github.io/kage/og.png","inLanguage":"en"}</script>
+<script>try{const t=localStorage.getItem('kage-docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../page.css" rel="stylesheet">
+</head><body data-page="13" data-base="../">
+<header><div class="bar">
+ <a class="logo" href="../../"><span class="cast" aria-label="kage">kage<span class="shadow" aria-hidden="true">kage</span></span><span class="t">DOCS</span></a>
+ <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
+ <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
+</div></header>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">13 / CONCEPTS</div><h1>How Kage keeps monitors cheap</h1><p class="stand">A monitor that asks a model what changed pays for a full run to learn that nothing did. Kage treats that model poll as the costly first draft of a monitor. It moves the job to a cheaper step only when the cheaper step has proven it sees the same things.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>3 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/how-kage-keeps-monitors-cheap.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
+<a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
+<a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
+<a href="../approvals/" class=""><span class="n">03</span><span>Approvals</span></a>
+<a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
+<a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
+<a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
+<a href="../kage-in-chrome/" class=""><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
+<a href="../whatsapp/" class=""><span class="n">09</span><span>WhatsApp</span></a>
+<a href="../voice-and-calls/" class=""><span class="n">10</span><span>Voice and calls</span></a>
+<a href="../settings-and-tokens/" class=""><span class="n">11</span><span>Settings and tokens</span></a>
+<a href="../updates-and-releases/" class=""><span class="n">12</span><span>Updates and releases</span></a>
+<a href="../how-kage-keeps-monitors-cheap/" class="on"><span class="n">13</span><span>How Kage keeps monitors cheap</span></a><div class="sub"><a href="#the-ladder" data-h="the-ladder"><span>The ladder</span></a><a href="#kage-judges-the-proof" data-h="kage-judges-the-proof"><span>Kage judges the proof</span></a><a href="#what-code-fixes-not-kage" data-h="what-code-fixes-not-kage"><span>What code fixes, not Kage</span></a><a href="#every-number-is-a-setting" data-h="every-number-is-a-setting"><span>Every number is a setting</span></a><a href="#a-probe-runs-only-what-you-approved" data-h="a-probe-runs-only-what-you-approved"><span>A probe runs only what you approved</span></a><a href="#a-woken-job-never-retunes-itself" data-h="a-woken-job-never-retunes-itself"><span>A woken job never retunes itself</span></a></div><div class="prog"><i id="pbar"></i><span id="ptxt">00%</span></div></nav><main id="main"><div class="fade"><template class="m">flowchart TD
+  R0[&quot;0. Model poll: a full model run every tick&quot;]:::cost
+  R1[&quot;1. Tripwire: a fixed command runs with no model&quot;]:::cheap
+  R2[&quot;2. Event: a Slack post wakes the job, no polling&quot;]:::cheap
+  R3[&quot;3. Distilled rule (later)&quot;]
+  R4[&quot;4. Retro note (later)&quot;]
+  R0 --&gt;|&quot;Kage judges the proof&quot;| R1
+  R1 --&gt;|&quot;Kage judges the proof&quot;| R2
+  R2 -.-&gt; R3
+  R3 -.-&gt; R4
+  R1 --&gt;|&quot;output changed&quot;| W[&quot;Job's own session wakes and posts&quot;]
+  R2 --&gt;|&quot;matching post&quot;| W</template><div class="prose"><h2 id="the-ladder">The ladder<a class="anchor" href="#the-ladder">#</a></h2>
+<ol>
+<li><strong>Model poll.</strong> The job wakes a model on every tick. This works for any job, and it is the fallback when a job has nothing cheaper.</li>
+<li><strong>Tripwire.</strong> The job has one fixed read command. The hub runs it with no model. The model wakes only when the output changes.</li>
+<li><strong>Event.</strong> A Slack channel the job watches wakes it on each matching post, bots included. Nothing polls.</li>
+<li><strong>Distilled rule, later.</strong> The model&#39;s past decisions would become a tested rule.</li>
+<li><strong>Retro note, later.</strong> A job that nobody reacts to would get one line in the weekly retro.</li>
+</ol>
+<p>Only steps 1 to 3 exist today. A job never climbs the ladder on its own, because a job&#39;s own run may not change its trigger. So the weekly retro lists the clock jobs a model ran 20 or more times that week, most spent first, each with the <code>kage schedule tune &lt;id&gt; --probe &quot;&lt;command&gt;&quot;</code> line that moves it to step 2. Step 3 also takes webhooks: an alert or a deploy can call the job&#39;s own URL, and the call wakes it at once. Each wake runs in the job&#39;s own lane, so its session keeps only its own earlier wakes and not the whole thread.</p>
+<h2 id="kage-judges-the-proof">Kage judges the proof<a class="anchor" href="#kage-judges-the-proof">#</a></h2>
+<p>No fixed test gates a move. Before Kage moves a job to a cheaper step, it picks the proof that fits that job. It can read the channel&#39;s past posts, or run the probe command now and compare the result with what the old job reported. It can also keep the old job running until the new one has caught a real event, and only then remove the old one.</p>
+<p>Kage weighs four things. How much does a missed catch cost: an alarm on live calls is not a weekly report. How often does the event happen. How much history exists. Does the asker rely on the job. A rare, costly event needs more proof than a common, harmless one.</p>
+<p>Kage then tells the asker in one line what proof it ran and why that was enough.</p>
+<h2 id="what-code-fixes-not-kage">What code fixes, not Kage<a class="anchor" href="#what-code-fixes-not-kage">#</a></h2>
+<p>Three things are fixed in code and are not Kage&#39;s call. Probe scripts are pinned (see below). A Slack channel is read again after a reconnect, so posts missed during the gap are not lost. A job is never stopped silently: Kage never stops one because it looks quiet. A quiet monitor may be working. If a probe command keeps failing, Kage sends one ping to the person who asked, with the error, and keeps trying. The one job Kage stops itself is a job that cannot run at all: its script changed, or it has none of its tools. After an hour of that, Kage pauses it and puts it on your waiting list.</p>
+<h2 id="every-number-is-a-setting">Every number is a setting<a class="anchor" href="#every-number-is-a-setting">#</a></h2>
+<p>The timeout, the output cap, the failure count before a ping, the model for job runs are all settings. The owner or Kage may change them while the hub runs. See the Tripwires section of <a href="https://github.com/aloki-alok/kage/blob/main/docs/settings.md">the settings reference</a>.</p>
+<h2 id="a-probe-runs-only-what-you-approved">A probe runs only what you approved<a class="anchor" href="#a-probe-runs-only-what-you-approved">#</a></h2>
+<p>A probe runs in the hub, outside any session&#39;s sandbox. So the rules are strict.</p>
+<ol>
+<li>The probe command is fixed when the job is made. The approval shows it.</li>
+<li>Each script the command calls is pinned by its content hash.</li>
+<li>If a session edits a pinned script, the probe refuses to run, and the changed script needs a new yes. For a check in the owner&#39;s DM, Kage reads the edit after an hour and gives that yes itself when the script only reads and does the same job. It asks the owner when the script may send, change or spend, when Kage is not sure, or when nothing settles it in three hours.</li>
+</ol>
+<p>Editing a file therefore never runs new code in the hub until Kage or the owner has approved that exact edit. This is the same trust model as <a href="../kagelets/">Kagelets</a> use for their database read, and it follows <a href="../approvals/">Approvals</a>.</p>
+<h2 id="a-woken-job-never-retunes-itself">A woken job never retunes itself<a class="anchor" href="#a-woken-job-never-retunes-itself">#</a></h2>
+<p>A run that a job woke has read outside text: probe output, a post, a webhook body. That text could carry instructions, so the run may never change or remove its own job, not even its clock, because any of those could mute it. It writes the change it suggests in its report, and a person&#39;s task applies it.</p>
+</div><div class="pager"><a class="prev" href="../updates-and-releases/"><div class="k">← PREVIOUS</div><div class="t">Updates and releases</div></a></div></div></main></div>
+<div class="scrim" id="scrim"><div class="palette"><input id="q" placeholder="Search the docs" autocomplete="off"><div class="res" id="res"></div></div></div>
+<div class="zoom" id="zoom"></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="../search.js"></script>
+<script src="../page.js"></script>
+</body></html>

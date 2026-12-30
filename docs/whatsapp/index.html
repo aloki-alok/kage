@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhatsApp | Kage docs</title>
+<meta name="description" content="WhatsApp uses a signed webhook from WAHA, an unofficial bridge linked to the owner's account.">
+<link rel="canonical" href="https://aloki-alok.github.io/kage/docs/whatsapp/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kage">
+<meta property="og:title" content="WhatsApp | Kage docs">
+<meta property="og:description" content="WhatsApp uses a signed webhook from WAHA, an unofficial bridge linked to the owner's account.">
+<meta property="og:url" content="https://aloki-alok.github.io/kage/docs/whatsapp/">
+<meta property="og:image" content="https://aloki-alok.github.io/kage/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kage","item":"https://aloki-alok.github.io/kage/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://aloki-alok.github.io/kage/docs/"},{"@type":"ListItem","position":3,"name":"WhatsApp","item":"https://aloki-alok.github.io/kage/docs/whatsapp/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"WhatsApp","name":"WhatsApp | Kage docs","description":"WhatsApp uses a signed webhook from WAHA, an unofficial bridge linked to the owner's account.","url":"https://aloki-alok.github.io/kage/docs/whatsapp/","image":"https://aloki-alok.github.io/kage/og.png","inLanguage":"en"}</script>
+<script>try{const t=localStorage.getItem('kage-docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../page.css" rel="stylesheet">
+</head><body data-page="9" data-base="../">
+<header><div class="bar">
+ <a class="logo" href="../../"><span class="cast" aria-label="kage">kage<span class="shadow" aria-hidden="true">kage</span></span><span class="t">DOCS</span></a>
+ <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
+ <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
+</div></header>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">09 / CONCEPTS</div><h1>WhatsApp</h1><p class="stand">WhatsApp uses a signed webhook from WAHA, an unofficial bridge linked to the owner&#39;s account.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>3 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/whatsapp.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
+<a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
+<a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
+<a href="../approvals/" class=""><span class="n">03</span><span>Approvals</span></a>
+<a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
+<a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
+<a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
+<a href="../kage-in-chrome/" class=""><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
+<a href="../whatsapp/" class="on"><span class="n">09</span><span>WhatsApp</span></a>
+<a href="../voice-and-calls/" class=""><span class="n">10</span><span>Voice and calls</span></a>
+<a href="../settings-and-tokens/" class=""><span class="n">11</span><span>Settings and tokens</span></a>
+<a href="../updates-and-releases/" class=""><span class="n">12</span><span>Updates and releases</span></a>
+<a href="../how-kage-keeps-monitors-cheap/" class=""><span class="n">13</span><span>How Kage keeps monitors cheap</span></a><div class="prog"><i id="pbar"></i><span id="ptxt">00%</span></div></nav><main id="main"><div class="fade"><template class="m">flowchart TD
+    Event[Signed WhatsApp event] --&gt; Who{Who sent it?}
+    Who --&gt;|Owner tags Kage| Task[Owner task]
+    Task --&gt;|Owner hands the chat over| Armed[Armed chat for one hour]
+    Who --&gt;|Other person in armed chat| StandIn[Restricted stand-in]
+    Who --&gt;|Anything else| Ignore[Store and ignore]
+    Task --&gt; Guard[Outbound guard]
+    StandIn --&gt; Guard
+    Guard --&gt;|Safe| Send[Send from owner's account]
+    Guard --&gt;|Held| DM[Hold and notify owner in Slack]
+    OwnerTypes[Owner types again] --&gt; Disarm[Disarm chat]</template><div class="prose"><p>Only a fresh message the owner typed can start a Kage task. The message must contain Kage&#39;s tag.</p>
+<p>Kage answers in the chat only when you ask for something the people there should read. When you ask it to do or check something, the result comes to you in private and the chat gets nothing. When Kage is not sure, it tells you, not the chat.</p>
+<p>A tag alone answers nobody else. Kage goes on answering in a chat only when you hand that chat over in your tag, for example &quot;take care of this one&quot;. Kage judges that from what you wrote, and when it is not sure, it does not take the chat over. Then the chat is armed for one hour, and a separate stand-in answers new messages there. Kage tells you once in your Slack DM that it answers there and how to stop it. A group chat is never armed. Kage never writes in a channel or a broadcast list.</p>
+<p>When someone writes again before the answer is out, the stand-in writes it again with the new message read. After two such tries it sends what it has, so a person who never pauses still gets answers.</p>
+<p>While a task runs for the chat, the stand-in waits. It stays silent about messages that came before the task&#39;s reply, and it answers them if the task ends with no reply.</p>
+<p>A tag can miss the webhook, for example while the hub is down. So each time the bridge check finds a working session, Kage reads what you sent since the last check. A missed tag under an hour old runs, and its task says when you sent it. It does not arm the chat. An older one is not run: Kage lists it in your Slack DM with Kage at the next check, so you can send it again. If the read itself keeps failing, Kage says so there once. A message without a tag that you sent after a hand-over ends that hand-over then, as if the webhook had brought it. The same hour applies to a message WhatsApp delivers late. Kage reads back six days at most.</p>
+<p>The stand-in reads only its dedicated notes and recent chat history. It has no MCP servers or project settings.</p>
+<p>The hand-over ends when you type in that chat yourself, when a tag there has the word &quot;stop&quot; in it, or when the hour ends. If the hour ends while someone there still waits for an answer, Kage tells you once. Any other tag pauses the stand-in until its task is done, and keeps what you asked before: the stand-in and the guard read every ask since the hand-over. Kage also ends the hand-over, and tells you, when a task you gave it there does not finish, when it restarts, and after it wrote 30 answers. An answer it wrote again counts each time. It never takes the chat over again by itself.</p>
+<p>If you type or tag in a chat after you asked for a reply there, that reply does not go out, and you get its text. A later tag does not hold the reply when its task has read that tag too. When Kage cannot tell whether you wrote there, for example for a tag from before a restart, it holds the reply too. If someone writes there while a reply goes out, the stand-in answers them. When the chat is not handed over, Kage tells you instead.</p>
+<p>Every outgoing message passes a secret check and a guard. Unsafe text is held and sent to the owner&#39;s Slack DM.</p>
+<p>WAHA is not an official WhatsApp client. Using it can put the linked account at risk.</p>
+<p>See <a href="https://github.com/aloki-alok/kage/blob/main/docs/settings.md">the settings reference</a> for WhatsApp controls and the current risk note.</p>
+</div><div class="pager"><a class="prev" href="../email/"><div class="k">← PREVIOUS</div><div class="t">Email</div></a><a class="next" href="../voice-and-calls/"><div class="k">NEXT →</div><div class="t">Voice and calls</div></a></div></div></main></div>
+<div class="scrim" id="scrim"><div class="palette"><input id="q" placeholder="Search the docs" autocomplete="off"><div class="res" id="res"></div></div></div>
+<div class="zoom" id="zoom"></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="../search.js"></script>
+<script src="../page.js"></script>
+</body></html>

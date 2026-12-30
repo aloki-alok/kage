@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Updates and releases | Kage docs</title>
+<meta name="description" content="A merge to main does not update installed hubs. Installations follow the separate stable tag.">
+<link rel="canonical" href="https://aloki-alok.github.io/kage/docs/updates-and-releases/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kage">
+<meta property="og:title" content="Updates and releases | Kage docs">
+<meta property="og:description" content="A merge to main does not update installed hubs. Installations follow the separate stable tag.">
+<meta property="og:url" content="https://aloki-alok.github.io/kage/docs/updates-and-releases/">
+<meta property="og:image" content="https://aloki-alok.github.io/kage/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kage","item":"https://aloki-alok.github.io/kage/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://aloki-alok.github.io/kage/docs/"},{"@type":"ListItem","position":3,"name":"Updates and releases","item":"https://aloki-alok.github.io/kage/docs/updates-and-releases/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Updates and releases","name":"Updates and releases | Kage docs","description":"A merge to main does not update installed hubs. Installations follow the separate stable tag.","url":"https://aloki-alok.github.io/kage/docs/updates-and-releases/","image":"https://aloki-alok.github.io/kage/og.png","inLanguage":"en"}</script>
+<script>try{const t=localStorage.getItem('kage-docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../page.css" rel="stylesheet">
+</head><body data-page="12" data-base="../">
+<header><div class="bar">
+ <a class="logo" href="../../"><span class="cast" aria-label="kage">kage<span class="shadow" aria-hidden="true">kage</span></span><span class="t">DOCS</span></a>
+ <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
+ <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
+</div></header>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">12 / CONCEPTS</div><h1>Updates and releases</h1><p class="stand">A merge to <code>main</code> does not update installed hubs. Installations follow the separate <code>stable</code> tag.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>1 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/updates-and-releases.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
+<a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
+<a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
+<a href="../approvals/" class=""><span class="n">03</span><span>Approvals</span></a>
+<a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
+<a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
+<a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
+<a href="../kage-in-chrome/" class=""><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
+<a href="../whatsapp/" class=""><span class="n">09</span><span>WhatsApp</span></a>
+<a href="../voice-and-calls/" class=""><span class="n">10</span><span>Voice and calls</span></a>
+<a href="../settings-and-tokens/" class=""><span class="n">11</span><span>Settings and tokens</span></a>
+<a href="../updates-and-releases/" class="on"><span class="n">12</span><span>Updates and releases</span></a>
+<a href="../how-kage-keeps-monitors-cheap/" class=""><span class="n">13</span><span>How Kage keeps monitors cheap</span></a><div class="prog"><i id="pbar"></i><span id="ptxt">00%</span></div></nav><main id="main"><div class="fade"><template class="m">flowchart LR
+    Main[Changes merge to main] --&gt; Soak[Owner hub runs the code for 24 hours]
+    Soak --&gt; Gate{Doctor good and no crash-loop alert?}
+    Gate --&gt;|No| Wait[No release]
+    Gate --&gt;|Yes| Tag[Version commit and tag]
+    Tag --&gt; Stable[Move stable tag]
+    Stable --&gt; Notes[Publish GitHub release notes]
+    Stable --&gt; Fetch[Installed hubs check every six hours]
+    Fetch --&gt; Safe{Clean main checkout and fast-forward only?}
+    Safe --&gt;|Yes| Quiet[Wait for quiet sessions]
+    Quiet --&gt; Restart[Restart into new code]
+    Safe --&gt;|No| Skip[Leave checkout unchanged]</template><div class="prose"><p>The repository admin&#39;s hub can release code that ran on it for 24 hours. A merge that changes only docs, tests, skill text or the license keeps the clock running. A code change starts it again.</p>
+<p>The hub releases the newest commit that finished its 24 hours, even if newer code has landed since. It logs the next candidate and when its gate opens every hour. The owner can also run <code>kage release</code> to release at once.</p>
+<p>The gate also requires a healthy doctor result and no crash loop during the run. A crash loop starts the 24 hours again. A failed gate creates no release.</p>
+<p>A release bumps the version files and creates a version tag. It then moves <code>stable</code> and publishes the notes.</p>
+<p>Installed hubs check <code>stable</code> every six hours. Only a clean checkout on <code>main</code> can move forward.</p>
+<p>Updates use a fast-forward merge. A checkout with local commits or changes stays untouched.</p>
+<p>After pulling, the hub waits until every session is quiet. It then restarts and tells the owner what changed.</p>
+<p>Release tags are not signed yet. Issue #58 tracks that remaining trust gap.</p>
+<p><code>kage help update</code> shows the update command and its <code>--stable</code> flag.</p>
+</div><div class="pager"><a class="prev" href="../settings-and-tokens/"><div class="k">← PREVIOUS</div><div class="t">Settings and tokens</div></a><a class="next" href="../how-kage-keeps-monitors-cheap/"><div class="k">NEXT →</div><div class="t">How Kage keeps monitors cheap</div></a></div></div></main></div>
+<div class="scrim" id="scrim"><div class="palette"><input id="q" placeholder="Search the docs" autocomplete="off"><div class="res" id="res"></div></div></div>
+<div class="zoom" id="zoom"></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="../search.js"></script>
+<script src="../page.js"></script>
+</body></html>
