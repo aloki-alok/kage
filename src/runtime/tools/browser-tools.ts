@@ -140,11 +140,14 @@ async function actOnTab({ c, browser, sends, pages }: Kit, typedIn: Typed, act: 
     return { isError: true, text: 'refused: that is a site the owner blocked, or not a web page' }
   }
   if ('ref' in act && !now.el) return { isError: true, text: 'that control is no longer on the page: take a new snapshot' }
+  const snapshot = async (tab: unknown) => await browser.call('snapshot', { tabId: tab }) as Snapshot
+  let before: Snapshot | undefined
   const tabKey = tabKeyOf(args, tabId)
   const drafts = typedIn.get(tabKey) ?? []
   const typed = drafts.slice(-5).map(d => `${d.field} = "${d.text.slice(0, 80)}"`)
   const major = majorAct(act, target(now), { typed })
-  const sending = !major && sendAct(act, target(now), drafts) ? { url: now.url, control: target(now), key: tabKey, drafts, snapshot: async () => await browser.call('snapshot', { tabId }) as Snapshot } : undefined
+  const sending = !major && sendAct(act, target(now), drafts) ? { url: now.url, control: target(now), key: tabKey, drafts, snapshot: async () => before = await snapshot(tabId) } : undefined
+  if (act.action !== 'open' && !sending) before = await snapshot(tabId).catch(unreadPage)
   const why = major ?? (sending && !await sends.asked(sending) ? `"${target(now)?.name}" sends or posts, and your task did not clearly ask for that` : undefined)
   if (why && !c.o.approve) return { isError: true, text: `refused: ${why}, which needs the owner's yes, and this session cannot ask them` }
   if (why) {
@@ -154,16 +157,14 @@ async function actOnTab({ c, browser, sends, pages }: Kit, typedIn: Typed, act: 
   }
   const t = target(now)
   const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), role: t?.role, name: t?.name }
-  const snapshot = async (tab: unknown) => await browser.call('snapshot', { tabId: tab }) as Snapshot
-  const before = act.action === 'open' ? undefined : await snapshot(tabId).catch(unreadPage)
   const r = await browser.call(act.action, { ...act, tabId, expect }) as { tabId?: number }
   if (act.action === 'type') typedIn.set(tabKey, [...drafts, { field: t?.name || 'a field', text: isSecret(t) || await masked(look) ? '(hidden)' : act.text }].slice(-20))
   else if (major || sending) typedIn.delete(tabKey)
   seen(c, step, `${hostOf(act.action === 'open' || act.action === 'navigate' ? act.url : now.url)} ok`)
   const done = `done${r?.tabId ? `: opened as tab ${r.tabId}` : ''}.`, shownTab = r?.tabId ?? tabId, shownKey = tabKeyOf(args, shownTab)
-  const page = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate' })
-  if (!page) { pages.delete(shownKey); return { text: `${done} The page could not be read yet: take a new snapshot to see it.` } }
-  const answer = actAnswer({ page, block: browser.block, known: pages.get(shownKey) })
+  const after = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate' })
+  if (!after) { pages.delete(shownKey); return { text: `${done} The page could not be read yet: take a new snapshot to see it.` } }
+  const answer = actAnswer({ ...after, block: browser.block, known: pages.get(shownKey) })
   remember(pages, shownKey, answer.known)
   return { text: `${done} ${answer.text}` }
 }

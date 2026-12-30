@@ -33,9 +33,11 @@ describe('what a browser step answers', () => {
     assert.match(text, /^\[20\] button "Mail number 20"$/m)
   })
 
-  test('says so when nothing changed, and does not call that a failure or a success', () => {
+  test('says the page looks the same, and that this does not prove the step did nothing', () => {
     const { text } = actAnswer({ page: page(many), block: [], known })
-    assert.match(text, /no control changed/i)
+    assert.match(text, /looks the same as before/)
+    assert.match(text, /may still be loading/)
+    assert.match(text, /before you repeat/)
     assert.doesNotMatch(text, /^\[/m)
   })
 
@@ -45,12 +47,29 @@ describe('what a browser step answers', () => {
     assert.equal(r.known, undefined)
   })
 
-  test('cuts a long page at whole lines, says how many are missing, and does not count the missing ones as seen', () => {
-    const long = Array.from({ length: 200 }, (_, i) => button(i + 1, `A rather long label for the control with number ${i + 1}`))
-    const r = actAnswer({ page: page(long), block: [] })
-    assert.ok(r.text.length < 4_500, String(r.text.length))
-    assert.match(r.text, /\d+ more lines? not shown: browser_snapshot lists them all/)
-    assert.equal(r.known, undefined)
+  const long = Array.from({ length: 400 }, (_, i) => button(i + 1, `A rather long label for the control with number ${i + 1}`))
+  test('cuts a long page at whole lines and says how many are missing', () => {
+    const { text } = actAnswer({ page: page(long), block: [] })
+    assert.ok(text.length < 4_500, String(text.length))
+    assert.match(text, /\d+ more lines? not shown: browser_snapshot lists/)
+  })
+
+  test('on a page of 400 controls, shows a dialog added at the end, and calls nothing gone that is still there', () => {
+    const seen = actAnswer({ page: page(long), block: [] }).known
+    assert.match(actAnswer({ page: page([...long, button(401, 'Confirm')]), block: [], known: seen }).text, /^\[401\] button "Confirm"$/m)
+    assert.doesNotMatch(actAnswer({ page: page([button(401, 'Banner'), ...long]), block: [], known: seen }).text, /gone:/)
+  })
+
+  test('lists the page again when the same controls stand in another order', () => {
+    assert.match(actAnswer({ page: page([...many].reverse()), block: [], known }).text, /^\[20\] button "Mail number 20"\n\[19\]/m)
+  })
+
+  test('treats a new #part of the same address as the same page', () => {
+    assert.doesNotMatch(actAnswer({ page: page([...many, button(21, 'Undo')], 'https://mail.example.com/inbox#top'), block: [], known }).text, /Mail number 5/)
+  })
+
+  test('says when the page was still changing', () => {
+    assert.match(actAnswer({ page: page(many), block: [], moving: true }).text, /still changing/)
   })
 
   test('quotes labels as data, as a snapshot does', () => {

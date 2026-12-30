@@ -20,14 +20,15 @@ function watch(o: { shows: (ms: number) => Snapshot | Error | 'hangs'; before?: 
       return shown
     },
   })
-  return settled.then(p => ({ p, ms, looks }))
+  return settled.then(seen => ({ p: seen?.page, moving: seen?.moving, ms, looks }))
 }
 
 describe('waiting for a page after a step', () => {
   test('answers soon after the page stops changing', async () => {
     const r = await watch({ before: page('Send'), shows: ms => page(ms < 600 ? `Sending ${ms}` : 'Sent') })
     assert.equal(r.p?.elements[0]?.name, 'Sent')
-    assert.ok(r.ms <= 1_200, String(r.ms))
+    assert.equal(r.moving, false)
+    assert.ok(r.ms <= 1_500, String(r.ms))
   })
 
   test('gives a slow change time before it says nothing changed', async () => {
@@ -38,7 +39,7 @@ describe('waiting for a page after a step', () => {
   test('stops waiting on a page where the step changed nothing', async () => {
     const r = await watch({ before: page('Open'), shows: () => page('Open') })
     assert.equal(r.p?.elements[0]?.name, 'Open')
-    assert.ok(r.ms <= 2_000, String(r.ms))
+    assert.ok(r.ms <= 2_500, String(r.ms))
   })
 
   test('waits through a load: errors, an empty page, then the real one', async () => {
@@ -46,9 +47,20 @@ describe('waiting for a page after a step', () => {
     assert.equal(r.p?.elements[0]?.name, 'New')
   })
 
+  test('waits for a slow address up to the full load time, not the old page', async () => {
+    const r = await watch({ before: page('Old'), loads: true, shows: ms => ms < 4_000 ? page('Old') : page('New', 'https://b.example/') })
+    assert.equal(r.p?.elements[0]?.name, 'New')
+  })
+
+  test('does not take a short in-between state for the end', async () => {
+    const r = await watch({ before: page('Submit'), shows: ms => page(ms < 250 ? 'Submit' : ms < 700 ? 'Submitting' : 'Submitted') })
+    assert.equal(r.p?.elements[0]?.name, 'Submitted')
+  })
+
   test('gives up on a page that never stops changing, with its latest state', async () => {
     const r = await watch({ before: page('0'), shows: ms => page(String(ms)) })
     assert.ok(r.p)
+    assert.equal(r.moving, true)
     assert.ok(r.ms <= 3_000, String(r.ms))
   })
 

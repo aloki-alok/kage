@@ -13,25 +13,30 @@ const rows: Element[] = Array.from({ length: 12 }, (_, i) => ({ ref: i + 1, role
 const list: Snapshot = { title: 'Rows', url: 'https://rows.example.com/', elements: rows }
 const opened: Snapshot = { ...list, elements: [...rows, { ref: 13, role: 'button', name: 'Close row' }] }
 
-function setup(o: { after?: Snapshot; unreadableAfter?: boolean } = {}) {
+function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?: number; label?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-browser-answer-')), turn: Task[] = []
-  let acted = false
+  let acted = false, looksAfter = 0
+  const ops: string[] = []
   const browser = {
     block: ['bank.example.com'], clock: instantClock(),
-    call: async (op: string) => {
-      if (op === 'describe') return { url: list.url, el: rows[1] }
-      if (op === 'snapshot') { if (acted && o.unreadableAfter) throw new Error('the tab is gone'); return acted ? o.after ?? opened : list }
+    call: async (op: string, args: Record<string, unknown>) => {
+      ops.push(op === 'snapshot' ? `snapshot ${args.tabId}` : op)
+      if (op === 'describe') return { url: list.url, el: { ...rows[1], ...o.label && { name: o.label } } }
+      if (op === 'snapshot') { if (acted && o.unreadableAfter) throw new Error('the tab is gone'); return acted && ++looksAfter >= (o.changesAtLook ?? 0) ? o.after ?? opened : list }
       acted = true
       return op === 'open' ? { tabId: 9 } : {}
     },
   }
   const t = sessionTools({
-    title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser,
+    title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser, approve: async () => true,
   })
-  const task = { type: 'task', content: 'Task from Sam: open row 2', fromOwner: true, meta: { channel: 'C1', thread_ts: '5.5', place: '#ops' }, origin: { channel: 'C1', ts: '5.5' } } as Task
-  turn.push(task)
-  t.onTask(task)
-  return (name: string, args: Record<string, unknown> = {}, thread_ts = '5.5') => t.tools.find(x => x.name === name)!.run({ channel: 'C1', thread_ts, tab: 3, ...args })
+  for (const ts of ['5.5', '6.6']) {
+    const task = { type: 'task', content: 'Task from Sam: open row 2', fromOwner: true, meta: { channel: 'C1', thread_ts: ts, place: '#ops' }, origin: { channel: 'C1', ts } } as Task
+    turn.push(task)
+    t.onTask(task)
+  }
+  const run = (name: string, args: Record<string, unknown> = {}, thread_ts = '5.5') => t.tools.find(x => x.name === name)!.run({ channel: 'C1', thread_ts, tab: 3, ...args })
+  return Object.assign(run, { ops })
 }
 
 describe('the answer to a browser step', () => {
@@ -48,8 +53,35 @@ describe('the answer to a browser step', () => {
     assert.match((await setup()('browser_click', { target: 2 })).text, /^\[5\] button "Open row 5"$/m)
   })
 
+  test('it waits for a change that comes a second later', async () => {
+    const run = setup({ changesAtLook: 4 })
+    await run('browser_snapshot')
+    assert.match((await run('browser_click', { target: 2 })).text, /^\[13\] button "Close row"$/m)
+  })
+
+  test('the next step is compared with what this one answered', async () => {
+    const run = setup()
+    await run('browser_snapshot')
+    await run('browser_click', { target: 2 })
+    assert.match((await run('browser_click', { target: 2 })).text, /looks the same as before/)
+  })
+
+  test('another thread, which never saw the tab, gets the whole page', async () => {
+    const run = setup()
+    await run('browser_snapshot')
+    assert.match((await run('browser_click', { target: 2 }, '6.6')).text, /^\[5\] button "Open row 5"$/m)
+  })
+
+  test('the last read before a step the owner approved is the check that its control is still the same', async () => {
+    const run = setup({ label: 'Delete row 2' })
+    await run('browser_click', { target: 2 })
+    assert.equal(run.ops[run.ops.indexOf('click') - 1], 'describe')
+  })
+
   test('a new tab answers with its id and its page', async () => {
-    const { text } = await setup()('browser_tabs', { action: 'new', url: list.url })
+    const run = setup()
+    const { text } = await run('browser_tabs', { action: 'new', url: list.url })
+    assert.ok(run.ops.slice(1).every(op => op === 'snapshot 9'), run.ops.join())
     assert.match(text, /^done: opened as tab 9\./)
     assert.match(text, /^\[13\] button "Close row"$/m)
   })
