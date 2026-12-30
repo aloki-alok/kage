@@ -25,6 +25,7 @@ test('a pane launches claude with the sandbox settings and the SSM stand-in firs
   const run = a.at(-1)!
   assert.equal(run.match(/--settings/g)?.length, 2, 'one per branch of the resume/new loop')
   assert.ok(run.includes('--settings "$KAGE_PANE_SETTINGS"'))
+  assert.match(run, /then export KAGE_RESUMED=1; eval [^;]*--resume id1"; else eval [^;]*--session-id/)
   const env = Object.fromEntries(a.flatMap((x, i) => a[i - 1] === '-e' ? [x.split(/=(.*)/s).slice(0, 2) as [string, string]] : []))
   const sent = JSON.parse(env.KAGE_PANE_SETTINGS!)
   assert.equal(sent.sandbox.enabled, true)

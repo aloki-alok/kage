@@ -64,6 +64,7 @@ const kage = sessionTools({ handedOnly: () => false,
     list: () => schedulesIn(HUB.db, THREAD!),
   },
 })
+if (process.env.KAGE_RESUMED) kage.resumed()
 
 const mcp = new Server(
   { name: 'kage', version: '0.4.0' },

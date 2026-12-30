@@ -19,7 +19,7 @@ export function paneArgs(a: {
   key: string; id: string; project: string; cwd: string; envFile: string; claude: string
   settings: object; linkToken: string; shim?: string; ssm?: { token: string; sock: string }
 }): string[] {
-  const run = `while true; do if [ -f '${a.project}/${a.id}.jsonl' ]; then eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --resume ${a.id}"; else eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --session-id ${a.id}"; fi; echo 'restarting in 3s'; sleep 3; done`
+  const run = `while true; do if [ -f '${a.project}/${a.id}.jsonl' ]; then export KAGE_RESUMED=1; eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --resume ${a.id}"; else eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --session-id ${a.id}"; fi; echo 'restarting in 3s'; sleep 3; done`
   const env = [`KAGE_THREAD=${a.key}`, `KAGE_LINK_TOKEN=${a.linkToken}`, 'KAGE_SESSION=1', `KAGE_ENV=${a.envFile}`, `KAGE_CLAUDE=${a.claude}`, `KAGE_PANE_SETTINGS=${JSON.stringify(a.settings)}`,
     ...a.shim ? [`PATH=${a.shim}:${process.env.PATH}`] : [], ...a.ssm ? [`KAGE_SSM_TOKEN=${a.ssm.token}`, `KAGE_SSM_SOCK=${a.ssm.sock}`] : []]
   return ['-P', '-F', '#{pane_id}', '-c', a.cwd, ...env.flatMap(e => ['-e', e]), run]

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BRIEF } from '../../core/tests/sample-brief.ts'
@@ -11,7 +11,7 @@ import { openLedgers } from '../ledger.ts'
 const POLICY = 'The agent decides: a local build.\nThe owner decides: a release.'
 type Asked = { system: string; prompt: string }
 
-function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?: string; decidePolicy?: string } = {}) {
+function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?: string; dreaming?: string; decidePolicy?: string; realJudge?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-ask-judge-'))
   if (o.policy !== false) writeFileSync(join(dir, 'decide.md'), o.policy ?? POLICY)
   const posts: string[] = [], asked: Asked[] = [], turn: Task[] = []
@@ -20,8 +20,8 @@ function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?:
   const slack = { chat: { postMessage: async (a: { text: string }) => { posts.push(a.text); return { ts: `9.${posts.length}` } } }, reactions: { add: async () => ({}), remove: async () => ({}) } }
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers,
-    send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet, decidePolicy: o.decidePolicy,
-    judge: async (a: Asked) => {
+    send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet, decidePolicy: o.decidePolicy, dreaming: o.dreaming,
+    judge: o.realJudge ? undefined : async (a: Asked) => {
       asked.push(a)
       if (o.verdict instanceof Error) throw o.verdict
       return o.verdict ?? 'It is a local build.\nVERDICT: AGENT'
@@ -38,7 +38,7 @@ function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?:
     turn.push(task)
     t.onTask(task)
   }
-  return { arrive, joins, ask, posts, asked, events }
+  return { arrive, joins, resumed: () => t.resumed(), ask, posts, asked, events }
 }
 
 describe('an ask the owner\'s policy already answers', () => {
@@ -149,6 +149,36 @@ describe('an ask that always reaches the owner', () => {
     await passes(s)
     s.arrive()
     await passes(s)
+    assert.deepEqual(s.events, ['skipped-unheld', 'skipped-unheld'])
+  })
+
+  test('a session resumed without the earlier messages', async () => {
+    const s = setup()
+    s.resumed()
+    s.arrive()
+    await passes(s)
+    s.arrive()
+    await passes(s)
+    assert.deepEqual(s.events, ['skipped-unheld', 'skipped-unheld'])
+  })
+
+  test('a fresh session that carries on a rotated one', async () => {
+    const s = setup()
+    s.arrive({ past: 'old-session' })
+    await passes(s)
+    assert.deepEqual(s.events, ['skipped-unheld'])
+  })
+
+  test('a conversation carried on for the owner', async () => {
+    const s = setup()
+    s.arrive({ asOwner: 'thread' })
+    await passes(s, { private: true })
+  })
+
+  test('a dream', async () => {
+    const s = setup({ dreaming: 'watcher' })
+    s.arrive()
+    await passes(s)
   })
 
   test('a kagelet', async () => {
@@ -202,5 +232,53 @@ describe('the verdicts in the event log', () => {
     broken.arrive()
     await broken.ask()
     assert.deepEqual([...s.events, ...owners.events, ...broken.events], ['sent-back', 'asked-again', 'let-through', 'failed'])
+  })
+})
+
+describe('what the judge holds', () => {
+  test('a session that reopens with the messages in hand is still judged', async () => {
+    const s = setup()
+    s.arrive()
+    s.resumed()
+    assert.equal((await s.ask()).isError, true)
+  })
+
+  test('the owner\'s 8 latest messages', async () => {
+    const s = setup()
+    for (let i = 1; i <= 10; i++) s.arrive({ content: `Task from Sam: step ${i}` })
+    await s.ask()
+    assert.deepEqual([...s.asked[0]!.prompt.matchAll(/<owner-message>\n(.*)\n<\/owner-message>/g)].map(m => m[1]), [3, 4, 5, 6, 7, 8, 9, 10].map(i => `step ${i}`))
+  })
+})
+
+describe('the judge as Kage runs it', () => {
+  const withClaude = async (script: string, run: (dir: string) => Promise<void>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-fake-claude-')), path = process.env.PATH
+    writeFileSync(join(dir, 'claude'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${dir}/args\ncat > ${dir}/stdin\n${script}\n`, { mode: 0o755 })
+    process.env.PATH = `${dir}:${path}`
+    try { await run(dir) } finally { process.env.PATH = path }
+  }
+
+  test('is one claude call with no tools, the policy as its instructions and the ask on stdin', async () => {
+    await withClaude("echo 'VERDICT: AGENT'", async dir => {
+      const s = setup({ realJudge: true })
+      s.arrive()
+      assert.equal((await s.ask()).isError, true)
+      const args = readFileSync(join(dir, 'args'), 'utf8')
+      assert.match(args, /--tools\n\n/)
+      assert.match(args, /--model\nsonnet\n/)
+      assert.match(args, /The owner decides: a release/)
+      assert.doesNotMatch(args, /build the report|Build it locally/)
+      assert.match(readFileSync(join(dir, 'stdin'), 'utf8'), /Build it locally\?/)
+    })
+  })
+
+  test('lets the ask through when claude fails', async () => {
+    await withClaude('exit 1', async () => {
+      const s = setup({ realJudge: true })
+      s.arrive()
+      assert.equal((await s.ask()).isError, undefined)
+      assert.deepEqual(s.events, ['failed'])
+    })
   })
 })

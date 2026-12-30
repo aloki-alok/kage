@@ -201,6 +201,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const resumed = o.hasTranscript(s.id)
   const grant = o.grantOf?.(key)
   o.ownFactSessions.opened(key, s.id, { ownFacts: !!s.ownFacts, resumed })
+  if (resumed) s.kage.resumed()
   let q: Query
   const server = kageServer(h, key, s, full, key.startsWith('voice:'), () => q)
   q = o.sdk.query({ prompt: inbox, options: queryOptions(h, key, s, full, resumed, server) })

@@ -18,16 +18,19 @@ export type Judge = (p: { system: string; prompt: string }) => Promise<string>
 export function askMemory() {
   const said = new Map<string, string[]>(), sentBackTo = new Set<string>()
   const unread = new Set<string>(), missedHistory = new Set<string>()
+  let resumedEmpty = false
   return {
     heard(key: string, m: Task) {
       sentBackTo.delete(key)
       if (!m.fromOwner) return
-      if (followsUnseen(m.content) && !said.has(key)) missedHistory.add(key)
+      if ((m.past || followsUnseen(m.content)) && !said.has(key)) missedHistory.add(key)
       if (m.scheduled || !saysInOwnWords(m.content)) unread.add(key)
       else unread.delete(key)
       said.set(key, ownerSaidIn(m.content, said.get(key)))
     },
-    cannotRead: (key: string) => unread.has(key) || missedHistory.has(key),
+    resumed() { resumedEmpty ||= !said.size },
+    cannotRead: (key: string) => unread.has(key),
+    unheld: (key: string) => resumedEmpty || missedHistory.has(key),
     said: (key: string) => said.get(key) ?? [],
     wasSentBack: (key: string) => sentBackTo.has(key),
     sentBack: (key: string) => void sentBackTo.add(key),
@@ -38,7 +41,7 @@ function policyText(path: string): string {
   try { return readFileSync(path, 'utf8').trim() } catch { return '' }
 }
 
-type Verdict = 'sent-back' | 'let-through' | 'failed' | 'skipped-long' | 'asked-again'
+type Verdict = 'sent-back' | 'let-through' | 'failed' | 'skipped-long' | 'skipped-unheld' | 'asked-again'
 type Ask = { key: string; text: string; waiting: string; kind?: string; reach?: string; stops_job?: string }
 
 function alwaysTheOwners(c: ToolContext, a: Ask): boolean {
@@ -52,6 +55,7 @@ export async function judgeAsk(c: ToolContext, a: Ask): Promise<Result | undefin
   const policy = policyText(c.o.decidePolicy ? tilde(c.o.decidePolicy, homedir()) : join(c.o.dir, 'decide.md'))
   if (!policy) return undefined
   const log = (detail: Verdict) => c.o.ledgers.event({ kind: 'decide', who: whoOf(a.key), trace: '', detail })
+  if (c.asks.unheld(a.key)) { log('skipped-unheld'); return undefined }
   if (c.asks.wasSentBack(a.key)) { log('asked-again'); return undefined }
   const said = c.asks.said(a.key), ask = `${a.waiting}\n${a.text}`
   if ([...said, ask].some(t => t.length > JUDGED_CHARS)) { log('skipped-long'); return undefined }
