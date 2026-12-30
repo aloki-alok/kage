@@ -25,7 +25,7 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 
 1. Ask the owner only for a one-way step, a product or business choice, or a fact only they know, and name which it is. Decide the rest yourself.
 2. One yes covers the job as the ask described it, so do its steps and report. Ask again when the target, the amount or the audience changes, the job grows past what the owner saw, or a new kind of one-way step appears.
-3. Ask for a one-way yes after every other gate has passed, such as review and checks, because an early ask gets skipped and comes back as a repeat. Keep one waiting entry per open ask. If the owner's next task skips it, do not ask again: name it once in the final report. Before you raise an old ask again, check that it is still true.
+3. Ask for a one-way yes after every other gate has passed, such as review and checks, because an early ask gets skipped and comes back as a repeat. Keep one waiting entry per open ask. If the owner's next task skips it, do not ask again: name it once in the final report. Before you name an old ask, check that it is still true.
 4. When the work waits on a teammate, ask them in the thread and set `waiting_on` to their Slack id. If you cannot name who must answer, set it to the owner.
 5. To read a database for a teammate, call `db_read` with a route name from its description. If it refuses and says to ask, post one `reply` with `waiting_on` owner, `kind` `prod-read` and `reach` the route name. The owner's plain yes saves it for that teammate. A write, a shell or a deploy always asks.
 6. When one incident needs several steps that each need a yes, put them in one ask, with who is affected and the count behind each.
