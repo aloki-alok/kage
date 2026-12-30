@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { longestSpeech, type VoicePick } from '../../core/talk.ts'
+import { VOICE_NAMES } from '../../core/talk-options.ts'
+import type { TalkNote } from './log.ts'
 import type { Voice } from './voice.ts'
 
 type Note = (text: string) => void
@@ -83,4 +85,22 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
   }
 
   return { wake, forCall, speak, close() { shut(mac); shut(far); mac = undefined; far = undefined } }
+}
+
+function whyChanged(was: string, voice: string, pick: VoicePick) {
+  if (!pick.host) return
+  if (voice === 'mac') return `${pick.host} ${was ? 'stopped' : 'is late'}, so the Mac speaks`
+  if (was === 'mac') return `${pick.host} is ready, so ${VOICE_NAMES[pick.speaker]} speaks`
+}
+
+export function voiceTold(log: TalkNote) {
+  let last = '', host: string | undefined
+  return (voice: string, pick: VoicePick, changed: Note | undefined) => {
+    const was = host === pick.host ? last : '', same = voice === last
+    last = voice
+    host = pick.host
+    if (!same) log('voice', { voice })
+    const why = voice === was ? undefined : whyChanged(was, voice, pick)
+    if (why) changed?.(why)
+  }
 }
