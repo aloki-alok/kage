@@ -25,10 +25,10 @@ Your own tools, MCP servers, skills and logins come along, and nothing is hosted
 ## What it can do
 
 - **Work where you asked.** It reads the thread, your code and your logs, then answers there. Each thread keeps its own session, even after a restart.
-- **Wait for your yes.** A risky step shows up as a card in your DM, and you can answer from your phone. Only you can approve.
+- **Wait for your yes.** A risky step shows up as a card in your DM, and you can answer from your phone. Only you can approve. For small questions, you can [write your own rules](docs/settings.md#slack-and-identity) for what it settles alone. Approval cards still come to you.
 - **Speak for you.** Ask it to post somewhere, or to carry on one conversation. Turn on [away mode](docs/concepts/afk-mode.md), and it covers your mentions.
 - **Run on a schedule.** "Check the deploy every 30 minutes" works. A check can watch a command with no model call and wake Claude only when the output changes. [Kagelets](docs/concepts/kagelets.md) are named jobs with their own tools.
-- **Remember.** It keeps [local memory](docs/concepts/memory-and-skills.md) of your corrections and promises, and sends a daily note of what waits on you.
+- **Remember.** It keeps [local memory](docs/concepts/memory-and-skills.md) of your corrections and promises, and sends a daily note of what waits on you. Drop a [private thought](docs/concepts/memory-and-skills.md) in your chat with it, and it saves it and asks nothing back.
 - **Use your browser, screen and mail.** It reads and clicks in [Chrome](docs/concepts/kage-in-chrome.md) once you add the extension. On a Mac, it can also [see and record your screen](docs/using-kage.md#let-it-see-and-record-your-screen-macos) and work your apps. With your own Google OAuth app, it [reads Gmail and Calendar](docs/settings.md#read-gmail-and-calendar-and-watch-for-mail-that-needs-you).
 
 ## Where you can reach it
