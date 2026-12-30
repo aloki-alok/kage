@@ -403,7 +403,7 @@ The Kage app has a call button in its message box. Setup and what to expect are 
 | Setting | Default | Effect |
 |---|---|---|
 | `talk.on` | on | `false` hides the call button and refuses every talk. |
-| `talk.voice` | `aiden` with a host, `mac` without | `mac` runs on this Mac and needs no other computer. `aiden`, `eric`, `vivian` and `serena` run on `talk.host`. With no host, Kage uses the Mac voice. |
+| `talk.voice` | `aiden` with a host, `mac` without | `mac` and `mac-3` to `mac-10` run on this Mac and need no other computer. There is no `mac-8`, because `mac` is that voice. `aiden` and `serena` run on `talk.host`. With no host, Kage uses the Mac voice. |
 | `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
 | `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
 | `talk.language` | this Mac's language | The language you speak and hear, such as `en_IN`. A language the voice computer does not speak, such as `hi_IN`, uses the Mac voice. |

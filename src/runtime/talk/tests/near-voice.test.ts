@@ -4,13 +4,13 @@ import { nearVoice } from '../near-voice.ts'
 
 function setup(t: TestContext, { here = true, starts = true, home = 'en', patienceMs = 1_000 } = {}) {
   t.mock.method(console, 'error', () => {})
-  const s = { here, starts, awake: false, loads: 0, fetches: 0, closed: 0, asked: [] as string[], fails: undefined as undefined | (() => void), arrive: () => {}, refuse: () => {}, started: () => {}, starting: undefined as undefined | Promise<void>, making: undefined as undefined | Promise<void> }
+  const s = { here, starts, awake: false, loads: 0, fetches: 0, closed: 0, asked: [] as string[], styles: [] as (number | undefined)[], fails: undefined as undefined | (() => void), arrive: () => {}, refuse: () => {}, started: () => {}, starting: undefined as undefined | Promise<void>, making: undefined as undefined | Promise<void> }
   const near = nearVoice('/none', {
     files: { folder: '/none', here: () => s.here, fetch: () => { s.fetches++; return new Promise<void>((done, no) => { s.arrive = () => { s.here = true; done() }; s.refuse = () => no(new Error('offline')) }) } },
     model: {
       ready: async () => { s.loads++; await s.starting; if (!s.starts) throw new Error('no start'); s.awake = true },
       awake: () => s.awake,
-      ask: async ({ text, language }) => { s.asked.push(`${language} ${text}`); await s.making; if (s.fails) { s.fails(); throw new Error('failed') } return Uint8Array.from([1, 2]) },
+      ask: async ({ text, language, style }) => { s.asked.push(`${language} ${text}`); s.styles.push(style); await s.making; if (s.fails) { s.fails(); throw new Error('failed') } return Uint8Array.from([1, 2]) },
       close: () => { s.awake = false; s.closed++ },
     },
     retryMs: 30,
@@ -189,4 +189,11 @@ test('closing in the middle of a sentence is not a crash', async t => {
   assert.equal(await speaks(), false)
   s.fails = undefined
   assert.equal(await speaks(), true)
+})
+
+test('it speaks in the voice that was picked', async t => {
+  const { near, s } = setup(t)
+  await near.say('hello', 'en', 0, 4)
+  await near.say('hello', 'en')
+  assert.deepEqual(s.styles, [4, undefined])
 })

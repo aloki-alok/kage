@@ -6,8 +6,8 @@ import { numbersAsWords } from '../../core/spoken-numbers.ts'
 import { childModel, type ChildModel } from './child-model.ts'
 import { speechFiles, type SpeechFiles } from './speech-files.ts'
 
-export type NearVoice = { fetch: () => void; warm: (locale?: string) => Promise<void>; say: (text: string, locale: string | undefined, spareMs?: number) => Promise<Buffer | undefined>; close: () => void }
-type Model = ChildModel<{ text: string; language: string }, Uint8Array>
+export type NearVoice = { fetch: () => void; warm: (locale?: string) => Promise<void>; say: (text: string, locale: string | undefined, spareMs?: number, style?: number) => Promise<Buffer | undefined>; close: () => void }
+type Model = ChildModel<{ text: string; language: string; style?: number }, Uint8Array>
 type Options = { files?: SpeechFiles; model?: Model; retryMs?: number; patienceMs?: number; home?: () => Promise<string | undefined> }
 
 const LANGUAGES = new Set(['en', 'ko', 'ja', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi'])
@@ -69,11 +69,11 @@ export function nearVoice(room: string, { files = speechFiles(room), model = chi
     loading = undefined
   }
 
-  async function made(text: string, language: string): Promise<Buffer | undefined> {
+  async function made(text: string, language: string, style?: number): Promise<Buffer | undefined> {
     if (!await ready()) return undefined
     const mine = loading
     try {
-      const voice = Buffer.from(await model.ask({ text, language }))
+      const voice = Buffer.from(await model.ask({ text, language, ...style !== undefined && { style } }))
       if (loading === mine) failed = 0
       return voice
     } catch (e) {
@@ -86,11 +86,11 @@ export function nearVoice(room: string, { files = speechFiles(room), model = chi
   return {
     fetch: () => { if (!files.here()) fetchOnce() },
     warm: async locale => { if (LANGUAGES.has(await tongueOf(locale) ?? '')) void ready() },
-    async say(text, locale, spareMs = 0) {
+    async say(text, locale, spareMs = 0, style) {
       const language = await tongueOf(locale) ?? '', said = language === 'en' ? numbersAsWords(text) : text
       if (NOTHING_TO_SAY.test(text)) return Buffer.alloc(0)
       if (!LANGUAGES.has(language) || /\p{N}/u.test(said) || (language === 'en' && OTHER_LETTERS.test(said)) || wait.behind()) return undefined
-      return wait.inTime(made(said, language), spareMs)
+      return wait.inTime(made(said, language, style), spareMs)
     },
     close() { loading = undefined; failed = 0; wait.forget(); model.close() },
   }

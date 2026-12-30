@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
 import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
@@ -131,7 +132,7 @@ test('the voice is the Mac unless a host is set and the Mac was not picked', () 
   assert.deepEqual(talkVoice({ voice: 'aiden' }), {})
   assert.deepEqual(talkVoice({ host: 'box', voice: 'mac' }), {})
   assert.deepEqual(talkVoice({ host: 'box' }), { host: 'box', folder: 'kage-voice', speaker: 'aiden', language: 'English' })
-  assert.deepEqual(talkVoice({ host: 'box', voice: 'vivian', language: 'es_MX' }), { host: 'box', folder: 'kage-voice', speaker: 'vivian', language: 'Spanish', locale: 'es_MX' })
+  assert.deepEqual(talkVoice({ host: 'box', voice: 'serena', language: 'es_MX' }), { host: 'box', folder: 'kage-voice', speaker: 'serena', language: 'Spanish', locale: 'es_MX' })
   assert.deepEqual(talkVoice({ host: 'box', voice: 'aiden', language: 'hi_IN' }), { locale: 'hi_IN' })
 })
 
@@ -213,4 +214,11 @@ test('digits and Chinese get more time to be said than the same number of letter
 test('a list of short names or a web address read out letter by letter fits in its time', () => {
   assert.ok(longestSpeech('SSH, SSM, AWS, EC2, VPC, IAM, SQS, SNS, RDS, EKS, ECS, ALB, WAF, KMS, ACM, CDN, DNS, TLS, SSL, API.') > 20)
   assert.ok(longestSpeech('https://www.github.com/a/b/c?x=y&z=w_q#v') > 13.5)
+})
+
+test('each voice on the Mac speaks as itself, with or without a voice computer, and in Hindi too', () => {
+  const styles = TALK_VOICES.filter(isMacVoice).map(voice => talkVoice({ voice, host: 'box' }))
+  assert.equal(new Set(styles.map(s => JSON.stringify(s))).size, 8)
+  assert.ok(styles.every(s => s.host === undefined))
+  assert.deepEqual(talkVoice({ voice: 'mac-3', language: 'hi_IN' }), { locale: 'hi_IN', style: 2 })
 })

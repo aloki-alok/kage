@@ -1,3 +1,4 @@
+import { RETIRED_VOICES, TALK_VOICES } from '../core/talk-options.ts'
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -143,6 +144,7 @@ export function withKey(config: Config, key: string, value: unknown): Config {
 
 export function setKey(envFile: string, key: string, value: unknown) {
   if (settingTier(key) === 'never') throw new Error(`${key} cannot be set this way`)
+  if (key === 'talk.voice' && RETIRED_VOICES.includes(value)) throw new Error(`Kage no longer has the voice ${String(value)}. Pick one of ${TALK_VOICES.join(', ')}.`)
   const done = checked(Config, 'config.json', withKey(readSettings(envFile).config, key, value))
   const bad = badValue(done)
   if (bad) throw new Error(bad)

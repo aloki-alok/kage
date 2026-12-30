@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
 import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
-import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
+import { isMacVoice, TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
 import { isVoiceStep } from '../../core/app-contract.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
@@ -59,8 +59,8 @@ function talkParts(o: Options) {
 
   async function sample(voice: TalkVoice): Promise<Buffer> {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
-    const { talk } = o.settings(), pick = talkVoice({ ...talk, voice, ...voice !== 'mac' && { language: 'en' } })
-    if (voice !== 'mac' && !pick.host) throw new Error('Add a voice computer in Settings to hear this voice.')
+    const { talk } = o.settings(), pick = talkVoice({ ...talk, voice, ...!isMacVoice(voice) && { language: 'en' } })
+    if (!isMacVoice(voice) && !pick.host) throw new Error('Add a voice computer in Settings to hear this voice.')
     const name = JSON.stringify(pick), had = samples.get(name)
     if (had) return had
     const from = await spoken.wake(pick)
@@ -68,7 +68,7 @@ function talkParts(o: Options) {
     const parts: Buffer[] = []
     for await (const pcm of pick.host ? neverQuiet(from, { text: SAMPLE, signal: quit.signal, pick }) : from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
     const made = wav(Buffer.concat(parts), VOICE_RATE)
-    if (voice !== 'mac') samples.set(name, made)
+    if (!isMacVoice(voice)) samples.set(name, made)
     return made
   }
 

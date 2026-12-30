@@ -1,17 +1,18 @@
 import type { AppCard, ChatEntry } from './app-contract.ts'
-import { TALK_DEFAULTS, type TalkVoice } from './talk-options.ts'
+import { isMacVoice, MAC_STYLES, TALK_DEFAULTS, type HostVoice, type TalkVoice } from './talk-options.ts'
 import { typedInApp } from './task.ts'
 
 const HOST_LANGUAGES: Record<string, string> = { en: 'English', zh: 'Chinese', de: 'German', it: 'Italian', pt: 'Portuguese', es: 'Spanish', ja: 'Japanese', ko: 'Korean', fr: 'French', ru: 'Russian' }
 const TALK_ACTS = ['hangup', 'mute', 'quiet', 'talk-faster', 'talk-slower'] as const
 export type TalkAct = (typeof TALK_ACTS)[number]
 type TalkConfig = { voice?: TalkVoice; host?: string | null; folder?: string; language?: string }
-export type VoicePick = { locale?: string } & ({ host?: undefined } | { host: string; folder: string; speaker: Exclude<TalkVoice, 'mac'>; language: string })
+export type VoicePick = { locale?: string } & ({ host?: undefined; style?: number } | { host: string; folder: string; speaker: HostVoice; language: string })
 const spokenLanguage = (locale = 'en') => locale.split(/[-_]/)[0]!
 
 export function talkVoice(talk: TalkConfig): VoicePick {
   const language = HOST_LANGUAGES[spokenLanguage(talk.language)], locale = talk.language && { locale: talk.language }
-  if (!talk.host || talk.voice === 'mac' || !language) return { ...locale }
+  if (talk.voice && isMacVoice(talk.voice)) return { ...locale, ...talk.voice !== 'mac' && { style: MAC_STYLES[talk.voice] } }
+  if (!talk.host || !language) return { ...locale }
   return { ...locale, host: talk.host, folder: talk.folder ?? TALK_DEFAULTS.folder, speaker: talk.voice ?? 'aiden', language }
 }
 

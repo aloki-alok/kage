@@ -30,7 +30,7 @@ function macVoice(room: string, near: Near, locale: string | undefined): Voice {
   let list: Promise<string> | undefined
   const listed = () => list ??= run('/usr/bin/say', ['-v', '?']).then(r => r.stdout, () => '')
   void near.warm(locale)
-  const speakIn = quickVoice({ good: near.say, backup: builtIn }), speak = (text: string, signal: AbortSignal, { locale }: VoicePick) => speakIn(text, signal, locale)
+  const speakIn = quickVoice({ good: near.say, backup: builtIn }), speak = (text: string, signal: AbortSignal, pick: VoicePick) => speakIn(text, signal, pick.locale, pick.host === undefined ? pick.style : undefined)
   async function builtIn(text: string, signal: AbortSignal, locale: string | undefined) {
     const named = isEnglish(locale) ? undefined : sayVoice(await listed(), locale)
     const file = `${room}/say-${crypto.randomUUID()}.wav`

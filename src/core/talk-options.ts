@@ -1,7 +1,12 @@
-const HOST_VOICES = ['aiden', 'eric', 'vivian', 'serena'] as const
-export const RETIRED_VOICES: readonly unknown[] = ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna']
-export const TALK_VOICES = ['mac', ...HOST_VOICES] as const
-export type TalkVoice = (typeof TALK_VOICES)[number]
+export const MAC_STYLES = { 'mac-3': 2, 'mac-4': 3, 'mac-5': 4, 'mac-6': 5, 'mac-7': 6, mac: 7, 'mac-9': 8, 'mac-10': 9 } as const
+type MacVoice = keyof typeof MAC_STYLES
+const MAC_VOICES = Object.keys(MAC_STYLES) as MacVoice[]
+const HOST_VOICES = ['aiden', 'serena'] as const
+export const RETIRED_VOICES: readonly unknown[] = ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna', 'eric', 'vivian']
+export type HostVoice = (typeof HOST_VOICES)[number]
+export type TalkVoice = MacVoice | HostVoice
+export const TALK_VOICES: readonly [TalkVoice, ...TalkVoice[]] = [...HOST_VOICES, ...MAC_VOICES]
+export const isMacVoice = (voice: TalkVoice): voice is MacVoice => voice in MAC_STYLES
 export const TALK_LANGUAGE = /^[a-z]{2,3}([-_][A-Z]{2})?$/
 export const TALK_HOST = /^[A-Za-z0-9][\w.@-]{0,99}$/
 export const TALK_FOLDER = /^(?!.*\.\.)[A-Za-z0-9][\w./-]{0,199}$/
