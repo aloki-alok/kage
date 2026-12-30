@@ -17,6 +17,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', l 
   const words = m.message.content
   turns++
   if (words === 'silence') return
+  if (words.startsWith('refused ')) { say({ type: 'assistant', error: words.slice(8) }); return say({ type: 'result', subtype: 'success', is_error: true, result: 'raw words · Please run /login' }) }
   if (words === 'offline') return setInterval(() => say({ type: 'system', subtype: 'api_retry' }), 50)
   if (words === 'mode') { text(model + ' ' + tokens + ' turn ' + turns); return say({ type: 'result', subtype: 'success' }) }
   if (words === 'slowly') { let n = 0; return void setInterval(() => ++n > 6 ? undefined : n === 6 ? say({ type: 'result', subtype: 'success' }) : text(n + ' '), 150) }
@@ -90,4 +91,19 @@ test('a Claude that only retries, with no internet, is given up on', { timeout: 
 
 test('a long answer that keeps coming is never cut', { timeout: 5_000 }, async t => {
   assert.equal(await setup(t, { quietMs: 400 }).all('slowly'), '1 2 3 4 5 ')
+})
+
+test('when Claude is signed out or its account needs attention, the caller hears what to do in the app, not a terminal command', async t => {
+  const { all } = setup(t)
+  await assert.rejects(all('refused authentication_failed'), /Claude is signed out\. Sign in to Claude on your computer, then call again\.$/)
+  await assert.rejects(all('refused billing_error'), /account needs attention.*claude\.ai.*call again/)
+  await assert.rejects(all('refused model_not_found'), /talking model.*on your computer.*Settings.*Voice.*More options.*call again/)
+  await assert.rejects(setup(t, { env: { CLAUDE_CODE_OAUTH_TOKEN: 'x' } }).all('refused authentication_failed'), /refused Kage's own Claude token.*on your computer.*Settings.*Kage.*More options.*call again/)
+})
+
+test('a usage limit keeps Claude\'s own words, and an old refusal does not colour a later error', async t => {
+  const { all } = setup(t)
+  await assert.rejects(all('refused rate_limit'), /could not answer: raw words/)
+  await assert.rejects(all('refused authentication_failed'), /signed out/)
+  await assert.rejects(all('broken'), /could not answer: no credit/)
 })

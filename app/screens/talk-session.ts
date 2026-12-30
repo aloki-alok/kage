@@ -55,6 +55,7 @@ export function startTalk(key: string, show: Show) {
     if (screen.over()) return;
     clearInterval(looking);
     if (!connecting()) cue('end');
+    else if (why) cue('trouble');
     screen.close(why);
     turns?.stop();
     sound?.close();
