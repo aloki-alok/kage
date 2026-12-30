@@ -46,7 +46,7 @@ const turn = paneTurn({
 let ownerId = ''
 const kage = sessionTools({ handedOnly: () => false,
   title: Title, bot, user, owner: () => ownerId, botDm: () => botDm, dir: dirname(ENV_FILE), ledgers: openLedgers(dirname(ENV_FILE)),
-  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness), ownerChannel: () => pane.off() ? undefined : config.owner?.channel,
+  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness), ownerChannel: () => pane.off() ? undefined : config.owner?.channel, decidePolicy: config.owner?.decidePolicy,
   turnSender: turn.sender,
   slack: !off, appHolds: pane.off, appLater: () => {},
   foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(TRUSTED_APPS, ownerId),
@@ -64,6 +64,7 @@ const kage = sessionTools({ handedOnly: () => false,
     list: () => schedulesIn(HUB.db, THREAD!),
   },
 })
+kage.resumed()
 
 const mcp = new Server(
   { name: 'kage', version: '0.4.0' },

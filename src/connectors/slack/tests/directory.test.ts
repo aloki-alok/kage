@@ -42,6 +42,19 @@ test('a page that fails says the newest messages are missing, and a reader that 
   await assert.rejects(thread(450, 200).read(true), /unavailable/)
 })
 
+test('a thread that could not be read at all says so', async () => {
+  assert.match((await thread(5, 0).read()).text, /could not be read\. Read the thread before you rely on it/)
+  await assert.rejects(thread(5, 0).read(true), /unavailable/)
+})
+
+test('a channel message whose history could not be read says so too', async () => {
+  const user = { conversations: { history: async () => { throw new Error('ratelimited') } }, users: { info: async () => ({ user: { real_name: 'Sam' } }) } } as unknown as WebClient
+  const dir = slackDirectory(user, { owner: 'U0OWNER', bot: 'U0BOT', botDm: 'DB' } as Parameters<typeof slackDirectory>[1], 'Kage')
+  const look = (required: boolean) => dir.contextOf({ channel: 'C1', ts: '9.000' } as Parameters<typeof dir.contextOf>[0], required)
+  assert.match((await look(false)).text, /newest messages of this thread could not be read\. Read the thread before you rely on it/)
+  await assert.rejects(look(true), /unavailable/)
+})
+
 test('a later look reads only what is new, and names a gap where it is', async () => {
   const few = thread(450), { text } = await few.read(false, '440.000')
   assert.equal(few.calls(), 1)

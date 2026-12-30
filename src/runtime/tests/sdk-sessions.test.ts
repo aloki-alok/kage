@@ -36,7 +36,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { db?: string; handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent']; cwd?: string } = {}) {
+function setup(o: { db?: string; handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent']; cwd?: string; judge?: () => Promise<string> } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -73,7 +73,7 @@ function setup(o: { db?: string; handedOnly?: string[]; limits?: () => OwnerLimi
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false, ...o.db && { dbRoutes: { routes: () => ({ main: o.db! }), maxRows: 10 } }, ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
+    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false, ...o.db && { dbRoutes: { routes: () => ({ main: o.db! }), maxRows: 10 } }, ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, judge: o.judge, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: id => o.onDisk?.has(id) ?? o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
@@ -114,7 +114,7 @@ function setup(o: { db?: string; handedOnly?: string[]; limits?: () => OwnerLimi
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, facts, blocks, drops, turns, ended, cuts, lost, silent, noReply, call, servers, tools, keysDropped, steps, replies }
+  return { dir, backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, facts, blocks, drops, turns, ended, cuts, lost, silent, noReply, call, servers, tools, keysDropped, steps, replies }
 }
 
 async function kageTools(run: { options: any }) {
@@ -3594,4 +3594,30 @@ describe('the first output line', () => {
     assert.deepEqual(lines(), ['first output C1:5.5 500 ms, resumed session'])
     run.s.runner.stop('C1:5.5')
   })
+})
+
+test('a resumed session is told so, and its owner asks are not judged without the earlier messages', async () => {
+  for (const [transcript, calls] of [[false, 1], [true, 0]] as const) {
+    let judged = 0
+    const t = setup({ transcript, judge: async () => { judged++; return 'VERDICT: USER' } })
+    writeFileSync(join(t.dir, 'decide.md'), 'The owner decides: a release.')
+    t.d.task('C1:5.5', t.task(), Date.now())
+    await tick()
+    await callKage(t.sdk.runs[0]!, 'reply', { channel: 'C1', thread_ts: '5.5', text: 'Build it?', waiting: 'Build it?', waiting_on: 'owner', brief: { about: 'a', now: 'b', pick: 'c' } })
+    assert.equal(judged, calls, `transcript ${transcript}`)
+  }
+})
+
+test('a card answered no ends the record, so the next ask of that session is not judged', async () => {
+  for (const [behavior, calls] of [['allow', 1], ['deny', 0]] as const) {
+    let judged = 0
+    const t = setup({ transcript: false, judge: async () => { judged++; return 'VERDICT: USER' } })
+    writeFileSync(join(t.dir, 'decide.md'), 'The owner decides: a release.')
+    t.d.task('C1:5.5', t.task(), Date.now())
+    await tick()
+    t.d.permission('C1:5.5', 'r1')
+    t.d.verdict('r1', { type: 'verdict', request_id: 'r1', behavior })
+    await callKage(t.sdk.runs[0]!, 'reply', { channel: 'C1', thread_ts: '5.5', text: 'Build it?', waiting: 'Build it?', waiting_on: 'owner', brief: { about: 'a', now: 'b', pick: 'c' } })
+    assert.equal(judged, calls, behavior)
+  }
 })

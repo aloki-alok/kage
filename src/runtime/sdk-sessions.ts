@@ -168,7 +168,7 @@ const typedHere = (m: Task) => !!m.onComputer && !m.replayed && !m.scheduled && 
 function sendTo({ o }: Hub, live: Live) {
   return (m: ToSession) => {
     const { key, s, full } = live
-    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; s.asks.get(m.request_id)?.(m.behavior); return }
+    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; if (m.behavior === 'deny') s.kage.cardDenied(); s.asks.get(m.request_id)?.(m.behavior); return }
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     s.allHere = typedHere(m) && s.allHere !== false
     if (answered) s.asked = Date.now()
@@ -203,6 +203,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const resumed = o.hasTranscript(s.id)
   const grant = o.grantOf?.(key)
   o.ownFactSessions.opened(key, s.id, { ownFacts: !!s.ownFacts, resumed })
+  if (resumed) s.kage.resumed()
   let q: Query
   const server = kageServer(h, key, s, full, key.startsWith('voice:'), () => q)
   q = o.sdk.query({ prompt: inbox, options: queryOptions(h, key, s, full, resumed, server) })

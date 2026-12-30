@@ -50,6 +50,7 @@ import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
 import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
 import type { FollowDesk } from '../core/follow.ts'
 import type { WaChatDesk } from '../core/whatsapp.ts'
+import { askMemory, type Judge } from './tools/ask-judge.ts'
 import { clearFor, closedIn, followedPlace, postAsFollowed, type FollowedPlace } from './followed-place.ts'
 import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
@@ -61,7 +62,7 @@ export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString
   taskChannels: Set<string>; ownerTask: Map<string, boolean>; unanswered: Map<string, { channel: string; ts: string }[]>
   askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>; sentForPeople: Map<string, SentForPeople>
-  dmThread: Map<string, string>; links: Map<string, string>; names: Record<string, string>
+  dmThread: Map<string, string>; links: Map<string, string>; names: Record<string, string>; asks: ReturnType<typeof askMemory>
   react: (channel: string, ts: string, name: string) => void
   post: (key: string, channel: string, thread_ts: string | undefined, text: string, to?: { tag?: string }, ack?: boolean) => Promise<{ via: string; where: string } | { held: string }>
   change: (a: { channel: string; ts: string; text?: string; wide?: boolean }, ping: boolean) => Promise<Result>
@@ -150,7 +151,7 @@ type SessionOptions = {
   settings?: { set(key: string, value: unknown): void }
   trust?: { mode: () => TrustMode; lines: () => TrustLine[] }
   approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>
-  event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge
+  event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge; judge?: Judge; decidePolicy?: string | null
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[]; clock?: Clock }
   meetbot?: { join(link: string): string }
   google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>
@@ -171,7 +172,7 @@ type Thread = {
   askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>
   sentForPeople: Map<string, SentForPeople>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
   dmThread: Map<string, string>; links: Map<string, string>; asked: Set<string>
-  names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>
+  names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>; asks: ReturnType<typeof askMemory>
   followed: FollowedPlace; latest?: Task; job?: string; need?: string; needId?: string; jobThread: string; where: string
 }
 
@@ -181,7 +182,7 @@ export function sessionTools(o: SessionOptions) {
     filesOf: (channel: string, thread_ts: string) => `${o.dir}/files/${filesFolderName(channel, thread_ts)}`,
     taskChannels: new Set(), ownerTask: new Map(), unanswered: new Map(), askers: new Map(), agents: new Map(),
     sentForPeople: new Map(), footers: new Map(), scheduledRun: new Map(), dmThread: new Map(), links: new Map(), asked: new Set(),
-    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn, () => o.turnSender?.()), jobThread: '', where: 'a thread',
+    names: {}, seenIds: new Set(), heldOnce: new Set(), asks: askMemory(), followed: followedPlace(o.turn, () => o.turnSender?.()), jobThread: '', where: 'a thread',
   }
   const { Title, bot, user, taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, names, append, ledger, filesOf } = t
   const turnSender = () => o.turn ? (o.turn().length ? lowestSender(o.turn()) : undefined) : o.turnSender?.()
@@ -195,7 +196,7 @@ export function sessionTools(o: SessionOptions) {
   const ownerActs = (a: Record<string, unknown>) => ownerOnly(a) && a.channel !== 'voice' && !agents.get(`${a.channel}:${a.thread_ts}`)
   const pingIn = (channel: string) => [...ownerTask.keys()].some(k => k.startsWith(`${channel}:`) && ownerNow(k))
   const c: ToolContext = {
-    o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links,
+    o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, asks: t.asks,
     react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: async (a, ping) => await changeRefusal(c, a) ?? change(t, a, ping), nameMentions: text => nameMentions(t, text),
     names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, needId: () => t.needId, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
   }
@@ -206,7 +207,7 @@ export function sessionTools(o: SessionOptions) {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
-    onTask: (m: Task) => onTask(t, m),
+    onTask: (m: Task) => onTask(t, m), resumed: t.asks.resumed, cardDenied: t.asks.cardDenied,
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
   }
 }
@@ -322,7 +323,7 @@ function onTask(t: Thread, m: Task) {
   t.need = m.need?.name
   t.needId = m.need?.id
   t.jobThread = key
-  askers.set(key, teammateOf(m.content))
+  askers.set(key, teammateOf(m.content)); t.asks.heard(key, m)
   scheduledRun.set(key, m.scheduled === true)
   agents.set(key, m.agent)
   if (m.origin.channel === o.botDm() && m.origin.thread) dmThread.set(key, m.origin.thread)
