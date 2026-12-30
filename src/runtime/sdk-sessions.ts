@@ -98,7 +98,7 @@ const stopSignalOf = (extra: unknown) => typeof extra === 'object' && extra && '
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
   const posts = !o.handedOnly(key)
   return o.sdk.createSdkMcpServer({
-    name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
+    name: 'kage',
     tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async (args, extra) => {
       const r = await t.run(args, stopSignalOf(extra))
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }
@@ -151,7 +151,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     ...picks.get(key),
     ...budget !== undefined && { maxBudgetUsd: budget },
     ...grant && laneOptions(grant),
-    systemPrompt: { type: 'preset', preset: 'claude_code' },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: s.kage.instructions + (key.startsWith('voice:') ? VOICE_READS_LINE : '') },
     mcpServers: { ...o.options.mcpServers, ...owners && grantServers(owners.mcp, grant), kage: server },
     disallowedTools: [...o.options.disallowedTools ?? [], 'CronCreate', 'CronDelete', 'CronList'],
     env: { ...env, ...ownFacts && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
