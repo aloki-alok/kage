@@ -268,3 +268,22 @@ test('a notice names a mail thread by its subject and sender, and a thread Kage 
   assert.equal(m.email.threadWords(m.delivered[0]!.meta.thread_ts), 'the email "The report" from owner@example.com')
   assert.equal(m.email.threadWords('email:other'), 'an email thread')
 })
+
+test('a read of the mailbox that hangs is given up and counts as a failed one', async t => {
+  const lines: string[] = [], hung = new AbortController(), waits: number[] = []
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => { waits.push(ms); return hung.signal })
+  mailbox()
+  t.mock.method(SQSClient.prototype, 'send', (_cmd: unknown, o?: { abortSignal?: AbortSignal }) =>
+    new Promise((_, reject) => o?.abortSignal?.addEventListener('abort', () => reject(new Error('gave up')))))
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.join(' ')) })
+  connectEmail({
+    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' }, saved: { load: () => undefined, save: () => {} } as never,
+    name: 'kage', nameOf: async id => id, dir: dirs[0]!, notify: async () => true, deliver: () => 'sent', failed: () => {}, inbox: {} as never,
+  })
+  await settle()
+  hung.abort()
+  await settle()
+  assert.equal(lines.filter(l => l.includes('mail poll failed Error: gave up')).length, 1)
+  assert.ok(waits.every(ms => ms > 20_000), 'longer than the 20 s the queue may hold a read open')
+})

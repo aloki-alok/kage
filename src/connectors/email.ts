@@ -160,13 +160,13 @@ async function handle(box: Mailbox, n: Notice) {
   o.inbox.take(source, 'mail', null)
 }
 
-const POLL_AGAIN_MS = 30_000, OUTAGE_MINUTES = 5, OUTAGE_POLLS = OUTAGE_MINUTES * 60_000 / POLL_AGAIN_MS
+const POLL_HUNG_MS = 60_000, POLL_AGAIN_MS = 30_000, OUTAGE_MINUTES = 5, OUTAGE_POLLS = OUTAGE_MINUTES * 60_000 / POLL_AGAIN_MS
 async function poll(box: Mailbox) {
   const queue = box.o.mail.queue
   let failed = 0, told = false
   for (;;) {
     try {
-      const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }))
+      const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }), { abortSignal: AbortSignal.timeout(POLL_HUNG_MS) })
       for (const m of res.Messages ?? []) await settle(box, m)
       if (failed) log('mail poll works again')
       failed = 0
