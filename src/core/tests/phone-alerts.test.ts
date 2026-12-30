@@ -1,0 +1,85 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { phoneAlerts, type Look } from '../phone-alerts.ts'
+
+const NOTHING: Look = { threads: [], waiting: [], cards: [] }
+const chat = (state: string, over: object = {}) => ({ key: 'mac:1', connector: 'mac', state, ...over })
+const S = 1_000
+
+function watch(first: Look = NOTHING) {
+  let at = 0, kept = phoneAlerts(undefined, first, at).next
+  return (seconds: number, look: Partial<Look>) => {
+    at += seconds * S
+    const { next, send } = phoneAlerts(kept, { ...NOTHING, ...look }, at)
+    kept = next
+    return send.map(a => `${a.title} -> ${a.open}`)
+  }
+}
+
+test('a question or a card that is still open after 20 seconds reaches the phone once', () => {
+  const after = watch(), cards = [{ id: 'c1', key: 'C0TEST:1.1' }], waiting = [{ when: '2026-12-31T10:00', thread: 'mac:2' }]
+  assert.deepEqual(after(10, { cards, waiting }), [])
+  assert.deepEqual(after(10, { cards, waiting }), [])
+  assert.deepEqual(after(10, { cards, waiting }), ['Kage has a question -> mac:2', 'Kage needs your yes -> C0TEST:1.1'])
+  assert.deepEqual(after(600, { cards, waiting }), [])
+})
+
+test('what was answered on the computer within 20 seconds never reaches the phone', () => {
+  const after = watch(), cards = [{ id: 'c1', key: 'dm' }]
+  after(10, { cards })
+  assert.deepEqual(after(10, {}), [])
+  assert.deepEqual(after(60, {}), [])
+})
+
+test('what was open before Kage started to watch is not told again', () => {
+  const cards = [{ id: 'old', key: 'dm' }], after = watch({ ...NOTHING, cards })
+  assert.deepEqual(after(60, { cards }), [])
+})
+
+test('work of half a minute or more tells the phone when it ends, and a short answer does not', () => {
+  const long = watch()
+  long(10, { threads: [chat('working', { replyAt: 5 })] })
+  long(30, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(long(10, { threads: [chat('quiet', { replyAt: 90 })] }), ['Kage finished a task -> mac:1'])
+  assert.deepEqual(long(10, { threads: [chat('quiet', { replyAt: 90 })] }), [])
+  const short = watch()
+  short(10, { threads: [chat('working')] })
+  assert.deepEqual(short(10, { threads: [chat('quiet', { replyAt: 90 })] }), [])
+})
+
+test('work that ended with no new words says nothing, and work that failed always does', () => {
+  const silent = watch()
+  silent(10, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(silent(60, { threads: [chat('quiet', { replyAt: 5 })] }), [])
+  const failed = watch()
+  failed(10, { threads: [chat('working')] })
+  assert.deepEqual(failed(10, { threads: [chat('quiet', { failed: true })] }), ['Kage stopped on a failed step -> mac:1'])
+})
+
+test('a finished Slack thread stays in Slack, and a failed one or a question in it still reaches the phone', () => {
+  const slack = { key: 'C0TEST:1.1', connector: 'slack' }, after = watch()
+  after(10, { threads: [chat('working', slack)] })
+  assert.deepEqual(after(60, { threads: [chat('quiet', { ...slack, replyAt: 90 })] }), [])
+  after(10, { threads: [chat('working', slack)] })
+  assert.deepEqual(after(60, { threads: [chat('quiet', { ...slack, failed: true })] }), ['Kage stopped on a failed step -> C0TEST:1.1'])
+})
+
+test('a muted chat stays quiet', () => {
+  const after = watch(), threads = [chat('working', { muted: true })], cards = [{ id: 'c1', key: 'mac:1' }]
+  after(10, { threads, cards })
+  assert.deepEqual(after(60, { threads: [chat('quiet', { muted: true, replyAt: 90 })], cards }), [])
+})
+
+test('a chat that ended because it asks something tells only the question', () => {
+  const after = watch()
+  after(10, { threads: [chat('working')] })
+  const asks = { threads: [chat('asking', { replyAt: 90 })], cards: [{ id: 'c1', key: 'mac:1' }] }
+  assert.deepEqual(after(60, asks), [])
+  assert.deepEqual(after(30, asks), ['Kage needs your yes -> mac:1'])
+})
+
+test('a message from the direct chat with Kage opens the main chat', () => {
+  const after = watch(), waiting = [{ when: 'x', thread: 'D0TEST:' }]
+  after(10, { waiting })
+  assert.deepEqual(after(30, { waiting }), ['Kage has a question -> dm'])
+})

@@ -12,6 +12,7 @@ export type { TalkAct, TalkEvent, TalkStep }
 export { readBrief, type AskBrief } from './ask-brief.ts'
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
+export { ALERT_SAYS } from './phone-alerts.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 export const MAX_ATTACHMENTS = 20
@@ -92,6 +93,7 @@ export type AppRoute =
   | { kind: 'upload'; key: string }
   | { kind: 'talk'; step: TalkStep; params: URLSearchParams }
   | { kind: 'phone'; verb: PhoneVerb | 'look' }
+  | { kind: 'alerts'; joins: boolean }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -263,6 +265,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
   if (pathname === '/api/phone' || pathname.startsWith('/api/phone/')) return phoneRoute(method, pathname)
+  if (pathname === '/api/alerts') return get || post ? { kind: 'alerts', joins: post } : wrongMethod
   if (pathname.startsWith('/api/talk/')) return post ? talkRoute(pathname.slice('/api/talk/'.length), searchParams) : wrongMethod
   if (pathname.startsWith('/api/run/')) {
     const run = APP_RUNS.find(r => r === pathname.slice('/api/run/'.length))
