@@ -5,6 +5,7 @@
 .name span { font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 .remove { width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--text-3); flex: none; margin-left: auto; }
 .remove:focus-visible { outline: 2px solid var(--text-2); outline-offset: 1px; }
+@media (pointer: coarse) { .remove { position: relative; } .remove::after { content: ''; position: absolute; inset: -8px; } }
 @media (hover: hover) and (pointer: fine) { .remove:hover { background: var(--fill-strong); color: var(--text); } }
 @keyframes pop { from { opacity: 0; scale: 0.96; translate: 0 4px; } }
 @media (prefers-reduced-motion: reduce) { .chip { animation: none; } }

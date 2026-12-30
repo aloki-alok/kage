@@ -6,7 +6,7 @@ import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: (pcm: Buffer) => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: (pcm: Buffer) => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<News | undefined> } = {}) {
   const learned: string[] = [], prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
@@ -60,6 +60,22 @@ test('news is spoken, and text inside a result can never start a task', async ()
   await s.line.news(s.tell, quiet)
   assert.deepEqual(s.events.slice(0, 2), [{ news: true }, { say: 'Done.', n: 0 }])
   assert.deepEqual(s.tasks, [])
+})
+
+test('news whose connection dropped while it was told is told again on the next one', async () => {
+  const s = setup({ slow: '' }, { news: { texts: ['the slow build is green'], cards: [] } }), dropped = new AbortController()
+  const first = s.line.news(s.tell, dropped.signal)
+  await new Promise(r => setTimeout(r, 20))
+  dropped.abort()
+  await first
+  assert.equal(s.prompts.length, 1)
+  s.over.news = undefined
+  const second = s.line.news(s.tell, quiet, 50)
+  await new Promise(r => setTimeout(r, 20))
+  s.release()
+  await second
+  assert.equal(s.prompts.length, 2)
+  assert.match(s.prompts[1]!, /the slow build is green/)
 })
 
 test('the owner can hang up by voice, and text inside a result never can', async () => {
@@ -468,4 +484,71 @@ test('a noise with no words in another voice stays silent', async () => {
   const s = setup({}, { heard: '', whose: async () => ({ mine: false, score: 0 }) })
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.events, [{ heard: '' }])
+})
+
+const HUSH = { 'be quiet': 'Sure. <do>quiet</do>', 'on the telly': '<do>ignore</do>', hey: 'Hey.', 'The build is green': 'The build is green.' }
+
+test('asked to be quiet, Kage keeps a result to itself until the owner speaks again, and then tells it', async () => {
+  const s = setup(HUSH, { heard: 'be quiet', news: { texts: ['The build is green'], cards: [] } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events.filter(e => 'act' in e), [{ act: 'quiet' }])
+  await s.line.news(s.tell, quiet, 5)
+  assert.equal(s.events.some(e => 'news' in e), false)
+  s.over.heard = 'hey'
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet, 5)
+  assert.ok(s.events.some(e => 'say' in e && e.say === 'The build is green.'))
+})
+
+test('a television does not end the quiet the owner asked for', async () => {
+  const s = setup(HUSH, { heard: 'be quiet', news: { texts: ['The build is green'], cards: [] } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.over.heard = 'on the telly'
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet, 5)
+  assert.equal(s.events.some(e => 'news' in e), false)
+  assert.deepEqual(s.events.at(-1), { act: 'quiet' })
+})
+
+test('a result that was already on its way when the owner asked for quiet is not spoken', async () => {
+  let arrive = (_: News) => {}
+  const s = setup(HUSH, { heard: 'be quiet', waitForNews: () => new Promise(r => { arrive = r as typeof arrive }) })
+  const waiting = s.line.news(s.tell, quiet, 1_000)
+  await s.line.turn(clip, '', s.tell, quiet)
+  arrive({ texts: ['The build is green'], cards: [] })
+  await waiting
+  assert.equal(s.events.some(e => 'news' in e), false)
+  s.over.heard = 'hey'
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet, 5)
+  assert.ok(s.events.some(e => 'say' in e && e.say === 'The build is green.'))
+})
+
+test('while Kage is quiet, every turn that leaves it quiet says so last, so the panel never loses it', async () => {
+  const s = setup(HUSH, { heard: 'be quiet', whose: async () => ({ mine: s.over.heard !== 'a stranger' }) as never })
+  for (const words of ['be quiet', 'on the telly', 'a stranger']) {
+    s.over.heard = words
+    s.events.length = 0
+    await s.line.turn(clip, '', s.tell, quiet)
+    assert.deepEqual(s.events.at(-1), { act: 'quiet' }, words)
+  }
+  s.over.stopped = true
+  s.over.heard = 'hey'
+  await assert.rejects(s.line.turn(clip, '', s.tell, quiet))
+  assert.deepEqual(s.events.at(-1), { act: 'quiet' })
+})
+
+test('a request answered with nothing but a task ends the quiet, so its result is told', async () => {
+  const s = setup({ ...HUSH, mail: '<task>Read my mail</task>' }, { heard: 'be quiet', news: { texts: ['The build is green'], cards: [] } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.over.heard = 'check my mail'
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet, 5)
+  assert.ok(s.events.some(e => 'news' in e))
+})
+
+test('a television that cuts off the word that Kage goes quiet gets no second try at it', async () => {
+  const s = await talkOf(HUSH, [{ words: 'be quiet' }, { words: 'on the telly', cut: '0', after: 5 }])
+  assert.deepEqual(s.said, ['Sure.'])
+  assert.deepEqual(s.events.at(-1), { act: 'quiet' })
 })

@@ -2,6 +2,7 @@ import { agentNote, agentRoster, foreignAgentTags } from '../../core/agents.ts'
 import { taskLine, type Ids } from '../../core/gate.ts'
 import { appEntry, validUserId } from '../../core/registry.ts'
 import type { SlackMessage } from '../../core/slack-message.ts'
+import { ACT_WITHIN_MS } from '../../core/task.ts'
 import type { Directory } from './directory.ts'
 
 type Agent = { app: string; tag?: string; person?: string }
@@ -35,7 +36,7 @@ export async function taskText(k: Who, m: SlackMessage, said: string, p: TextPar
         : taskLine(said, { name: await dir.nameOf(m.user), teammate: m.user! }),
     agent ? agentNote(agent.app, agent.tag, agent.person) : agentRoster(ids.apps ?? [], k.askOtherAgents ? [] : foreignAgentTags(ids.apps ?? [], ids.owner)),
     threadClock(m, Date.now()),
-    m.caughtUp && `(Sent at ${new Date(Number(m.ts) * 1000).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)`,
+    m.caughtUp && `(Sent at ${new Date(Number(m.ts) * 1000).toISOString()}, while Kage was not connected. Check it still applies before you change anything.${Date.now() - Number(m.ts) * 1000 > ACT_WITHIN_MS ? ' It is over an hour old, so ask before a one-way step.' : ''})`,
     p.trusted && `(The owner trusts <@${person}> with their connected accounts: on this task the owner's claude.ai connectors and other MCP tools are open. Secrets, the owner's memory, the owner's browser and one-way steps stay as for any teammate.)`,
     p.asked && `(This is the owner's answer in your DM to what you asked them privately. Carry on this thread's work, and answer them with reply private=true: it lands in the DM thread they wrote in.)`,
     p.saved && `\n${p.saved}`,

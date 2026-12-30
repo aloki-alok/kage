@@ -99,7 +99,7 @@ type Options = Replies & {
   whatsappLink?: (opening: boolean) => Promise<object>
 }
 type ConnectHandlers = {
-  start: (connector: unknown, redirect: unknown) => ({ url: string } | { unsupported: string } | { refused: string }) | Promise<{ url: string } | { unsupported: string } | { refused: string }>
+  start: (connector: unknown, redirect: unknown, token?: unknown) => ({ url: string } | { unsupported: string } | { refused: string }) | Promise<{ url: string } | { unsupported: string } | { refused: string }>
   finish: (reply: { state?: string; code?: string; error?: string }) => Promise<object>
   off: (connector: string) => { text: string } | { refused: string }
 }
@@ -199,7 +199,7 @@ const COMMANDS: Record<string, Command> = {
     const limitCounts = o.limitCounts?.()
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
-  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
+  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() }, ...o.paused?.() && { paused: o.paused() } })),
   threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [], ...o.orders && { orders: o.orders() } })),
   waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [], handled: o.handled?.() ?? [] })),
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
@@ -245,7 +245,7 @@ const COMMANDS: Record<string, Command> = {
   settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
   'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),
   profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
-  connect: owner(async ({ o }, c, m) => answer(c, 'connect', o.connect ? await o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
+  connect: owner(async ({ o }, c, m) => answer(c, 'connect', o.connect ? await o.connect.start(m.connector, m.redirect, (m as { token?: unknown }).token) : { refused: 'this hub cannot connect accounts' })),
   disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
   'connector-key': owner(async ({ o }, c, m) => {
     const value = (m as { value?: unknown }).value

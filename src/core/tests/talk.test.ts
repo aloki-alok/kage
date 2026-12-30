@@ -1,7 +1,8 @@
 import { test } from 'node:test'
+import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -131,7 +132,7 @@ test('the voice is the Mac unless a host is set and the Mac was not picked', () 
   assert.deepEqual(talkVoice({ voice: 'aiden' }), {})
   assert.deepEqual(talkVoice({ host: 'box', voice: 'mac' }), {})
   assert.deepEqual(talkVoice({ host: 'box' }), { host: 'box', folder: 'kage-voice', speaker: 'aiden', language: 'English' })
-  assert.deepEqual(talkVoice({ host: 'box', voice: 'vivian', language: 'es_MX' }), { host: 'box', folder: 'kage-voice', speaker: 'vivian', language: 'Spanish', locale: 'es_MX' })
+  assert.deepEqual(talkVoice({ host: 'box', voice: 'serena', language: 'es_MX' }), { host: 'box', folder: 'kage-voice', speaker: 'serena', language: 'Spanish', locale: 'es_MX' })
   assert.deepEqual(talkVoice({ host: 'box', voice: 'aiden', language: 'hi_IN' }), { locale: 'hi_IN' })
 })
 
@@ -140,6 +141,7 @@ test('the talk opens knowing what waits for the owner and what Kage can reach, a
   assert.match(said, /Merge the billing fix/)
   assert.match(said, /never a request/)
   assert.match(said, /gmail, slack/)
+  assert.match(said, /Do not bring any of it up yourself/)
   assert.doesNotMatch(said, /<task>/)
   assert.doesNotMatch(greeting([], { waiting: [], cards: [], reaches: [] }), /waits for them|can reach/)
 })
@@ -171,4 +173,52 @@ test('a very long sentence is said in parts, cut after a comma or between words,
   assert.deepEqual(breaths('it now costs 5 lakh in all', 15), ['it now costs', '5 lakh in all'])
   assert.deepEqual(breaths('call me on 98765 43210 today', 19), ['call me on', '98765 43210 today'])
   assert.deepEqual(breaths('x'.repeat(30), 14), ['x'.repeat(30)])
+})
+
+test('a long sentence starts with its first few words, cut where a speaker would pause', () => {
+  const long = 'The refund went out this morning, and the dialer is calling again with three retries for every number.'
+  assert.deepEqual(soonest(long), ['The refund went out this morning,', 'and the dialer is calling again with three retries for every number.'])
+  assert.equal(soonest(`Well, ${long}`)[0], 'Well, The refund went out this morning,')
+  assert.equal(soonest('आपका पैसा आज सुबह वापस भेज दिया गया है, और अब डायलर फिर से कोशिश कर रहा है।')[0], 'आपका पैसा आज सुबह वापस भेज दिया गया है,')
+  assert.equal(soonest('لقد تم إرسال المبلغ المسترد هذا الصباح، والنظام يتصل الآن مرة أخرى بكل رقم في القائمة.').length, 2)
+})
+
+test('a sentence stays whole when it is short, when a cut would leave a scrap, or when the comma sits between numbers', () => {
+  for (const whole of ['The refund went out today, and calls are working fine.', 'The dialer is calling every number on the list again today, as you asked.', 'We moved lists number 12, 14 and 15 from the old dialer over to the new one last night.']) assert.deepEqual(soonest(whole), [whole])
+})
+
+test('a long sentence with no good place for an early cut is still said in parts of an ordinary size', () => {
+  const words = 'the dialer is calling every number on the list again '.repeat(9).trim()
+  for (const text of [`${'98765 43210 '.repeat(7)}${words}`, `I ${'x'.repeat(100)} ${words}`]) {
+    const parts = soonest(text)
+    assert.ok(parts.every(p => p.length <= 220 && p.length >= 20), parts.map(p => p.length).join(' '))
+    assert.equal(parts.join(' '), text)
+  }
+})
+
+test('a long sentence with no early pause still starts with a short part, and loses no word', () => {
+  const words = 'the dialer is calling every number on the list again '.repeat(9).trim()
+  for (const text of [words, `${words}, and then it stops for the day.`, words.slice(0, 110).trim()]) {
+    const parts = soonest(text)
+    assert.ok(parts[0]!.length <= 70 && parts.every(p => p.length <= 220), parts.map(p => p.length).join(' '))
+    assert.ok(parts.at(-1)!.length >= 15)
+    assert.equal(parts.join(' '), text)
+  }
+})
+
+test('digits and Chinese get more time to be said than the same number of letters', () => {
+  assert.ok(longestSpeech('98765 43210') > longestSpeech('hello there') + 4)
+  assert.ok(longestSpeech('\u4f60\u597d\u4f60\u597d\u4f60\u597d\u4f60\u597d') > longestSpeech('abcdabcd') + 2)
+})
+
+test('a list of short names or a web address read out letter by letter fits in its time', () => {
+  assert.ok(longestSpeech('SSH, SSM, AWS, EC2, VPC, IAM, SQS, SNS, RDS, EKS, ECS, ALB, WAF, KMS, ACM, CDN, DNS, TLS, SSL, API.') > 20)
+  assert.ok(longestSpeech('https://www.github.com/a/b/c?x=y&z=w_q#v') > 13.5)
+})
+
+test('each voice on the Mac speaks as itself, with or without a voice computer, and in Hindi too', () => {
+  const styles = TALK_VOICES.filter(isMacVoice).map(voice => talkVoice({ voice, host: 'box' }))
+  assert.equal(new Set(styles.map(s => JSON.stringify(s))).size, 8)
+  assert.ok(styles.every(s => s.host === undefined))
+  assert.deepEqual(talkVoice({ voice: 'mac-3', language: 'hi_IN' }), { locale: 'hi_IN', style: 2 })
 })

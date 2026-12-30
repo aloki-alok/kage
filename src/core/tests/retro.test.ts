@@ -100,3 +100,10 @@ test('a post that names its job counts for that job wherever it was posted, and 
   assert.match(both, /bb in .*posted 0 times/)
   assert.doesNotMatch(both, /aa in/)
 })
+
+test('a schedule that posts in the app is counted, by its chat or by its job', () => {
+  const byChat = Array.from({ length: 30 }, (_, i) => post('mac:m1', now - i * HOUR, 'app')).join('')
+  assert.deepEqual(retro({ ...base, schedules: [sched('aa', 'mac:m1')], runs: runs('aa', 'mac:m1', 30), posted: byChat }), [])
+  const byJob = Array.from({ length: 30 }, (_, i) => tsvRow([at(now - i * HOUR), 'mac', `${i}`, 'app', 'DB:1.1', 'aa'])).join('')
+  assert.deepEqual(retro({ ...base, schedules: [sched('aa')], runs: runs('aa', 'C1:1.1', 30), posted: byJob }), [])
+})

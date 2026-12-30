@@ -114,18 +114,18 @@ const USUAL = { folder: 'kage-voice', model: 'sonnet', perHour: 300, keepWarm: 1
 test('voice settings apply to the next talk, so saving one never waits for a restart', () => {
   const t = setup()
   assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null, language: '', ...USUAL })
-  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc' }) as { saved: { applies: string }[] }
+  const saved = t.s.save({ talkVoice: 'serena', talkHost: 'my-pc' }) as { saved: { applies: string }[] }
   assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now'])
-  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc' })
+  assert.deepEqual(t.onDisk().talk, { voice: 'serena', host: 'my-pc' })
   const seen = t.s.read() as { talk: object; waiting: string[] }
-  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc', language: '', ...USUAL })
+  assert.deepEqual(seen.talk, { on: true, voice: 'serena', host: 'my-pc', language: '', ...USUAL })
   assert.deepEqual(seen.waiting, [])
   t.s.save({ talkLanguage: 'hi_IN' })
   assert.equal(t.onDisk().talk?.language, 'hi_IN')
   t.s.save({ talkLanguage: '' })
   assert.equal(t.onDisk().talk?.language, undefined)
   t.s.save({ talkHost: '' })
-  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null, language: '', ...USUAL })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'serena', host: null, language: '', ...USUAL })
 })
 
 test('every voice setting can be changed from the app, and emptying one brings back the usual value', () => {
@@ -139,7 +139,8 @@ test('every voice setting can be changed from the app, and emptying one brings b
 })
 
 test('voice is off where Kage does not run on a Mac, so the app shows no call button', () => {
-  assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
+  const onLinux = setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean; needsMac?: boolean } }
+  assert.deepEqual([onLinux.talk.on, onLinux.talk.needsMac], [false, true])
 })
 
 test('the settings say whether nobody has used this Kage yet', () => {

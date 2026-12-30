@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
 
@@ -32,6 +32,21 @@ async function tool(name: string, input: object) {
   keep('user', [{ type: 'tool_result', tool_use_id: id, content: result?.content?.[0]?.text ?? JSON.stringify(answer) }])
 }
 
+function usesATool() {
+  write({ type: 'assistant', parent_tool_use_id: null, session_id: session, uuid: randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${randomUUID().slice(0, 12)}`, name: 'Read', input: {} }] } })
+}
+
+function hitsTheLimit() {
+  write({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.ceil(Date.now() / 1000) + 3 }, session_id: session, uuid: randomUUID() })
+  write({ type: 'assistant', parent_tool_use_id: null, session_id: session, uuid: randomUUID(), error: 'rate_limit', message: { role: 'assistant', content: [] } })
+  return 'failed' as const
+}
+
+function cannotConnect() {
+  write({ type: 'assistant', parent_tool_use_id: null, session_id: session, uuid: randomUUID(), error: 'server_error', message: { role: 'assistant', content: [] } })
+  return 'failed' as const
+}
+
 async function turn(content: string) {
   const channel = /channel="([^"]*)"/.exec(content)?.[1] ?? '', thread_ts = /thread_ts="([^"]*)"/.exec(content)?.[1] ?? ''
   const reply = (text: string, more: object = {}) => tool('reply', { channel, thread_ts, text, ...more })
@@ -40,11 +55,41 @@ async function turn(content: string) {
     await tool('schedule', { cron: '* * * * *', recurring: false, prompt: 'SCHEDULE-FIRED say the reminder fired' })
     return reply('reminder set')
   }
+  if (content.includes('cut off by a restart')) return reply('resumed after the restart')
+  if (content.includes('PLEASE-HANG')) {
+    usesATool()
+    await reply('working on it')
+    return new Promise<void>(() => {})
+  }
+  if (content.includes('PLEASE-DIE')) {
+    if (existsSync(`${process.env.HOME}/died`)) return reply('came back')
+    writeFileSync(`${process.env.HOME}/died`, '')
+    usesATool()
+    await reply('about to stop')
+    process.exit(1)
+  }
+  if (content.includes('PLEASE-LIMIT')) {
+    usesATool()
+    await reply(content.includes('- posted:') ? 'saw what was posted' : 'posted part one')
+    return hitsTheLimit()
+  }
+  if (content.includes('PLEASE-DROP')) {
+    const dropped = `${process.env.HOME}/dropped-${thread_ts}`
+    if (existsSync(dropped) && content.includes('STAY-BUSY')) {
+      usesATool()
+      await reply('retrying now')
+      return new Promise<void>(() => {})
+    }
+    if (existsSync(dropped)) return reply('came back online')
+    writeFileSync(dropped, '')
+    return cannotConnect()
+  }
   if (content.includes('PLEASE-CARD')) {
     const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'git push --force origin main' }, tool_use_id: `toolu_${randomUUID().slice(0, 12)}` })
     return reply(`card answered ${answer.behavior}`)
   }
-  if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', options: ['Red', 'Blue'] })
+  if (content.includes('PLEASE-HOLD')) await new Promise(done => setTimeout(done, 5000))
+  if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', brief: { about: 'The colour of the test button.', now: 'Two colours fit.', pick: 'Red, because it is easier to see.' }, options: ['Red', 'Blue'] })
   return reply(`echo: ${/say [a-z ]+[a-z]/.exec(content)?.[0] ?? 'ok'}`)
 }
 
@@ -57,8 +102,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   const content = typeof m.message!.content === 'string' ? m.message!.content : JSON.stringify(m.message!.content)
   keep('user', content)
   queue = queue.then(async () => {
-    await turn(content)
-    write({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: session, uuid: randomUUID(), total_cost_usd: 0, num_turns: 1, duration_ms: 1, duration_api_ms: 1, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [] })
+    const failed = await turn(content) === 'failed'
+    write({ type: 'result', subtype: 'success', is_error: failed, result: 'done', session_id: session, uuid: randomUUID(), total_cost_usd: Number(/BILL-(\d+)/.exec(content)?.[1] ?? 0), num_turns: 1, duration_ms: 1, duration_api_ms: 1, usage: { input_tokens: 1000, output_tokens: 1 }, modelUsage: {}, permission_denials: [] })
   }).catch(e => { process.stderr.write(`fake claude: ${(e as Error).stack}\n`) })
 })
 process.stdin.on('end', () => process.exit(0))

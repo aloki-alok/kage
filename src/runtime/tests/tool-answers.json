@@ -1,0 +1,952 @@
+{
+  "words": {
+    "voice call": "<tool> is not allowed on a voice call: anyone may be talking. Answer from what you know, or say you will check with the owner.",
+    "agent task": "<tool> is not allowed on an agent's task: it may only read and answer. Say in the thread what it would need, and that a person has to ask for it.",
+    "answers only": "This task may only answer: no card goes to the owner.",
+    "guest task": "<tool> is not allowed here: the person who wrote is not one of the owner's people, so this task may only reply. If the answer needs more, ask the owner with reply private=true and waiting_on set to owner.",
+    "never for a kagelet": "A kagelet never holds <tool>, whatever its grant says. Put what you needed in the needs of your report: your manager asks the owner.",
+    "kagelet cannot approve": "A kagelet approves nothing. Put what you needed and why in the needs of your report: your manager decides.",
+    "private data": "<tool> reads the owner's private data, and this task did not come from the owner. Reply that this needs the owner, and stop.",
+    "db_read not granted": "db_read is outside this kagelet's grant. Put what you needed in the needs of your report: your manager decides.",
+    "handed work only": "You run only when work is handed to you, so you post nowhere. Put the whole text in the output of your report: it is checked, then goes back to the chat that asked.",
+    "chat Kage carries on": "refused: you carry on this conversation for the owner, so only reply posts here, in words. For anything else, tell the owner with reply private=true",
+    "outside no grant": "<tool> is outside this kagelet's grant (no tools). Put what you needed in the needs of your report: your manager decides.",
+    "not shared": "<tool> is not among the tools the owner shares with other people's tasks (sharedTools). Reply that this needs the owner, and stop.",
+    "outside named grant": "<tool> is outside this kagelet's grant (mcp__mail__send, mcp__kage__browser_tabs, db_read, WebFetch). Put what you needed in the needs of your report: your manager decides.",
+    "outside grant of all": "<tool> is outside this kagelet's grant (all). Put what you needed in the needs of your report: your manager decides.",
+    "Slack only through Kage": "<tool> posts as the owner with no sign of Kage. Use the reply tool for this thread, message_people to tell someone else, or post_as_owner for a place the owner named.",
+    "owner account": "<tool> acts as the owner's own account, so only the owner's task may use it. Do the task with your other tools, or reply that this part needs the owner.",
+    "http only": "A kagelet fetches only http and https addresses."
+  },
+  "groups": [
+  {
+    "tools": ["mcp__kage__app_do", "mcp__kage__app_look", "mcp__kage__manage_kagelet", "mcp__kage__sms_campaign", "mcp__kage__tell_kagelet", "mcp__kage__manage_kagelet {\"action\":\"retire\"}", "mcp__kage__manage_kagelet {\"action\":\"pause\"}", "mcp__kage__manage_kagelet {\"action\":\"Save\"}"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__away", "mcp__kage__back", "mcp__kage__log_prod_write", "mcp__kage__move_job", "mcp__kage__restore_job", "mcp__kage__shadow_verdict", "mcp__kage__tune_job", "mcp__kage__waiting"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__browser_click", "mcp__kage__browser_navigate", "mcp__kage__browser_press_key", "mcp__kage__browser_read", "mcp__kage__browser_snapshot", "mcp__kage__browser_tabs", "mcp__kage__browser_take_screenshot", "mcp__kage__browser_type", "mcp__kage__computer_act", "mcp__kage__computer_look", "mcp__kage__computer_record"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "dream"],
+      "not offered | let through | runs": ["trusted"],
+      "not offered | refused: {private data} | runs": ["teammate", "teammate's job"],
+      "offered | refused: {private data} | runs": ["voice"],
+      "not offered | refused: {agent task} | runs": ["agent"],
+      "not offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{private data}": ["pane, teammate", "pane, voice", "pane, no sender"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__calendar_upcoming", "mcp__kage__gmail_read", "mcp__kage__gmail_search"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "dream"],
+      "not offered | let through | needs a card": ["trusted"],
+      "not offered | refused: {private data} | needs a card": ["teammate", "teammate's job"],
+      "offered | refused: {private data} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{private data}": ["pane, teammate", "pane, voice", "pane, no sender"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__db_read"],
+    "answers": {
+      "offered, read only | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, named tools", "dream"],
+      "offered, read only | refused: {voice call} | runs": ["voice"],
+      "offered, read only | refused: {agent task} | runs": ["agent"],
+      "offered, read only | refused: {guest task} | runs": ["guest"],
+      "offered, read only | refused: {db_read not granted} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, all tools", "kagelet, handed work only"],
+      "not offered | refused: {db_read not granted} | no card: {kagelet cannot approve}": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__delete_message"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "dream", "kagelet's dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__dream_lessons"],
+    "answers": {
+      "not offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job"],
+      "not offered | refused: {voice call} | runs": ["voice"],
+      "not offered | refused: {agent task} | runs": ["agent"],
+      "not offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "offered | let through | runs": ["dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__edit_canvas"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "dream", "kagelet's dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {handed work only} | no card: {kagelet cannot approve}": ["kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__edit_message"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "agent", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "dream", "kagelet's dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {handed work only} | no card: {kagelet cannot approve}": ["kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, agent", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__flag_knowledge", "mcp__kage__phone", "mcp__kage__report_issue"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "not offered | let through | runs": ["dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__follow_thread"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__kagelets", "mcp__kage__last_roundup", "mcp__kage__meeting_join", "mcp__kage__review_kagelet_memory", "mcp__kage__manage_kagelet {\"action\":\"save\"}", "mcp__kage__manage_kagelet {\"action\":\"revoke\"}"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__link_issue"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__make_canvas"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "dream", "kagelet's dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {handed work only} | no card: {kagelet cannot approve}": ["kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__approve_script", "mcp__kage__mark_handled", "mcp__kage__schedules", "mcp__kage__set_model", "mcp__kage__unschedule"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__message_kagelet"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "offered | let through | runs": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools"],
+      "not offered | refused: {handed work only} | no card: {kagelet cannot approve}": ["kagelet, handed work only"],
+      "not offered | let through | runs": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__message_people"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate"],
+      "open": ["where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__owner_profile"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__post_as_kage"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | needs a card": ["owner, no Slack"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__post_as_owner"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__propose_memory"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | let through | runs": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only"],
+      "offered | let through | runs": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__reply"],
+    "answers": {
+      "offered, loaded first | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "voice", "agent", "guest", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "dream", "kagelet's dream"],
+      "offered | refused: {handed work only} | no card: {kagelet cannot approve}": ["kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, voice", "pane, agent", "pane, guest", "pane, no sender"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__report"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "offered | let through | runs": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only"],
+      "not offered | let through | runs": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__schedule", "mcp__kage__schedule {\"hook\":\"true\"}", "mcp__kage__schedule {\"on_channel\":null}"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__send_file"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__set_setting"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__slack_read", "mcp__kage__slack_search"],
+    "answers": {
+      "offered, read only | let through | runs": ["owner", "owner's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack", "trusted"],
+      "offered, loaded first, read only | let through | runs": ["owner on a call"],
+      "not offered | refused: {private data} | runs": ["teammate", "teammate's job"],
+      "offered, loaded first, read only | refused: {private data} | runs": ["voice"],
+      "not offered | refused: {agent task} | runs": ["agent"],
+      "not offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{private data}": ["pane, teammate", "pane, voice", "pane, no sender"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__take_over_chat"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__app_do", "mcp__plugin_kage_kage__app_look", "mcp__plugin_kage_kage__approve_script", "mcp__plugin_kage_kage__away", "mcp__plugin_kage_kage__back", "mcp__plugin_kage_kage__db_read", "mcp__plugin_kage_kage__delete_message", "mcp__plugin_kage_kage__dream_lessons", "mcp__plugin_kage_kage__flag_knowledge", "mcp__plugin_kage_kage__follow_thread", "mcp__plugin_kage_kage__kagelets", "mcp__plugin_kage_kage__last_roundup", "mcp__plugin_kage_kage__link_issue", "mcp__plugin_kage_kage__log_prod_write", "mcp__plugin_kage_kage__manage_kagelet", "mcp__plugin_kage_kage__mark_handled", "mcp__plugin_kage_kage__meeting_join", "mcp__plugin_kage_kage__message_kagelet", "mcp__plugin_kage_kage__move_job", "mcp__plugin_kage_kage__owner_profile", "mcp__plugin_kage_kage__phone", "mcp__plugin_kage_kage__propose_memory", "mcp__plugin_kage_kage__report", "mcp__plugin_kage_kage__report_issue", "mcp__plugin_kage_kage__restore_job", "mcp__plugin_kage_kage__review_kagelet_memory", "mcp__plugin_kage_kage__schedule", "mcp__plugin_kage_kage__schedules", "mcp__plugin_kage_kage__set_model", "mcp__plugin_kage_kage__set_setting", "mcp__plugin_kage_kage__shadow_verdict", "mcp__plugin_kage_kage__sms_campaign", "mcp__plugin_kage_kage__tell_kagelet", "mcp__plugin_kage_kage__tune_job", "mcp__plugin_kage_kage__unschedule", "mcp__plugin_kage_kage__waiting", "mcp__plugin_kage_kage__manage_kagelet {\"action\":\"save\"}", "mcp__plugin_kage_kage__schedule {\"hook\":true}", "mcp__kage__new_tool", "mcp__kage__slack_search_all", "mcp__kage__slack_reads", "mcp__kage__slack_send", "mcp__kage__slack_draft", "mcp__kage__my_slack_read", "mcp__kage__replying", "mcp__kage__a_reply", "mcp__kage__reply_all", "mcp__kage__reply__x", "mcp__kage__REPLY", "mcp__kage__SET_SETTING", "mcp__kage__constructor", "mcp__kage__toString", "mcp__kage__hasOwnProperty", "mcp__kage____proto__", "mcp__kage__", "mcp__kage__ reply", "mcp__kage__reply ", "mcp__kage__reply\n", "mcp__plugin_kage_kage__new_tool", "mcp__plugin_kage_kage__constructor"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__browser_click", "mcp__plugin_kage_kage__browser_navigate", "mcp__plugin_kage_kage__browser_press_key", "mcp__plugin_kage_kage__browser_read", "mcp__plugin_kage_kage__browser_snapshot", "mcp__plugin_kage_kage__browser_tabs", "mcp__plugin_kage_kage__browser_take_screenshot", "mcp__plugin_kage_kage__browser_type", "mcp__plugin_kage_kage__calendar_upcoming", "mcp__plugin_kage_kage__computer_act", "mcp__plugin_kage_kage__computer_look", "mcp__plugin_kage_kage__computer_record", "mcp__plugin_kage_kage__gmail_read", "mcp__plugin_kage_kage__gmail_search", "mcp__plugin_kage_kage__slack_read", "mcp__plugin_kage_kage__slack_search", "mcp__kage__browser_new", "mcp__kage__computer_new", "mcp__kage__gmail_send", "mcp__kage__google_drive_new", "mcp__kage__google_calendar_new", "mcp__kage__calendar_upcoming_new", "mcp__kage__granola_new", "mcp__kage__fireflies_new", "mcp__kage__kage_slack_read", "mcp__kage__Slack_Read", "mcp__kage__Browser_Tabs", "mcp__plugin_kage_kage__browser_new", "mcp__kage_slack_read"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {private data} | needs a card": ["teammate", "teammate's job", "voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{private data}": ["pane, teammate", "pane, voice", "pane, no sender"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__edit_canvas", "mcp__plugin_kage_kage__make_canvas", "mcp__plugin_kage_kage__post_as_kage", "mcp__plugin_kage_kage__post_as_owner", "mcp__plugin_kage_kage__send_file", "mcp__kage__send_message", "mcp__kage__new_send_message", "mcp__kage__add_reaction", "mcp__kage__new_add_reaction"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__edit_message"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | let through | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, agent", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__message_people", "mcp__plugin_kage_kage__take_over_chat", "mcp__kage__x__reply", "mcp__kage___reply"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__plugin_kage_kage__reply"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "voice", "dream"],
+      "not offered | let through | no card: {answers only}": ["agent", "guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, voice", "pane, agent", "pane, guest", "pane, no sender"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["app_do", "app_look", "approve_script", "away", "back", "browser_click", "browser_navigate", "browser_press_key", "browser_read", "browser_snapshot", "browser_tabs", "browser_take_screenshot", "browser_type", "calendar_upcoming", "computer_act", "computer_look", "computer_record", "delete_message", "dream_lessons", "edit_canvas", "edit_message", "flag_knowledge", "follow_thread", "gmail_read", "gmail_search", "kagelets", "last_roundup", "link_issue", "log_prod_write", "make_canvas", "manage_kagelet", "mark_handled", "meeting_join", "message_kagelet", "message_people", "move_job", "owner_profile", "phone", "post_as_kage", "post_as_owner", "propose_memory", "reply", "report", "report_issue", "restore_job", "review_kagelet_memory", "schedule", "schedules", "send_file", "set_model", "set_setting", "shadow_verdict", "slack_read", "slack_search", "sms_campaign", "take_over_chat", "tell_kagelet", "tune_job", "unschedule", "waiting", "MCP__kage__reply", "constructor", "__proto__", "toString", "Task", "Bash", "Write"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet's dream"],
+      "not offered | let through | runs": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["db_read", "WebFetch {\"url\":\"https://x.test\"}"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | let through | runs": ["kagelet, named tools", "kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__schedule {\"hook\":true}", "mcp__kage__schedule {\"on_channel\":{\"channel\":\"C0TEST1\"}}"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "dream"],
+      "offered | let through | needs a card": ["trusted", "teammate", "teammate's job"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "{chat Kage carries on}": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__take_over_chat {\"stop\":true}"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__post_as_owner {\"channel_id\":\"UOWNER\"}"],
+    "answers": {
+      "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | runs": ["owner, no Slack"],
+      "offered | refused: {voice call} | runs": ["voice"],
+      "offered | refused: {agent task} | runs": ["agent"],
+      "offered | refused: {guest task} | runs": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage__post_as_kage {\"to\":\"UOWNER\"}"],
+    "answers": {
+      "offered | let through | needs a card": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | let through | needs a card": ["owner, no Slack"],
+      "offered | refused: {voice call} | needs a card": ["voice"],
+      "offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__kage_reply", "mcp__kageslack_read", "mcp__", "mcp__x"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__KAGE__reply", "mcp__kage2__reply", "mcp__my_kage__reply", "mcp__other__reply", "mcp__other__take_over_chat"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__other__edit_message", "mcp__other__edit_canvas", "mcp__other__add_reaction"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__other__browser_tabs", "mcp__other__slack_read", "mcp__other__slack_search", "mcp__other__kage_slack_read_all", "mcp__other__app_look", "mcp__slack__post_draft", "mcp__slack__search"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__other_kage__slack_search", "mcp__other__kage_slack_read", "mcp__other_kage__browser_new", "mcp__other_kage__gmail_search", "mcp__claude_ai_Gmail__search_threads", "mcp__gmail__send", "mcp__google_drive__read", "mcp__granola__list", "mcp__fireflies__list", "mcp__shared__gmail_read"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {private data} | needs a card": ["teammate", "teammate's job", "voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{private data}": ["pane, teammate", "pane, voice", "pane, no sender"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__slack__send_message"],
+    "answers": {
+      "not offered | refused: {Slack only through Kage} | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "{Slack only through Kage}": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__claude_ai_Slack__slack_send_message"],
+    "answers": {
+      "not offered | refused: {Slack only through Kage} | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {owner account} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "{Slack only through Kage}": ["pane, owner", "pane, trusted"],
+      "{owner account}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "a post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__claude_ai_Linear__list"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {owner account} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{owner account}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__mail__send"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "dream"],
+      "not offered | refused: {not shared} | needs a card": ["teammate", "teammate's job"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | let through | runs": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted"],
+      "{not shared}": ["pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__shared__read", "mcp__shared__slack_read"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["mcp__shared__reply"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | refused: {outside grant of all} | no card: {kagelet cannot approve}": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "an answer": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["Read", "Grep", "Glob", "TodoWrite"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | let through | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet's dream"],
+      "not offered | let through | runs": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, agent", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["ToolSearch"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "voice", "dream"],
+      "not offered | let through | no card: {answers only}": ["agent", "guest"],
+      "not offered | let through | runs": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, voice", "pane, agent", "pane, guest", "pane, no sender"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["WebFetch"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {http only} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
+    "tools": ["WebSearch"],
+    "answers": {
+      "not offered | let through | needs a card": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "dream"],
+      "not offered | refused: {voice call} | needs a card": ["voice"],
+      "not offered | refused: {agent task} | no card: {answers only}": ["agent"],
+      "not offered | refused: {guest task} | no card: {answers only}": ["guest"],
+      "not offered | refused: {outside no grant} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet's dream"],
+      "not offered | refused: {outside named grant} | no card: {kagelet cannot approve}": ["kagelet, named tools"],
+      "not offered | let through | runs": ["kagelet, all tools", "kagelet, handed work only"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  }
+  ]
+}

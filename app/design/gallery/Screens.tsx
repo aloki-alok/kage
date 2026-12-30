@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { actions, show } from './navigate.ts';
 import { Icon } from '../Icon.tsx';
 import { Frame, type Edge } from '../Frame.tsx';
 import { readSide, type Side } from '../side-width.ts';
@@ -17,7 +18,7 @@ import { toRow } from './rows.ts';
 import { Attachments, Markdown } from '../Chat.tsx';
 import { chartShot, fakeFile, reportPdf } from './pictures.ts';
 
-export type ScreenName = 'main' | 'thread' | 'loading' | 'empty' | 'failed' | 'many' | 'files';
+export type ScreenName = 'main' | 'thread' | 'loading' | 'empty' | 'failed' | 'many' | 'files' | 'jobs';
 const none = () => undefined;
 
 function MainChat() {
@@ -31,6 +32,24 @@ function MainChat() {
         <p>Raising the retry budget to 3 fixes it. The change needs the production dialer to restart.</p>
         <DecisionStack decisions={chosen ? [] : [{ id: 'restart', question: 'Restart the production dialer with 3 retries?', from: 'Kage', icon: 'words', accent: 'ember', detail: 'This can’t be undone: the 41 calls in progress drop when it restarts.', answers: [{ label: 'Restart now' }, { label: 'Tonight at 22:00' }, { label: 'Not now' }], onAnswer: setChosen }]} done={chosen ? [{ id: 'restart', text: `You answered “${chosen}”` }] : []} />
       </KageTurn>
+    </>
+  );
+}
+
+function TwoJobsChat() {
+  const [chosen, setChosen] = useState<string>();
+  const question = 'Roll staging back to yesterday’s build?';
+  return (
+    <>
+      <OwnerTurn>Find out why the refund for order 88213 came back twice, and keep an eye on the staging deploy.</OwnerTurn>
+      <KageTurn>
+        <p>On both. You don’t need to wait here.</p>
+      </KageTurn>
+      <KageTurn>
+        <StepsLine summary="Read the order and 2 refund events" took="9 s" steps={runSteps} />
+        <p>The customer got one refund and two emails. Stripe sent the same event twice. The fix is ready for your review.</p>
+      </KageTurn>
+      <DecisionStack decisions={chosen ? [] : [{ id: 'roll', question, from: 'Staging deploy', icon: 'words', accent: 'ember', detail: 'Staging has been red since the migration at 11:20. Yesterday’s build passed every check.', answers: [{ label: 'Roll it back' }, { label: 'Leave it' }], onAnswer: setChosen }]} done={chosen ? [{ id: 'roll', text: `You answered “${chosen}”` }] : []} />
     </>
   );
 }
@@ -76,6 +95,7 @@ function ThreadChat() {
 }
 
 const SCREENS: Record<ScreenName, { list: ListState; current?: string; title?: string; body: ReactNode; problem?: boolean }> = {
+  jobs: { list: { kind: 'ready', rows: recentRows.map(toRow) }, body: <TwoJobsChat /> },
   main: { list: { kind: 'ready', rows: recentRows.map(toRow) }, body: <MainChat /> },
   thread: { list: { kind: 'ready', rows: recentRows.map(toRow) }, current: 'r1', title: 'Refund for order 88213 came back twice', body: <ThreadChat /> },
   loading: { list: { kind: 'loading' }, body: <TurnSkeleton /> },
@@ -100,14 +120,14 @@ export function Screen({ name }: { name: ScreenName }) {
   const [draft, setDraft] = useState('');
   const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42], sending: true } } : {});
   const side = useSide();
-  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
-  const owner = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} />;
+  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" count={name === 'main' || name === 'jobs' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={() => show('home')} />;
+  const owner = <OwnerRow name="Sam Rivera" onSettings={() => show('settings')} onConnectors={actions.onConnectors} />;
   return (
     <TooltipProvider>
-      <Frame sideOpen={side.open} onSideClose={side.hide} edge={side.edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>
-        <ChatHead {...(screen.title ? { title: screen.title, onDetails: none } : { title: 'Kage' })} lead={side.lead} tools={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />
+      <Frame sideOpen={side.open} onSideClose={side.hide} edge={side.edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." {...actions} onRetry={none} />}>
+        <ChatHead {...(screen.title ? { title: screen.title, onDetails: () => show('details-chat') } : { title: 'Kage', icon: 'kage' as const, onDetails: () => show('details-inbox') })} lead={side.lead} tools={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />
         <Column busy={name === 'loading'}>{screen.body}</Column>
-        <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={none} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>
+        <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={() => setDraft('')} onTalk={actions.onTalk} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>
       </Frame>
     </TooltipProvider>
   );

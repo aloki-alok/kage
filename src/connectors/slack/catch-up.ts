@@ -3,7 +3,7 @@ import { agentTag, SIDE_RE, type SlackMessage } from '../../core/slack-message.t
 import { saidAlways, saidUnderCard } from '../../core/yes-words.ts'
 import { tsAfter } from '../../core/thread-delta.ts'
 import { ownerLines } from '../../core/messages.ts'
-import { ACT_WITHIN_MS } from '../../core/task.ts'
+import { ACT_WITHIN_MS, OWNER_DM_WITHIN_MS } from '../../core/task.ts'
 import { log } from '../../runtime/log.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
 import { dmSince, tagsSince, NEEDS_PERSON, slackCode, sourceOf, type Found, type Read, type Reader } from './missed-read.ts'
@@ -14,6 +14,7 @@ const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
 const LONGEST_BACKOFF_MS = 60 * 60_000
 const LINKS = 20
+const STOP = /^stop(?: now)?[\s.!]*$/i
 const COMMAND = /^(?:stop(?: now)?|status)[\s.!]*$/i
 
 type Options = Reader & {
@@ -28,24 +29,30 @@ const markOf = (s: Source) => `slack-heard-up-to:${s.name}`
 const toldBlocked = (s: Source) => `slack-catch-up-blocked:${s.name}`
 const toldPartial = (s: Source) => `slack-catch-up-partial:${s.name}`
 
+const bareText = (o: Options, m: SlackMessage) => (m.text ?? '').replace(agentTag(o.ids.bot, o.ids.name), '').trim().replace(SIDE_RE, '').replace(/^[,:\s]+/, '')
+
 function verdictOf(o: Options, m: SlackMessage): 'run' | 'tell' | 'skip' {
   const t = classify(m, o.ids, o.card(m))
   if (t.kind === 'drop') return 'skip'
-  const bare = (m.text ?? '').replace(agentTag(o.ids.bot, o.ids.name), '').trim().replace(SIDE_RE, '').replace(/^[,:\s]+/, '')
+  const bare = bareText(o, m)
   return t.kind !== 'task' || COMMAND.test(bare) || saidUnderCard(bare) || saidAlways(bare) ? 'tell' : 'run'
 }
 
 const linkOf = (o: Options, f: Found): Promise<string> => f.link ? Promise.resolve(f.link)
   : o.bot.chat.getPermalink({ channel: f.message.channel, message_ts: f.message.ts }).then(r => r.permalink ?? '', e => { log('slack catch-up got no link for a message', slackCode(e) ?? e); return '' })
 
+const actWithin = (o: Options, m: SlackMessage) => m.channel === o.ids.botDm && m.user === o.ids.owner ? OWNER_DM_WITHIN_MS : ACT_WITHIN_MS
+
 async function act(o: Options, found: Found[]): Promise<Found[]> {
   const once = new Map(found.toReversed().map(f => [sourceOf(f.message), f]))
   const missed: Found[] = []
+  const stops = [...once.values()].map(f => f.message).filter(m => m.user === o.ids.owner && STOP.test(bareText(o, m)))
+  const stopped = (m: SlackMessage) => stops.some(s => s.channel === m.channel && m.user === s.user && tsAfter(s.ts, m.ts))
   for (const f of [...once.values()].sort((a, b) => tsAfter(a.message.ts, b.message.ts) ? 1 : -1)) {
     if (o.hub.has(sourceOf(f.message))) continue
     const verdict = f.unread ? 'tell' : verdictOf(o, f.message)
     if (verdict === 'skip') continue
-    if (verdict === 'run' && !f.answered && Date.now() - Number(f.message.ts) * 1000 <= ACT_WITHIN_MS) await o.run({ ...f.message, caughtUp: true })
+    if (verdict === 'run' && !f.answered && !stopped(f.message) && Date.now() - Number(f.message.ts) * 1000 <= actWithin(o, f.message)) await o.run({ ...f.message, caughtUp: true })
     else missed.push(f)
   }
   if (once.size) log(`slack catch-up: ${once.size} found, ${missed.length} left for the owner`)

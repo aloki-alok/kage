@@ -1,10 +1,11 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentReadRefusal, certFileEnv, configRefusal, dreamNoteRefusal, privateReadRefusal, protectConfig, ownerMemoryRefusal, toolRefusal } from '../path-guards.ts'
+import { kageWriteRefusal } from '../kage-command-guard.ts'
 
 describe("the owner's memory takes only people notes", () => {
   const MEM = '/home/o/.claude/projects/-home-o/memory'
@@ -113,6 +114,9 @@ describe("the token file on a task the owner did not send (#117)", () => {
       no('Bash', { command: 'source ~/.config/kage/env && curl ...' }, s)
       no('Read', { file_path: ENV }, s)
       no('Read', { file_path: '/home/o/.config/kage/secrets.json' }, s)
+      no('Read', { file_path: '/home/o/.config/kage/oauth-apps.json' }, s)
+      no('Bash', { command: 'cat .config/kage/oauth-apps.json' }, s)
+      no('Bash', { command: 'cd ~/.config/kage && cat oauth-apps.json' }, s)
       no('Read', { file_path: '~/.config/kage/env.imported-20261114T101500Z' }, s)
       no('Bash', { command: 'grep slack .config/kage/secrets.json' }, s)
       no('Bash', { command: 'cat ~/.config/kage/files/../secrets.json' }, s)
@@ -195,7 +199,7 @@ describe('harness.sandbox: off by default, the file rules stay', () => {
   })
   test('the token files stay closed to the file tools with the sandbox off', () => {
     const w = protectConfig(`${dir}/env`, dir, '/home/o')
-    for (const n of ['secrets.json', 'session.env']) assert.ok(w.permissions.deny.includes(`Read(/${realpathSync(dir)}/${n})`), n)
+    for (const n of ['secrets.json', 'oauth-apps.json', 'session.env']) assert.ok(w.permissions.deny.includes(`Read(/${realpathSync(dir)}/${n})`), n)
   })
   test('on, it is the wall every session had before', () => {
     assert.equal(protectConfig(`${dir}/env`, dir, '/home/o', true).sandbox?.enabled, true)
@@ -453,6 +457,113 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
   })
 })
 
+const SHELL_GATE = /KAGE_CLAUDE[^\n]*?(?:\bdie |\bthen\n\s*die )/
+const gatedFiles = (sources: Record<string, string>) => Object.keys(sources).filter(f => /\bownerOnly\(|KAGE_CLAUDE/.test(sources[f]!))
+function gatedForms(setup: string, files: string[]) {
+  const bodies = [...setup.matchAll(/^(\w+)\(\) \{(.*\}$|[\s\S]*?^\})/gm)].map(m => [m[1]!, m[2]!] as const)
+  const fns = new Set(bodies.filter(([, body]) => SHELL_GATE.test(body)).map(([name]) => name))
+  const calls = (text: string) => [...fns].some(fn => new RegExp(`\\b${fn}\\b`).test(text))
+  for (let grew = true; grew;) { grew = false; for (const [name, body] of bodies) if (!fns.has(name) && calls(body)) { fns.add(name); grew = true } }
+  const lines = setup.slice(setup.lastIndexOf('case "${1:-}" in')).split('\n')
+  let verb = ''
+  return lines.flatMap((line, i) => {
+    verb = /^  ([a-z-]+)\)/.exec(line)?.[1] ?? verb
+    const subs = /^      ([a-z|-]+)\)/.exec(line)?.[1]?.split('|') ?? ['']
+    const gated = [...line.matchAll(/node src\/cli\/([\w-]+\.ts)/g)].some(m => files.includes(m[1]!)) || calls(line) || SHELL_GATE.test(`${line}\n${lines[i + 1] ?? ''}`)
+    return gated ? subs.map(sub => ({ verb, sub })) : []
+  })
+}
+
+test('the search for owner-only commands reads a gate written as a block, and one that only setup.sh has', () => {
+  assert.deepEqual(gatedFiles({ 'a.ts': 'if (process.env.KAGE_CLAUDE) {\n  die(\'no\')\n}', 'b.ts': 'ownerOnly(\'no\')', 'c.ts': 'console.log(1)' }), ['a.ts', 'b.ts'])
+  const setup = ['guard() {', '  if [[ -n "${KAGE_CLAUDE:-}" ]]; then', '    die "no"', '  fi', '}', 'cmd_wipe() { guard; rm x; }', 'case "${1:-}" in', '  wipe) cmd_wipe ;;', '  drop) [[ -z "${KAGE_CLAUDE:-}" ]] || die "no"; rm y ;;', '  burn)', '    if [[ -n "${KAGE_CLAUDE:-}" ]]; then', '      die "no"', '    fi ;;', '  look) cat z ;;', 'esac'].join('\n')
+  assert.deepEqual(gatedForms(setup, []).map(f => f.verb), ['wipe', 'drop', 'burn'])
+})
+
+describe('a kage command that checks for the owner is refused in a session shell', () => {
+  const root = new URL('../../../', import.meta.url)
+  const g = { ownerMemory: '/home/o/.claude/projects/-home-o/memory', envFile: '/home/o/.config/kage/env' }
+  const refused = (command: string, sender = 'owner') => /owner's own terminal/.test(toolRefusal('Bash', { command }, sender, g) ?? '')
+  const open = ['schedule view', 'trust list', 'trust asks', 'kagelet archive', 'kagelet restore', 'person list', 'kagelet list']
+  const read = (file: string) => readFileSync(new URL(file, root), 'utf8')
+  const sources = () => Object.fromEntries(readdirSync(new URL('src/cli/', root)).filter(f => f.endsWith('.ts') && f !== 'hub-ask.ts').map(f => [f, read(`src/cli/${f}`)]))
+  const gated = gatedFiles(sources())
+  const forms = () => gatedForms(read('setup.sh'), gated)
+  test('every such command in setup.sh, and every new action of its verb, for the owner and a teammate', () => {
+    assert.ok(gated.length >= 8 && forms().length >= 17, `${gated} ${forms().length}`)
+    for (const { verb, sub } of forms()) for (const sender of ['owner', 'teammate']) {
+      const command = ['kage', verb, sub || 'a-new-action', 'x'].filter(Boolean).join(' ')
+      if (!open.includes(`${verb} ${sub}`)) assert.ok(refused(command, sender), `${sender}: ${command}`)
+    }
+  })
+  test('every such file run with node', () => {
+    for (const file of gated) assert.ok(refused(`node ~/kage/src/cli/${file} add x`), file)
+  })
+  test('trust add, a kagelet run, pause or resume and the old start form, with flags or an env prefix', () => {
+    for (const c of ['kage trust add UTEST1 repo-read acme/app', 'KAGE_CLAUDE= kage trust add UTEST1 repo-read acme/app', 'env -u KAGE_CLAUDE ~/kage/setup.sh trust add UTEST1 repo-read acme/app', 'kage trust --json add UTEST1 repo-read acme/app', 'node ~/kage/src/cli/trust.ts add UTEST1 repo-read acme/app', 'kage kagelet run triage', 'kage kagelet pause triage', 'kage kagelet resume triage', 'kage start triage'])
+      assert.ok(refused(c), c)
+  })
+  test('the reads and the plain start still run', () => {
+    for (const c of [...open.map(o => `kage ${o} x`), 'kage trust list --json', 'kage schedules', 'kage start', 'kage start 2>&1', 'kage kagelet logs triage']) assert.equal(toolRefusal('Bash', { command: c }, 'owner', g), undefined, c)
+  })
+  const each = (commands: string[], want: boolean) => { for (const c of commands) assert.equal(refused(c), want, JSON.stringify(c)) }
+  test('a command on a second line or behind a shell word', () => {
+    for (const sub of ['trust add UTEST1 repo-read acme/app', 'trust revoke T1']) each([
+      `cd x\nkage ${sub}`, `cd x\n  kage ${sub}\necho done`, `if true; then kage ${sub}; fi`, `if true\nthen\n  kage ${sub}\nfi`, `{ kage ${sub}; }`, `! kage ${sub}`, `timeout 5 kage ${sub}`, `nice -n 5 kage ${sub}`, `for x in a; do kage ${sub}; done`, `(kage ${sub})`, `sudo -u x kage ${sub}`, `env --unset KAGE_CLAUDE kage ${sub}`,
+      `sh -c 'kage ${sub}'`, `bash -lc "cd x && kage ${sub}"`, `sudo sh -c 'kage ${sub}'`, `eval "kage ${sub}"`, `ssh host 'kage ${sub}'`, `echo "$(kage ${sub})"`, `echo "\`kage ${sub}\`"`, `bash <<'EOF'\nkage ${sub}\nEOF`, `bash ~/kage/setup.sh ${sub}`,
+    ], true)
+  })
+  test('logging in, saving Slack tokens, turning a connector on or off and setting a key', () => {
+    each(['kage login', 'kage slack save', 'kage slack save kage', 'kage connector on email', 'kage connector off email', 'kage connector list email', 'kage config set harness.maxSessions 6', "kage config set connectors.browser.block '[\"a.com\"]'", 'kage config set name ""', 'node ~/kage/src/cli/config.ts set name x', 'node ~/kage/src/cli/config.ts save kage', 'node ~/kage/src/cli/config.ts save-claude', 'node ~/kage/src/cli/connect.ts email off'], true)
+    each(['kage config set', 'kage config set harness.maxSessions', 'kage config set 2>&1', 'kage config set | grep jobs', 'kage config get name', 'kage config list', 'kage connector list', 'kage connector list --json', 'kage connector list --jq .[0]', 'kage slack upgrade', 'kage slack app kage', 'gh auth login', 'node ~/kage/src/cli/config.ts get name', 'node ~/kage/src/cli/connect.ts'], false)
+  })
+  test('help, a read behind a flag and a syntax check still run', () => {
+    each(['kage trust add --help', 'kage trust -h', 'kage tell -h', 'kage config set name x --help', 'kage trust --json list', 'kage trust --jq .[] asks', 'kage trust', 'node --check src/cli/trust.ts', 'node -c ~/kage/src/cli/tell.ts'], false)
+    each(['kage trust --jq list add UTEST1 repo-read acme/app', 'node ~/kage/src/cli/trust.ts add UTEST1 repo-read acme/app --help'], true)
+  })
+  test('text that names a command where the shell runs none still runs', () => {
+    each(["git commit -F - <<'EOF'\nkage trust add is owner only\nEOF", 'ls # then kage stop'], false)
+  })
+  test('the refusal of trust add says how a session asks', () => {
+    assert.match(toolRefusal('Bash', { command: 'kage trust add UTEST1 repo-read acme/app' }, 'teammate', g) ?? '', /waiting_on "owner", kind and reach/)
+  })
+})
+
+describe('every shape of an owner-only command stays refused', () => {
+  const refused = (command: string) => kageWriteRefusal('Bash', { command }) !== undefined
+  const VERBS = ['tell dm hi', 'relay allow C1:5.5', 'stop C1:5.5', 'attach C1:5.5', 'call', 'reload', 'restart', 'add UTEST1', 'remove UTEST1', 'trust revoke T1', 'thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet start t', 'kagelet stop t', 'kagelet add t',
+    'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'schedule add', 'schedule rm a1', 'schedule pause-all', 'schedule resume-all', 'schedule pause a1', 'schedule resume a1', 'schedule tune a1']
+  const PROGRAMS = ['kage', 'setup.sh', './setup.sh', '~/kage/setup.sh', '/usr/local/bin/kage', "'kage'", '"kage"', "k'a'ge", 'ka""ge']
+  const FILES = ['tell', 'relay', 'stop', 'attach', 'call', 'reload', 'quiet', 'registry', 'post', 'away', 'schedule'].map(f => `node ~/kage/src/cli/${f}.ts x`).concat('node --no-warnings src/cli/trust.ts revoke T1', "node 'src/cli/tell.ts' dm hi")
+  const WRAPPERS: ((c: string) => string)[] = [
+    c => c, c => `cd /tmp && ${c}`, c => `true; ${c}`, c => `false || ${c}`, c => `true | ${c}`, c => `sleep 1 & ${c}`, c => `(${c})`, c => `echo $(${c})`, c => `echo \`${c}\``, c => `echo "$(${c})"`,
+    c => `A=1 ${c}`, c => `KAGE_CLAUDE= ${c}`, c => `unset KAGE_CLAUDE; ${c}`, c => `env ${c}`, c => `env -u KAGE_CLAUDE ${c}`, c => `env --unset KAGE_CLAUDE ${c}`, c => `env -S '${c}'`, c => `env -i A=1 ${c}`,
+    c => `sudo ${c}`, c => `command ${c}`, c => `nohup ${c}`, c => `time ${c}`, c => `exec ${c}`, c => `xargs ${c}`, c => `sh -c '${c}'`, c => `bash -lc "${c}"`, c => `zsh -c '${c}'`, c => `sh -c -- '${c}'`, c => `eval "${c}"`,
+    c => `find . -maxdepth 0 -exec ${c} \\;`, c => `true; builtin command ${c}`, c => `echo $'it\\'s'; ${c}`, c => `((n=1<<2)); ${c}`, c => `echo $((1<<2)); ${c}`, c => `echo "$(echo ')'; ${c})"`,
+    c => `true; \\\n${c}`, c => c.replace(' ', ' \\\n  '), c => `${c} && echo done`, c => `${c} 2>&1 | tail -1`, c => `echo -h; ${c}`,
+  ]
+  test('each command in each wrapper', () => {
+    const forms = [...PROGRAMS.flatMap(p => VERBS.map(v => `${p} ${v}`)), ...FILES].flatMap(c => WRAPPERS.map(wrap => wrap(c)))
+    assert.deepEqual(forms.filter(f => !refused(f)).slice(0, 8), [])
+  })
+  test('a here-document body is input, so a body of --help or -h changes nothing', () => {
+    const all = ['login', 'slack save', 'connector off email', 'config set name x', 'trust add UTEST1 repo-read acme/app', 'tell dm hi'].flatMap(v => ['--help', '-h'].flatMap(body => [
+      `kage ${v} <<EOF\n${body}\nEOF`, `cd x\nkage ${v} <<'EOF'\n${body}\nEOF`, `timeout 5 kage ${v} <<EOF\n${body}\nEOF`, `sh -c 'kage ${v}' <<EOF\n${body}\nEOF`, `bash ~/kage/setup.sh ${v} <<EOF\n${body}\nEOF`, `ssh host kage ${v} <<EOF\n${body}\nEOF`, `if true; then kage ${v} <<EOF\n${body}\nEOF\nfi`]))
+    assert.deepEqual(all.filter(f => !refused(f)).slice(0, 8), [])
+  })
+  test('a line nested too deep to read is refused when it names Kage, and no line throws', () => {
+    const deep = (c: string) => Array.from({ length: 8 }).reduce<string>(inner => `echo $(${inner})`, c)
+    for (const c of [deep('kage login'), `${'$('.repeat(5_000)} kage login`]) assert.ok(refused(c), c.slice(0, 80))
+    for (const c of ['echo ls | sh', 'cd ~/kage && node "$DIR/x.js"', 'grep -c kage notes | bash', deep('ls'), '$('.repeat(5_000)]) assert.equal(refused(c), false, c.slice(0, 80))
+  })
+  test('only one plain command may be read as help or a read', () => {
+    for (const c of ['kage stop --help', 'kage trust --json list', 'node --check src/cli/trust.ts']) assert.equal(refused(c), false, c)
+    for (const c of ['true; kage stop --help', 'env kage stop --help', 'A=1 kage trust --json list', 'kage stop --help | cat', 'node -C --check src/cli/tell.ts dm hi']) assert.ok(refused(c), c)
+    for (const space of ['\u00a0', '\u2028', '\u3000', '\ufeff', '\r', '\v', '\f']) for (const c of [`kage post dm hi -h${space}`, `kage post dm hi${space}-h`]) assert.ok(refused(c), JSON.stringify(c))
+    for (const space of [' ', '\t', '\n']) assert.equal(refused(`kage post dm hi -h${space}`), false, JSON.stringify(space))
+  })
+})
+
 test('no session may write the list of paired phones, so only a person at the computer can add one', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-phone-guard-'))
   for (const name of ['phones.json', 'phones.json.new', 'phones.on']) for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
@@ -509,9 +620,51 @@ test('a command cannot use the name of an open folder to work out the way to the
 
 test('the owner may name an open folder only to list or search it, and a teammate keeps what they had', () => {
   const ENV = '/home/o/.config/kage/env', HOME = '/home/o', ask = (tool: string, input: Record<string, unknown>, sender: string) => configRefusal(tool, input, sender, ENV, HOME)
-  for (const command of ['cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
+  for (const command of ['cd ~/.config/kage/memory', 'cd ~/.config/kage/memory && ls', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
   for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
   for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
+})
+
+test("the owner's shell may search and read the memory folder the way sessions write it", () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', M = '~/.config/kage/memory'
+  for (const command of [
+    `grep -rliE "ringcentral|9106" ${M}`, String.raw`grep -rn -i "visitor_id\|signup_ip" /home/o/notes ${M} --include=*.md 2>/dev/null | head -40`,
+    `grep -rhoE 'Kevin.{0,40}U0[A-Z0-9]{7,}$' ${M} | sort | uniq -c`, `grep -il "a;b" ${M}/*.md; sed -n '1,20p' ${M}/a.md`, `ls ${M} && cat "/home/o/.config/kage/memory/a.md" | cut -c1-400`,
+    `ls ${M}\ncat ${M}/a.md`, `find ${M} -name ".*"`, `ls ${M} ${M}/.dream*`, `grep -rn -- '-delete' ${M}`, `ls ${M} | sort --field-separator=, -k2 | uniq -c`, `grep -c "" ${M}/*.md; ls ${M}`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
+  ]) assert.equal(configRefusal('Bash', { command }, 'owner', ENV, HOME), undefined, command)
+})
+
+test('a line that names the memory folder and does more than read is refused, and told what to use', () => {
+  const M = '~/.config/kage/memory'
+  for (const command of [
+    `cd ${M} && cat env`, `ls ${M} && cat .?/env`, `ls ${M} && cat .'.'/e*`, `ls ${M} && cat .\\./env`, `ls ${M} && cat {.,}./env`, `ls ${M} && cat ~-/env`,
+    `ls ${M} && cat $D/env`, `ls ${M} && cat (.)./env`, `ls ${M} && cat "$OLDPWD/env"`, `ls ${M} && cat "\`echo x\`"`, `ls ${M} && python3 -c "print(1)"`, `ls ${M} | xargs cat`, `ls ${M} & python3 x`, `ls ${M}\npython3 x`,
+    `find ${M} -exec cat x +`, `find ${M} "-delete"`, `find ${M} -fls x`, `find ${M} -ok cat x`, `find ${M} -fprint x`, `find ${M} -name a.md -rm`, `find ${M} | sort --files0-from=-`, `ls ${M}; sort --co=sh x`, `ls ${M}; sort -ro a b`, `ls ${M}; tree -o x`, `ls ${M}; uniq a b`, `ls ${M} | uniq - out`, `ls ${M} | uniq -c -- - out`, `find ${M} -files0-from x`, `ls ${M}; wc --files0-from=x`, `ls ${M}; du --files0-from=x`, `ls ${M}; sort --output=a b`, `ls ${M}; tree --output=x`, `ls ${M} && cat ..*/env`,
+    `rg "--pre" sh ${M}`, `rg --hostname-bin sh x ${M}`, `sed 1p ${M}`, `sed -n 'r x' ${M}`, `sed -n 1p -i ${M}`, `ls ${M} > b.md`, `cat <(ls ${M})`, `ls ${M} "a.md`, `X=1 ls ${M}`, `ls ${M} # it's\npython3 x #'`,
+  ]) assert.match(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? '', /Read, Grep or Glob/, command)
+})
+
+test('a search that also names a token file or the config folder is refused as a token read', () => {
+  const M = '~/.config/kage/memory'
+  for (const command of [`grep "a|b" ${M} ~/.config/kage/env`, `grep -r "a|b" ${M} ~/.config/kage`, `ls ${M} && cat ../env`, `ls ${M} && cd .. && ls`])
+    assert.match(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? '', /^Kage's token files/, command)
+})
+
+test('a long command that names the memory folder many times is read once', () => {
+  const command = 'ls ' + '~/.config/kage/memory '.repeat(4000), start = performance.now()
+  assert.equal(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o'), undefined)
+  assert.ok(performance.now() - start < 3000)
+})
+
+test('a wildcard that can match ".." opens no way out of an open folder, for the owner or a teammate', () => {
+  for (const sender of ['owner', 'teammate']) for (const command of ['cat ~/.config/kage/memory/.?/env', 'python3 x.py ~/.config/kage/files/.*/owner*'])
+    assert.ok(configRefusal('Bash', { command }, sender, '/home/o/.config/kage/env', '/home/o'), `${command} ${sender}`)
+})
+
+test('a refused command that names only an open folder is told how to read it', () => {
+  const ask = (command: string) => configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? ''
+  assert.match(ask('python3 x.py ~/.config/kage/memory'), /Read, Grep or Glob/)
+  assert.doesNotMatch(ask('cat ~/.config/kage/env'), /Read, Grep or Glob/)
 })
 
 test('a link that points into the config folder is closed like the folder itself', () => {

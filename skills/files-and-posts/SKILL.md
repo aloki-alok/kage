@@ -3,8 +3,6 @@ name: files-and-posts
 description: Use when you attach or send a file, share a table, chart, long document or artifact, build a dashboard link, or a post is refused by a guard or classifier.
 ---
 
-Each rule has its why on the same line.
-
 ## Tables, charts and long documents
 
 1. Attach a table over about 15 rows, or one the reader will copy into a sheet, as a CSV with `send_file`. Put the row count and the top five rows in the reply.

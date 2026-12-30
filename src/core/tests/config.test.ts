@@ -17,6 +17,7 @@ KAGE_MAX_SESSIONS=6
 KAGE_IDLE_MINUTES=45
 KAGE_JOB_MODEL=haiku
 KAGE_JOB_FRESH_EVERY=7
+KAGE_JOB_QUIET_TOKENS=90000
 KAGE_JOB_CARRY=3
 KAGE_JOB_CARRY_CHARS=200
 KAGE_ROTATE_TOKENS=150000
@@ -48,6 +49,7 @@ KAGE_TRIPWIRES_SHADOW_WINDOW_MIN=30
 KAGE_TRIPWIRES_SWAP_UNDO_DAYS=7
 KAGE_WAITING_EXPIRE_HOURS=72
 KAGE_OWNER_CHANNEL=slack
+KAGE_OWNER_NOTICES=calm
 KAGE_TEAMMATES=UTEST0001,UTEST0002
 KAGE_TRUSTED_PEOPLE=UTEST0001
 KAGE_TRUSTED_APPS=ATEST0001:UTEST0001:UTEST0003,ATEST0002:ATEST0001,ATEST0009
@@ -375,7 +377,7 @@ describe('docs/settings.md', () => {
 
 describe('which keys a session may change on its own', () => {
   test('limits, models, AFK, Jev thresholds, job lanes, tripwire numbers, ports and the browser block list are safe', () => {
-    for (const k of ['talk.voice', 'talk.language', 'app.notifications', 'waiting.expireHours', 'jobs.dailyUsd', 'top.threadCostBar', 'kagelets.max', 'kagelets.dailyUsd', 'kagelets.totalDailyUsd', 'kagelets.chainUsd', 'kagelets.needsPerDay', 'kagelets.measureMinutes', 'kagelets.trendRuns', 'kagelets.turnStallMinutes', 'kagelets.incidentsPerHour', 'afk.on', 'afk.model', 'harness.jobModel', 'harness.jobFreshEvery', 'harness.jobCarry', 'harness.jobCarryChars', 'harness.rotateTokens', 'harness.jobLaneDefault', 'harness.jobCatchUpHours', 'harness.jobCatchUpStaggerSeconds', 'jev.threshold', 'jev.model', 'tripwires.timeoutSec', 'tripwires.maxKb', 'tripwires.failPing', 'tripwires.patternMax', 'tripwires.lineMax', 'tripwires.maxPosts', 'tripwires.catchUpMax', 'tripwires.seenMax', 'tripwires.hookPerHour', 'connectors.voice.port', 'connectors.voice.max', 'connectors.github.perHour', 'connectors.browser.port', 'connectors.whatsapp.model', 'connectors.whatsapp.hookPort', 'connectors.whatsapp.checkMinutes']) assert.equal(settingTier(k), 'safe', k)
+    for (const k of ['talk.voice', 'talk.language', 'app.notifications', 'waiting.expireHours', 'jobs.dailyUsd', 'top.threadCostBar', 'kagelets.max', 'kagelets.dailyUsd', 'kagelets.totalDailyUsd', 'kagelets.chainUsd', 'kagelets.needsPerDay', 'kagelets.measureMinutes', 'kagelets.trendRuns', 'kagelets.turnStallMinutes', 'kagelets.incidentsPerHour', 'afk.on', 'afk.model', 'harness.jobModel', 'harness.jobFreshEvery', 'harness.jobQuietTokens', 'harness.jobCarry', 'harness.jobCarryChars', 'harness.rotateTokens', 'harness.jobLaneDefault', 'harness.jobCatchUpHours', 'harness.jobCatchUpStaggerSeconds', 'jev.threshold', 'jev.model', 'tripwires.timeoutSec', 'tripwires.maxKb', 'tripwires.failPing', 'tripwires.patternMax', 'tripwires.lineMax', 'tripwires.maxPosts', 'tripwires.catchUpMax', 'tripwires.seenMax', 'tripwires.hookPerHour', 'connectors.voice.port', 'connectors.voice.max', 'connectors.github.perHour', 'connectors.browser.port', 'connectors.whatsapp.model', 'connectors.whatsapp.hookPort', 'connectors.whatsapp.checkMinutes']) assert.equal(settingTier(k), 'safe', k)
   })
   test('anything that grants power needs the owner: people, a command, a connector on, harness, and any key not listed', () => {
     for (const k of ['talk.host', 'talk.folder', 'talk.model', 'people.teammates', 'people.agents', 'askOtherAgents', 'connectors.call.command', 'kagelets.dbRead.command', 'kagelets.dbRead.maxRows', 'dbRead.routes', 'dbRead.routes.prod', 'dbRead.teammateRoutes', 'dbRead.maxRows', 'kagelets.release', 'kagelets.reviewsPerDay', 'kagelets.reviewModel', 'kagelets.reviewMinVerdicts', 'kagelets.reviewMinAgreement', 'kagelets.reviewEvidenceDays', 'kagelets.denyHoldDays', 'connectors.commands', 'connectors.email.on', 'connectors.voice.on', 'connectors.whatsapp.on', 'connectors.whatsapp.hookHost', 'harness.maxSessions', 'harness.sandbox', 'harness.pluginsOff', 'dream.minChats', 'dream.minConfidence', 'dream.maxNew', 'dream.maxOutdated', 'harness.route', 'harness.cwd', 'autoUpdate', 'name', 'connectors.email.address', 'jev.agents', 'connectors.browser.block', 'sharedTools', 'tripwires.on', 'tripwires.env', 'tripwires.hookPort', 'tripwires.hookHost', 'connectors.github.approve', 'connectors.github.approve.policyRepo']) assert.equal(settingTier(k), 'power', k)
@@ -396,6 +398,11 @@ describe('a secrets.json from an older Kage', () => {
   test('still loads when it holds the GitHub token the old connector used, so the hub keeps starting', () => {
     assert.equal(Secrets.safeParse({ githubToken: 'ghp_old', githubSecret: 's' }).success, true)
   })
+})
+
+test('a saved voice that Kage no longer has falls back to the usual one, and a misspelled voice is still refused', () => {
+  for (const voice of ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna', 'eric', 'vivian']) assert.deepEqual(Config.parse({ version: 1, talk: { voice, host: 'box' } }).talk, { host: 'box' })
+  assert.throws(() => Config.parse({ version: 1, talk: { voice: 'aidan' } }))
 })
 
 test('a config saved when talks still had a speed loads, without the speed', () => {

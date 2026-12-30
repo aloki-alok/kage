@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cardList, chatPage, chatReader, earlierPage, noteList, refsIn } from '../chat-page.ts'
+import { oncePerRun, cardList, chatPage, chatReader, earlierPage, noteList, refsIn } from '../chat-page.ts'
 import { appToken, linkToken, readToken } from '../owner-key.ts'
 
 const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
@@ -176,4 +176,12 @@ test('a card offers always only for a command that can be kept as a rule, so the
   const always = (command: string) => cardList({ ownerKey: 'k', secrets: {}, open: () => [{ id: 'a', key: 'C1:1#side-kagelet-watch', tool: 'Bash', input: { command }, at: 1 }] })()[0]!.always
   assert.equal(always('kubectl apply -f staging/web.yaml'), true)
   for (const command of ['kubectl apply -f "a b.yaml"', 'kubectl apply -f staging/*.yaml', 'sudo reboot', 'git push --force origin main', 'kubectl apply -f a.yaml\nrm a']) assert.equal(always(command), false, command)
+})
+
+test('the mask is built once for all the texts of one run, and again for the next run', async () => {
+  let built = 0
+  const hide = oncePerRun(() => { const n = ++built; return s => `${n} ${s}` })
+  assert.deepEqual(Array.from({ length: 300 }, () => hide('x')).filter(s => s === '1 x').length, 300)
+  await Promise.resolve()
+  assert.equal(hide('x'), '2 x')
 })

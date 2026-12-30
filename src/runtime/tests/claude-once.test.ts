@@ -23,3 +23,12 @@ test('a helper process that keeps the output open does not hold the caller past 
     assert.ok(Date.now() - from < 6000, `${Date.now() - from} ms`)
   } finally { process.env.PATH = path }
 })
+
+test('a claude that ends before it reads a long prompt fails the call, not the hub', { timeout: 15_000 }, async () => {
+  const dir = mkdtempSync(`${tmpdir()}/kage-once-`), path = process.env.PATH
+  writeFileSync(`${dir}/claude`, '#!/bin/sh\nexec <&-\nexit 1\n', { mode: 0o755 })
+  process.env.PATH = `${dir}:${path}`
+  try {
+    await assert.rejects(claudeOnce({ model: 'haiku', system: 's', prompt: 'p'.repeat(2_000_000), cwd: dir, tools: '' }), /claude exited 1/)
+  } finally { process.env.PATH = path }
+})

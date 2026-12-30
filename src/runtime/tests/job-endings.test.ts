@@ -9,7 +9,7 @@ function setup() {
   const store = openStore(':memory:')
   store.seen(job.key, { connector: 'slack', chat: 'C0TEST1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const told: string[] = []
-  const schedules = scheduler({
+  const schedules = scheduler({ hide: (s: string) => s,
     store, failed: () => {}, deliver: () => 'sent', ready: () => 'ready', trusted: () => false, owner: text => told.push(text),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: '/nowhere' },
   })

@@ -50,6 +50,7 @@ export class Dispatcher<M> {
   idOf = (key: string) => this.#ids.get(key)
   resumable = (key: string) => { const id = this.#ids.get(key); return id && this.#opts.stale(key, id) ? undefined : id }
   connection = (key: string) => this.#conns.get(key)
+  lanesOf = (key: string) => [...new Set([...this.#ids.keys(), ...this.#live, ...this.#waiting])].filter(k => k.startsWith(`${key}#`))
 
   adopt(keys: string[], now: number) {
     for (const k of keys) if (this.#ids.has(k)) { this.#live.add(k); this.#startedAt.set(k, now) }

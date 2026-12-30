@@ -149,7 +149,7 @@ describe('one tunnel for every Kage port another machine needs', () => {
     const routes = tunnelRoutes({ ...all, secrets: { githubSecret: 's', githubAppKey: 'k', meetingToken: 'm' } as Secrets })
     const up = serving({ funnel: true, paths: { '/github': KAGE['/github'] }, tcp: MEETING })
     const lines = (f: Partial<Parameters<typeof tunnelLines>[0]>) => tunnelLines({ provider: 'tailscale', installed: true, running: true, funnel: true, dns: `${HOST}.`, routes, status: up, ...f }).map(l => `${l.kind} ${l.text}`)
-    assert.deepEqual(lines({}), [`ok github is public at https://${HOST}:8443/github`, 'fail hooks is closed. Run kage tunnel on.', `ok meeting is on your tailnet at ${HOST}:8790`])
+    assert.deepEqual(lines({}), [`ok github is public at https://${HOST}:8443/github`, 'fail hooks is closed. Run kage tunnel on.', `ok meeting is on your tailnet at http://${HOST}:8790/meeting`])
     assert.deepEqual(lines({ running: false }), ['fail Tailscale is stopped, so github, hooks and meeting are closed. Run tailscale up, then kage tunnel on.'])
     assert.deepEqual(lines({ installed: false, running: false }), ['fail Tailscale is not installed, so github, hooks and meeting are closed. Install it from https://tailscale.com/download, then run kage tunnel on.'])
     assert.deepEqual(lines({ provider: undefined }), [])

@@ -9,7 +9,7 @@ const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => (
   meta: { channel, thread_ts: '5.000', place: '#ops', permalink: '' }, origin: { channel, ts }, ...o,
 })
 
-function hub(posted = '', stoppers: string[] = []) {
+function hub(posted = '', stoppers: string[] = [], hide?: (s: string) => string) {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
@@ -19,10 +19,10 @@ function hub(posted = '', stoppers: string[] = []) {
     over: (t, ok) => { over.push(t.origin.ts); well.push(ok) }, where: t => ({ whatsapp: 'the WhatsApp chat "Sam"', email: 'the email "Invoice" from kim@example.com' })[t.meta.channel] ?? t.meta.place,
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
-    jobRan: (id, ok) => ran.push(`${id} ${ok}`),
+    handed: () => {}, jobRan: (id, ok) => ran.push(`${id} ${ok}`),
     wake: (key, t) => { woken.push([key, t]) },
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
-    say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
+    say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text), hide: hide ?? (s => s),
   })
   return { ends, marks, said, told, ran, woken, noted, over, well }
 }
@@ -252,12 +252,15 @@ test('a quiet run with no thread to speak in reaches the owner only', () => {
   assert.deepEqual(h.ran, [])
 })
 
-test('a reminder that a restart cut is told to the owner, and never run again by itself', () => {
-  const h = hub(), sent: string[] = []
-  const cut = { key: 'C0TEST1:5.000', at: 1000, sent: true as const, task: task('', { scheduled: true, job: 'abc', once: true }) }
-  h.ends.restarted([cut], 2000, { known: () => true, send: key => { sent.push(key); return 'sent' } })
-  assert.deepEqual(sent, [])
-  assert.equal(h.told.length, 1)
+test('a reminder that a restart cut runs once more with the warning, and a second cut is told to the owner', () => {
+  const h = hub(), sent: Task[] = []
+  const cut = (o: Partial<Task> = {}) => ({ key: 'C0TEST1:5.000', at: 1000, sent: true as const, task: task('', { scheduled: true, job: 'abc', once: true, ...o }) })
+  const to = { known: () => true, send: (_k: string, t: Task) => { sent.push(t); return 'sent' as const } }
+  h.ends.restarted([cut()], 2000, to)
+  assert.deepEqual([sent.length, sent[0]!.resumed, h.told], [1, true, []])
+  assert.match(sent[0]!.content, /^You were cut off by a restart/)
+  h.ends.restarted([cut({ resumed: true })], 2000, to)
+  assert.equal(sent.length, 1)
   assert.match(h.told[0]!, /abc.*#ops.*cut off/)
   assert.deepEqual(h.ran, ['abc false'])
 })
@@ -271,17 +274,17 @@ test('a reminder whose run failed is told to the owner too, and one the owner st
   assert.match(h.told[0]!, /abc.*#ops/)
 })
 
-test('after a crash an app chat carries on, one it cannot carry on is told to the owner, and a job run counts as failed and is not repeated', () => {
+test('after a crash an app chat and a job run carry on, and one that cannot is told to the owner', () => {
   const h = hub(), sent: string[] = []
   const app = (thread_ts: string) => task('', { fromOwner: true, content: '', meta: { channel: 'mac', thread_ts, place: `chat ${thread_ts}`, permalink: '' }, origin: { channel: 'mac', ts: '' } })
   const job = task('', { scheduled: true, job: 'j1' })
   h.ends.restarted([
     { key: 'mac:m1', at: 1000, sent: true, task: app('m1') }, { key: 'mac:m2', at: 1000, task: app('m2') }, { key: 'C0TEST1:5.000', at: 1000, sent: true, task: job },
   ], 2000, { known: () => true, send: key => { sent.push(key); return 'sent' } })
-  assert.deepEqual(sent, ['mac:m1'])
+  assert.deepEqual(sent, ['mac:m1', 'C0TEST1:5.000'])
   assert.equal(h.told.length, 1)
   assert.match(h.told[0]!, /^chat m2: .*restarted before I read it/)
-  assert.deepEqual(h.ran, ['j1 false'])
+  assert.deepEqual(h.ran, [])
 })
 
 test('a hand-over result the chat said nothing about goes to the owner alone, never into the chat', () => {
@@ -298,4 +301,43 @@ test('a silent turn after the owner got the draft in private sends nothing more'
   const h = hub()
   h.ends.ended([], undefined, undefined, [task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: 'Draft check: x\ndraft', noticed: true } })])
   assert.deepEqual([...h.told, ...h.said], [])
+})
+
+test('a task the usage limit cut a second time tells the person it stopped, and a one-time job tells the owner', () => {
+  const h = hub()
+  h.ends.cut([task('6.000')], 'limit')
+  h.ends.cut([task('', { scheduled: true, job: 'abc', once: true })], 'limit')
+  assert.match(h.said[0]!, /^5\.000 I did not finish this: the usage limit cut its second run, so I will not run it again\. Ask me to check what already ran\.$/)
+  assert.deepEqual([h.marks, h.ran], [['cut 6.000'], ['abc false']])
+  assert.match(h.told[0]!, /abc.*#ops.*cut off/)
+})
+
+test('an app chat the usage limit stopped is told to the owner', () => {
+  const h = hub()
+  h.ends.cut([task('', { meta: { channel: 'mac', thread_ts: 'm1', place: 'chat m1', permalink: '' }, origin: { channel: 'mac', ts: '' } })], 'limit')
+  assert.match(h.told[0]!, /^chat m1: I did not finish this: the usage limit/)
+})
+
+test('a resumed turn is told what was posted and which steps are done or unknown', () => {
+  const h = hub(), resumed: Task[] = []
+  h.ends.restarted([row('6.000', { since: 900, reached: 'tools' })], 2000, { known: () => true, send: (_k, t) => { resumed.push(t); return 'sent' }, note: (key, t, since) => `\n${key} ${t.origin.ts} ${since}` })
+  assert.match(resumed[0]!.content, /^You were cut off by a restart\.[\s\S]*\nC0TEST1:6\.000 6\.000 900$/)
+})
+
+test('a failed turn that had already run tools asks to check what ran, not to send it again', () => {
+  const h = hub()
+  const app = task('', { reached: 'tools', meta: { channel: 'mac', thread_ts: 'm1', place: 'chat m1', permalink: '' }, origin: { channel: 'mac', ts: '' } })
+  h.ends.cut([app], 'failed')
+  h.ends.cut([task('6.000', { resumed: true })], 'failed')
+  for (const line of [h.told[0]!, h.said[0]!]) {
+    assert.match(line, /did not finish this: .*Ask me to check what already ran\./)
+    assert.doesNotMatch(line, /send it again/i)
+  }
+})
+
+test('what a silent run wrote has a private value hidden before it is cut', () => {
+  const value = 'one value to keep hidden', h = hub('', [], s => s.replaceAll(value, '[secret]')), tasks = [task('6.000', {}, 'whatsapp')]
+  h.ends.ended(tasks, undefined, { tasks, wrote: `${'x'.repeat(1490)} ${value}` })
+  assert.equal(h.told.length, 1)
+  assert.doesNotMatch(h.told[0]!, /one va/)
 })

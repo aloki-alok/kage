@@ -1,4 +1,5 @@
 import { inboxItem, inboxPick, type InboxAct, type inboxItems } from '../core/inbox.ts'
+import { withBrief } from '../core/ask-brief.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
@@ -18,7 +19,7 @@ export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) =>
     if (!at) return { refused: 'This item is not a Slack thread. Answer it where it came from.' }
     o.ledgers.add('waiting', ['sent', item.thread, '', item.what])
     try { await o.post(at[1]!, at[2]!, item.draft) } catch (e) {
-      o.ledgers.add('waiting', ['open', item.thread, item.link, item.what, '', '', '', '', item.draft])
+      o.ledgers.add('waiting', withBrief(['open', item.thread, item.link, item.what, '', '', '', '', item.draft], item.brief))
       return { refused: `Not posted: ${(e as Error).message}. It is back on your waiting list.` }
     }
     return { text: `Posted the draft in ${place}.` }

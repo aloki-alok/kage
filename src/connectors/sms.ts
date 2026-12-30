@@ -33,8 +33,10 @@ export function connectSms(o: SmsOptions) {
   const hear = textHearer(o)
   const run = (e: SmsEvent, source?: string) => {
     if (e.kind === 'status') { o.store.status(e.id, e.status, e.error); return }
-    if (e.to !== o.from || !source) return
-    try { hear(e, source) } finally { o.inbox.handled(source) }
+    if (!source) return
+    if (e.to !== o.from) return o.inbox.handled(source)
+    try { hear(e, source) } catch (err) { log('sms event failed', err); return o.inbox.failed(source) }
+    o.inbox.handled(source)
   }
   const server = webhook(o, run)
   const sendOne = (to: string, body: string): Promise<SmsSent> =>

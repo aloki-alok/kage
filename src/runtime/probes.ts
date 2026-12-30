@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { commandWords, lineHasher, pinsChanged, safePattern, type Probe } from '../core/tripwire.ts'
 
-const ABSENT = 'absent'
+export const ABSENT = 'absent'
 
 const stateOf = (path: string): string | undefined => {
   try { return statSync(path).isFile() ? createHash('sha256').update(readFileSync(path)).digest('hex') : undefined } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? ABSENT : undefined }
@@ -48,16 +48,21 @@ type ProbeRun = { ok: boolean; out: string; err: string; fp: string; truncated: 
 const KILL_GRACE_MS = 500
 const killGroup = (pid: number) => { try { process.kill(-pid, 'SIGKILL') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') log('could not stop a probe', (e as Error).message) } }
 
+export function refusalOf(p: Probe, patternMax: number): string | undefined {
+  for (const r of p.ignore) {
+    const why = safePattern(r, patternMax)
+    if (why) return `ignore ${why}`
+  }
+  const changed = pinsChanged(p.pins, Object.fromEntries(Object.keys(p.pins).map(f => [f, stateOf(f)])))
+  return changed.length ? `changed or missing: ${changed.join(', ')}` : undefined
+}
+
 export async function runProbe(p: Probe, o: { timeoutMs: number; maxBytes: number; patternMax: number; lineMax: number; home?: string; env?: string[]; job?: { id: string; stateDir: string } }): Promise<ProbeRun> {
   const start = Date.now()
   const refuse = (why: string): ProbeRun => ({ ok: false, out: '', err: '', fp: '', truncated: false, refused: why, ms: Date.now() - start })
   try {
-    for (const r of p.ignore) {
-      const why = safePattern(r, o.patternMax)
-      if (why) return refuse(`ignore ${why}`)
-    }
-    const changed = pinsChanged(p.pins, Object.fromEntries(Object.keys(p.pins).map(f => [f, stateOf(f)])))
-    if (changed.length) return refuse(`changed or missing: ${changed.join(', ')}`)
+    const refused = refusalOf(p, o.patternMax)
+    if (refused) return refuse(refused)
     return await new Promise<ProbeRun>(resolve => {
       const env: Record<string, string> = {}
       for (const k of o.env ?? DEFAULT_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]!

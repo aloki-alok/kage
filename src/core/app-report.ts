@@ -9,10 +9,10 @@ const MARK = 'kage-app-lines '
 const UNKNOWN = 'Something here needs attention. Press Copy details to share what Kage saw.'
 export const FAILED = 'Kage could not do that. Try again.'
 export const BUSY = 'Kage is still busy with the last one. Try again in a moment.'
-const TOO_LONG: Partial<Record<AppRun, string>> = { restart: 'Kage is still working, so it did not restart. Press Restart again when it is quiet.' }
+const TOO_LONG: Partial<Record<AppRun, string>> = { stop: 'Kage is still working, so it did not stop. Press Stop again when it is quiet.', restart: 'Kage is still working, so it did not restart. Press Restart again when it is quiet.' }
 const TOOK_TOO_LONG = 'That took too long, so it was stopped.'
 const DONE: Record<AppRun, string> = {
-  start: 'Kage is starting.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
+  start: 'Kage is starting.', stop: 'Kage is stopped.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
   tunnel: 'Tailscale is ready.', 'pair-chrome': 'Chrome is ready to pair.',
   tailscale: 'Tailscale is open.',
   'claude-status': 'You are signed in to Claude.',
@@ -38,11 +38,18 @@ function problemOf(l: Line): AppProblem {
 
 const attention = (n: number) => n === 1 ? '1 thing needs attention.' : `${n} things need attention.`
 
+const worthALook = (n: number) => `Kage works. ${n === 1 ? '1 thing is' : `${n} things are`} worth a look.`
+
+function summaryOf(run: AppRun, ok: boolean, problems: AppProblem[]) {
+  if (problems.some(p => p.tone === 'bad')) return attention(problems.length)
+  if (!ok) return FAILED
+  return run === 'check' && problems.length ? worthALook(problems.length) : DONE[run]
+}
+
 function fromLines(run: AppRun, ok: boolean, lines: Line[]): AppReport {
   const problems = lines.filter(l => l.kind !== 'ok' && l.kind !== 'fixed').map(problemOf)
   const fine = lines.filter(l => l.kind === 'ok' || l.kind === 'fixed').map(l => l.app?.say ?? l.text).filter(plain)
-  const bad = problems.filter(p => p.tone === 'bad').length
-  return { ok: ok && !bad, summary: bad ? attention(bad) : ok ? DONE[run] : FAILED, fine, problems }
+  return { ok: ok && !problems.some(p => p.tone === 'bad'), summary: summaryOf(run, ok, problems), fine, problems }
 }
 
 export const failedReport = (say: string, text?: string, fix?: AppFix): AppReport =>

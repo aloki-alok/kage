@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Icon } from '../design/Icon.tsx';
 import { QrCode } from '../design/QrCode.tsx';
@@ -66,7 +66,8 @@ function Acts({ screen, busy = false, onAct, onLeave, ready }: Props & { ready: 
 
 function Body(props: Props) {
   const { screen, inDialog = false, onAct } = props;
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(''), problem = screen.number?.problem;
+  useEffect(() => { if (problem) setValue(''); }, [problem]);
   const Title = inDialog ? 'h2' : 'h1';
   const Box = screen.number ? 'form' : 'div';
   const send = (event: FormEvent) => {

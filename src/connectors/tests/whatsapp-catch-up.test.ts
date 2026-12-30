@@ -11,7 +11,7 @@ import { openStore } from '../../runtime/store.ts'
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-missed-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 const FRIEND = '15550000002@c.us', MARK = 'whatsapp-heard-up-to', MIN = 60_000, HOUR = 60 * MIN
-let port = 43100 + Math.floor(Math.random() * 1500)
+let port = 24000 + Math.floor(Math.random() * 1500)
 
 const row = (id: string, ago: number, o: Record<string, unknown> = {}) =>
   ({ id, timestamp: Math.floor((Date.now() - ago) / 1000), from: FRIEND, fromMe: true, source: 'app', body: `@kage job ${id}`, ...o })
@@ -40,7 +40,7 @@ async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean; store?
     dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
     whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort },
-    inbox: { take: (s, c, p) => { if (s === o.takeThrows) throw new Error('crashed'); return store.take(s, c, p, Date.now()) }, handled: s => store.handled(s), has: s => store.has(s) }, saved: store,
+    inbox: { take: (s, c, p) => { if (s === o.takeThrows) throw new Error('crashed'); return store.take(s, c, p, Date.now()) }, handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) }, saved: store,
     onTask: t => void tasks.push(t), notify: async t => { if (world.slackUp) told.push(t); return world.slackUp },
     ownerSpoke: at => void spoke.push(at), ownerAnswer: a => void answers.push(a),
   })

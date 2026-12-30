@@ -1,7 +1,7 @@
 import { there } from './computer.ts';
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
-import { fetchText, getJson, postJson } from './fetch.ts';
+import { fetchText, getJson, postJson, timedOut } from './fetch.ts';
 import { ownWords } from './titles.ts';
 import { emojify } from '../text/emoji.ts';
 import { nobodyBehind } from './health.ts';
@@ -168,7 +168,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
 
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {
   if (!log) return page;
-  if (log.session !== page.session) return undefined;
+  if (log.session !== page.session || log.next !== page.from) return undefined;
   return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk, walked: log.walked }), ...(log.prev && { prev: log.prev }), ...withFacts(joinFacts(log.files, page.files)) };
 }
 
@@ -287,7 +287,7 @@ export function readAct(status: number, body: unknown): ActResult {
 
 export async function act(action: AppAction, fields: Record<string, string | boolean | string[]>, signal?: AbortSignal): Promise<ActResult> {
   const got = await postJson(`/api/act/${action}`, fields, signal);
-  if (got.status !== 'closed' && unanswered(got.status, got.body)) return { ok: false, why: NO_ANSWER, unreached: true };
+  if (got.status === 'closed' ? timedOut(signal) : unanswered(got.status, got.body)) return { ok: false, why: NO_ANSWER, unreached: true };
   return got.status === 'closed' || nobodyBehind(got.status) ? { ok: false, why: CLOSED, unreached: true } : readAct(got.status, got.body);
 }
 

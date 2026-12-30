@@ -106,3 +106,4 @@
 .found:has(article) { margin-bottom: var(--s-3); }
 .found article p:last-child { margin-bottom: 0; }
 @keyframes found { from, 60% { background: var(--fill-strong); box-shadow: 0 0 0 var(--s-2) var(--fill-strong); } }
+.restFoot { display: grid; justify-items: center; margin-top: 16px; }

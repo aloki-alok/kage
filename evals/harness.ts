@@ -75,11 +75,11 @@ function world(dir: string, clock: Clock) {
     onResult: (key, _total, _resumed, limited, error) => { last.set(key, clock.now); routes.ended(key, 0, '', clock.now, limited, error) },
   })
   d = new Dispatcher<ToSession>(s.runner, { max: 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` })
-  const schedules = scheduler({ store, deliver: toSession, failed: t => ev.dms.push(`failed: ${t.meta.place}`), ready: key => d.ready(key), trusted: () => true, now: () => clock.now,
+  const schedules = scheduler({ hide: (s: string) => s, store, deliver: toSession, failed: t => ev.dms.push(`failed: ${t.meta.place}`), ready: key => d.ready(key), trusted: () => true, now: () => clock.now,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: dir } })
   const kagelets = join(dir, 'kagelets')
   const sync = (now: number) => { grants = syncKagelets(readKagelets(kagelets), store, now, () => {}) }
-  const manager = kageletManager({ dir: kagelets, max: 10, ledgers, sync, runNow: (id, now) => schedules.runNow(id, now), store, log: () => {} })
+  const manager = kageletManager({ hide: (s: string) => s, dir: kagelets, max: 10, ledgers, sync, runNow: (id, now) => schedules.runNow(id, now), store, log: () => {} })
   const incidents = kageletIncidents({
     store, perHour: () => 5, stallMs: () => 20 * 60_000,
     retryable: name => !!kageletRows(readKagelets(kagelets), { runs: '', costs: '', now: 0 }).find(r => r.name === name)?.cron,

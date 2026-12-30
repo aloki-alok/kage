@@ -19,6 +19,7 @@ function jobPlace(row: SideRow): string {
   if (row.info?.kind !== 'job') return 'Scheduled job';
   if (row.info.paused) return 'Paused';
   if (row.mark === 'failed') return `Failed: ${row.info.when}`;
+  if (row.info.when === 'awaiting an answer') return 'Awaiting an answer';
   return row.info.when ? `Runs ${row.info.when}` : 'Scheduled job';
 }
 

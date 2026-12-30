@@ -41,6 +41,7 @@ type Options = {
   tripwires: () => Config['tripwires']
   readRoutes?: () => Record<string, string>
   ask?: (a: { model: string; system: string; prompt: string }) => Promise<string>
+  hide: (s: string) => string
 }
 const LAST_WORDS_BYTES = 4_000_000
 
@@ -59,10 +60,14 @@ function incidentsOf(o: Options, dir: string, g: Granted, onStop: (key: string) 
     retry: (name, lead, now) => { const why = o.runNow(`kagelet-${name}`, now, lead); log(`kagelet ${name} retries${why ? `: ${why}` : ''}`) },
     pause: (name, now) => log(pauseKagelet(dir, name, true, now)),
     say: o.notify,
-    last: (key, transcript) => ({
-      words: (transcript ? tailLines(transcript, LAST_WORDS_BYTES) : []).flatMap(transcriptSteps).filter(s => s.kind === 'says' || s.kind === 'error').at(-1)?.text ?? '',
-      report: ledgers.text('reports').split('\n').map(l => l.split('\t')).filter(r => r[1] === key.split('#side-kagelet-')[1]).at(-1)?.[2] ?? '',
-    }),
+    last: (key, transcript) => {
+      const { hide } = o
+      const lines = transcript ? tailLines(transcript, LAST_WORDS_BYTES) : []
+      return {
+        words: lines.flatMap(line => transcriptSteps(line, hide)).filter(s => s.kind === 'says' || s.kind === 'error').at(-1)?.text ?? '',
+        report: hide(ledgers.text('reports').split('\n').map(l => l.split('\t')).filter(r => r[1] === key.split('#side-kagelet-')[1]).at(-1)?.[2] ?? ''),
+      }
+    },
     live: () => [...g.grants.keys()].map(key => ({ key, busy: o.lanes.busy(key), last: o.lanes.last(key), trace: o.runs.of(key)?.trace })),
     cut: key => { onStop(key); o.lanes.cut(key) },
   })
@@ -216,7 +221,7 @@ export function hubKagelets(o: Options) {
   const jobGoals = jobMeasures(o)
   const reviewHeld = reviewOf(o, dir)
   const board = (key: string) => { const k = parsed().find(x => x.key === key); return k && measures.board(k.name, k.objective) }
-  const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
+  const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, hide: o.hide, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
   const notes = ownerNotes(store, () => ({ kept: kl.notesKept ?? NOTE_CAP.kept, chars: kl.noteChars ?? NOTE_CAP.chars }))
   const lanes = { dir, store, ledgers, deliver: kageletDeliver(notes, o.toSession, board), idle: o.idle, granted: (key: string) => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, log, memory: (name: string) => kmem.notes(name) }
   const handovers = kageletHandovers({ ...lanes, answer: o.toSession, startError: o.startError, notify: o.notify, check: draft => checkDraft(draft, p => askOnce(o)({ model: cheapModel(o), ...p })) })

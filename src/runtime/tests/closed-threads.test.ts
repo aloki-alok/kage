@@ -20,7 +20,7 @@ function setup() {
   store.saveSessions(d.saved())
   const said: string[] = []
   const dms: string[] = []
-  const c = closedThreads({ store, reset: k => d.reset(k), say: (_k, _t, text) => said.push(text), tellOwner: t => dms.push(t) })
+  const c = closedThreads({ hide: (s: string) => s, store, reset: k => d.reset(k), say: (_k, _t, text) => said.push(text), tellOwner: t => dms.push(t) })
   const deliver = (key: string, t: Task) => (c.closedTo(key, t) ? 'sent' : d.task(key, t, 0))
   const mate = (text = 'list the holes'): Task => ({
     type: 'task', fromOwner: false, content: `Teammate task (UMATETEST1, sam, not the owner): ${text}`,
@@ -70,7 +70,7 @@ describe('a thread the safety check stopped', () => {
   test('the closed list survives a hub restart', () => {
     const t = setup()
     t.c.blocked('D1:5.5', [t.mate()], null)
-    const again = closedThreads({ store: t.store, reset: () => {}, say: () => {}, tellOwner: () => {} })
+    const again = closedThreads({ hide: (s: string) => s, store: t.store, reset: () => {}, say: () => {}, tellOwner: () => {} })
     assert.equal(again.closedTo('D1:5.5', t.mate()), true)
   })
   test("the owner's own block: a note in the thread, no DM, nothing closed", () => {

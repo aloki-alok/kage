@@ -4,16 +4,14 @@ import { Shell, type SideParts } from '../design/Shell.tsx';
 import { IconTile, LogoTile } from '../design/Avatar.tsx';
 import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
-import { Icon } from '../design/Icon.tsx';
 import { FormPage } from '../design/Form.tsx';
-import { ConnectorSheet, hasSettings } from './ConnectorSheet.tsx';
+import { Sheet } from '../design/Dialog.tsx';
+import { ConnectorSheet, GuideRow } from './ConnectorSheet.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { usePhone } from '../design/phone.ts';
 import { ChatEmpty } from '../design/Thread.tsx';
-import { connectConnector, connectorNote, connectorCount, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
-import { ageLabel } from '../hub-client/age-label.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, recentLine, rowEnd, stateWord, stillConnecting, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
 
@@ -25,28 +23,33 @@ const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'f
 function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
   const [nonce, setNonce] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(got ?? 'failed'); }).finally(() => {
+    const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(was => got ?? (Array.isArray(was) ? was : 'failed')); }).finally(() => {
+      if (!stopped) setRetrying(false);
       if (!stopped) timer = setTimeout(pull, waiting ? WAITING_EVERY_MS : EVERY_MS);
     });
     pull();
     return () => { stopped = true; clearTimeout(timer); };
   }, [waiting, nonce]);
-  return { list, refresh: useCallback(() => setNonce(n => n + 1), []) };
+  const refresh = useCallback(() => setNonce(n => n + 1), []);
+  const retry = useCallback(() => { setRetrying(true); refresh(); }, [refresh]);
+  return { list, refresh, retry, retrying };
 }
 
 function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   const [started, setStarted] = useState<Record<string, number>>({});
   const [timedOut, setTimedOut] = useState<string[]>([]);
-  const [why, setWhy] = useState<string>();
+  const [why, setWhy] = useState<Refused>();
   useEffect(() => {
     if (!Array.isArray(list)) return;
     setStarted(s => {
-      const keep = Object.entries(s).filter(([name]) => !['on', 'waiting'].includes(list.find(c => c.name === name)?.state ?? ''));
+      const keep = Object.entries(s).filter(([name]) => stillConnecting(list, name));
       return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep);
     });
+    setTimedOut(t => (t.every(name => stillConnecting(list, name)) ? t : t.filter(name => stillConnecting(list, name))));
   }, [list]);
   useEffect(() => {
     const names = Object.keys(started);
@@ -70,12 +73,12 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
     const got = await connectConnector(name);
     if (got.ok) { window.open(got.url, '_blank', 'noopener'); return; }
     setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
-    setWhy(got.why);
+    setWhy({ name, text: got.why });
   }, []);
   const disconnect = useCallback(async (name: string) => {
     setWhy(undefined);
     const got = await disconnectConnector(name);
-    if (!got.ok) setWhy(got.why);
+    if (!got.ok) setWhy({ name, text: got.why });
   }, []);
   return { waiting: Object.keys(started), timedOut, why, connect, cancel, disconnect };
 }
@@ -91,21 +94,21 @@ function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
 }
 
 function useFacts({ c, now }: Pick<CardProps, 'c' | 'now'>) {
-  const age = c.heard ? ageLabel(c.heard, now) : '';
-  const heard = age ? `heard ${age}${/^\d+[mh]$/.test(age) ? ' ago' : ''}` : undefined;
   const logo = logoFor(c.name);
-  const tile = logo ? <LogoTile src={logo} size={28} /> : <IconTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const guided = guidanceOf(c);
-  const desc = (guided && c.problem && c.failed > 0 ? `${guided} (${c.failed} failed in the last hour)` : guided) ?? connectorNote(c.name, c.state);
-  return { tile, pill: pillOf(c), about: [desc, heard].filter(Boolean).join(' · ') };
+  const tile = logo ? <LogoTile src={logo} size={32} /> : <IconTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={32} />;
+  return { tile, pill: pillOf(c), about: guidanceOf(c) ?? connectorNote(c.name, c.state), recent: recentLine(c, now) };
+}
+
+function buttonOf(c: ConnectorView) {
+  const end = rowEnd(c);
+  return !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
 }
 
 function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: Omit<CardProps, 'now'>) {
-  const end = rowEnd(c);
-  const button = !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
+  const button = buttonOf(c);
   return <>
-    {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
-    {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
+    {throughDoor && c.state !== 'on' && <span className={styles.state}>{c.state === 'trouble' ? 'Fix this on your computer' : 'Finish this on your computer'}</span>}
+    {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{c.state === 'trouble' && button.action === 'connect' ? 'Connect again' : button.label}</Button>}
     {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
     {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
     {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
@@ -116,74 +119,68 @@ function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings
   </>;
 }
 
-const pillClass = (tone?: 'ok' | 'bad') => (tone ? styles[`pill-${tone}`] : styles.pill);
+function Trouble({ onOpen, ...props }: CardProps & { onOpen: () => void }) {
+  const { tile, about, recent } = useFacts(props);
+  return <article className={styles.trouble}><button type="button" className={styles.about} onClick={onOpen}>{tile}<span className={styles.words}><b>{props.c.title}</b><span>{about}</span>{recent && <small>{recent}</small>}</span></button><div className={styles.actions}><Actions {...props} /></div></article>;
+}
 
-function ConnectorCard(props: CardProps) {
-  const { tile, pill, about } = useFacts(props);
+const tileWord = ({ c, waiting, timedOut }: Pick<CardProps, 'c' | 'waiting' | 'timedOut'>, said: string) => (waiting ? 'Waiting' : timedOut ? 'Timed out' : c.state === 'on' || said === 'Not set up' ? undefined : said);
+
+function ConnectorTile({ onOpen, ...props }: CardProps & { onOpen: () => void }) {
+  const { tile, pill } = useFacts(props), word = tileWord(props, pill.text);
   return (
-    <div className={styles.card}>
-      <div className={styles.cardTop}>{tile}<b>{props.c.title}</b></div>
-      {about && <p className={styles.cardDesc}>{about}</p>}
-      <div className={styles.cardFoot}>
-        <span className={pillClass(pill.tone)}>{pill.text}</span>
-        <Actions {...props} />
-      </div>
-    </div>
+    <button type="button" className={styles.tile} data-on={props.c.state === 'on' || undefined} title={props.c.title} onClick={onOpen}>
+      <span className={styles.logo}>{tile}</span><span className={styles.name}>{props.c.title}</span>{word && <small>{word}</small>}
+    </button>
   );
 }
 
-function ConnectorRow(props: CardProps) {
-  const { tile, pill, about } = useFacts(props), [open, setOpen] = useState(props.timedOut);
-  return (
-    <div className={styles.item}>
-      <button type="button" className={styles.line} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {tile}<b>{props.c.title}</b><span className={pillClass(pill.tone)}>{pill.text}</span><Icon name="next" size={14} />
-      </button>
-      {open && <div className={styles.more}>{about && <p>{about}</p>}<div className={styles.cardFoot}><Actions {...props} /></div></div>}
-    </div>
-  );
+function Opened({ why, onClose, settings, onSaved, onDisconnect, ...props }: CardProps & { why: string | undefined; settings: SettingsState; onClose: () => void; onSaved: () => void; onDisconnect: (name: string) => void }) {
+  const facts = useFacts(props), about = [facts.about, facts.recent].filter(Boolean).join(' ');
+  const body = <>{why && <Banner>{why}</Banner>}<div className={styles.actions}><Actions {...props} /></div></>;
+  if (throughDoor || (props.c.name === 'whatsapp' && props.c.state === 'unset')) return <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={props.c.title} description={about}>{body}{!throughDoor && <GuideRow name={props.c.name} />}</Sheet>;
+  return <ConnectorSheet c={props.c} about={about} settings={settings} onClose={onClose} onChanged={onSaved} onDisconnect={onDisconnect}>{body}</ConnectorSheet>;
 }
 
+type Refused = { name: string; text: string };
 type PageFrame = { side: SideParts; composer?: ReactNode };
-type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: string | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
+type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: Refused | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void; onRetry?: () => void; retrying?: boolean };
 
-export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved }: ViewProps) {
-  const now = Date.now(), [open, setOpen] = useState<string>(), phone = usePhone();
-  const Row = phone ? ConnectorRow : ConnectorCard;
+export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved, onRetry = onSaved, retrying }: ViewProps) {
+  const now = Date.now(), [open, setOpen] = useState<string>();
   const shown = Array.isArray(list) ? list.find(c => c.name === open) : undefined;
-  const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
-  const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${connectorCount(list).on} of ${connectorCount(list).all} on`;
+  const all = Array.isArray(list) ? connectorSections(list).flatMap(s => s.rows) : [];
+  const card = (c: ConnectorView) => ({ c, now, waiting: waiting.includes(c.name), timedOut: timedOut.includes(c.name), onConnect, onCancel, onLink });
+  const trouble = all.filter(c => c.state === 'trouble');
+  const shelves = [{ title: 'Connected', rows: all.filter(c => c.state === 'on') }, { title: 'Add', rows: all.filter(c => c.state !== 'on' && c.state !== 'trouble') }].filter(s => s.rows.length);
   const body = (
     <>
-      {why && <Banner>{why}</Banner>}
+      {why && why.name !== shown?.name && <Banner>{why.text}</Banner>}
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
-      {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
+      {list === 'failed' && <div className={styles.banner}><Banner onRetry={onRetry} retrying={retrying}>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
       {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, {throughDoor ? 'check Kage on your computer.' : 'open Settings, Kage, and press Check.'}</ChatEmpty>}
-      {Array.isArray(list) && connectorSections(list).map(s => (
+      {trouble.length > 0 && <section className={styles.troubles} aria-label="Needs a look">{trouble.map(c => <Trouble key={c.name} {...card(c)} onOpen={() => setOpen(c.name)} {...(!buttonOf(c) && { onSettings: () => setOpen(c.name) })} />)}</section>}
+      {shelves.map(s => (
         <section key={s.title} className={styles.section}>
           <h2 className={styles.groupTitle}>{s.title}</h2>
-          <div className={phone ? styles.list : styles.grid}>
-            {s.rows.map(c => (
-              <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={onConnect} onCancel={onCancel} onLink={onLink} {...(hasSettings(c, settings) && { onSettings: () => setOpen(c.name) })} />
-            ))}
-          </div>
+          <div className={styles.shelf}>{s.rows.map(c => <ConnectorTile key={c.name} {...card(c)} onOpen={() => setOpen(c.name)} />)}</div>
         </section>
       ))}
-      {shown && <ConnectorSheet key={shown.name} c={shown} settings={settings} onClose={() => setOpen(undefined)} onChanged={onSaved} onDisconnect={onDisconnect} />}
+      {shown && <Opened key={shown.name} why={why?.name === shown.name ? why.text : undefined} {...card(shown)} settings={settings} onClose={() => setOpen(undefined)} onSaved={onSaved} onDisconnect={onDisconnect} />}
       {linking}
     </>
   );
-  return frame ? <Shell {...frame} title="Connectors" sub={sub}><FormPage>{body}</FormPage></Shell> : body;
+  return frame ? <Shell {...frame} title="Connectors"><FormPage>{body}</FormPage></Shell> : body;
 }
 
 export function Connectors({ frame, settings }: Pick<ViewProps, 'frame' | 'settings'>) {
   const [anyWaiting, setAnyWaiting] = useState(false);
-  const { list, refresh } = useConnectors(anyWaiting);
+  const { list, refresh, retry, retrying } = useConnectors(anyWaiting);
   const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
-  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} />;
+  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name).then(refresh)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} onRetry={retry} retrying={retrying} />;
 }
 
 export const ConnectorsPage = ({ settings, side, talkBar }: { side: SideParts; talkBar?: ReactNode } & Pick<ViewProps, 'settings'>) => <Connectors frame={{ side, composer: talkBar }} settings={settings} />;

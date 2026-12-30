@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { VoicePick } from '../../core/talk.ts'
+import { longestSpeech, type VoicePick } from '../../core/talk.ts'
 import type { Voice } from './voice.ts'
 
 type Note = (text: string) => void
@@ -8,6 +8,7 @@ type WakeOne = (pick: VoicePick, note: Note) => Promise<Voice>
 const unheard = () => undefined
 const ANSWER_MS = 2_000
 const QUIET_MS = 5_000
+const BYTES_A_SECOND = 24_000 * 2
 const TRIES_A_CALL = 2
 const nameOf = (pick: VoicePick) => pick.host ? `${pick.host}:${pick.folder}` : ''
 
@@ -15,14 +16,17 @@ class WentQuiet extends Error {}
 
 export async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: string; signal: AbortSignal; pick: VoicePick }, quietMs = QUIET_MS, onSound: () => void = unheard) {
   const stop = new AbortController(), sound = voice.speak(text, AbortSignal.any([signal, stop.signal]), pick)[Symbol.asyncIterator]()
+  let left = longestSpeech(text) * BYTES_A_SECOND
   try {
-    for (let first = true; ; first = false) {
+    for (let first = true; left > 0; first = false) {
       const timer = new AbortController()
       const next = await Promise.race([sound.next(), sleep(quietMs, undefined, { signal: timer.signal }).then(() => { throw new WentQuiet('The voice went quiet.') }, unheard)]).finally(() => timer.abort())
       if (!next || next.done) return
       if (first) onSound()
+      left -= next.value.length
       yield next.value
     }
+    console.error(`kage talk: ${pick.host ? pick.speaker : 'the Mac voice'} dragged, so it was stopped: ${text.length} letters`)
   } finally { stop.abort() }
 }
 

@@ -13,10 +13,13 @@ Click a button on the bar, or say it.
 | To | Click | Or say |
 |---|---|---|
 | End the talk | The red button | "Hang up" or "goodbye" |
+| Make Kage stop talking, and keep it listening | | "Be quiet for a while" |
 | Turn your microphone off | The microphone | "Mute me" |
 | Turn it back on | The microphone | Only by click, because Kage cannot hear you |
 | Speak faster or slower | The two sliders, then **Speaking speed** | "Speak faster" or "speak slower" |
 | Read the whole talk | The speech bubble | |
+
+While Kage is quiet, it keeps working and holds its results. Speak to it, and it tells you what came in.
 
 The two sliders open a small panel on the call with the speaking speed and the voices. **All voice settings** there opens **Settings > Voice**, and the talk goes on. In Settings you also pick the language and turn the sound effects off. Press play on a voice to hear it. The first talk in a new language downloads it from Apple, which can take a few minutes. `~/.config/kage/app.log` keeps one line of totals for each talk.
 
@@ -47,11 +50,11 @@ The first talk builds a small speech reader, so it starts slower than the next o
 
 ## The voice on this Mac
 
-Kage speaks with [Supertonic](https://github.com/supertone-inc/supertonic), a small voice model that runs on this Mac and knows 31 languages, Hindi included. It needs no other computer, and what Kage says stays on this Mac.
+Kage speaks with [Supertonic](https://github.com/supertone-inc/supertonic), a small voice model that runs on this Mac and knows 31 languages, Hindi included. It needs no other computer, and what Kage says stays on this Mac. It has eight voices to pick from, and Mac 8 speaks when you pick none.
 
 The first talk downloads it once, about 130 MB, and it takes 145 MB of disk. Until it arrives, or if it cannot run, Apple's built-in voice speaks. Apple's voice also speaks the languages Supertonic does not know, such as Chinese, and a sentence with a number Supertonic could misread. The model comes under the [OpenRAIL-M license](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which lists what it may not be used for.
 
-## Use Aiden and the other voices
+## Use Aiden or Serena
 
 These voices need a Linux computer with an NVIDIA graphics card and about 3 GB of free video memory. This Mac must reach it with `ssh <name>` and no password.
 
@@ -63,7 +66,7 @@ These voices need a Linux computer with an NVIDIA graphics card and about 3 GB o
    ```sh
    printf '#!/usr/bin/env bash\nexec v/bin/python "$@"\n' > start && chmod +x start
    ```
-3. In the app, open **Settings > Voice**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden and Ryan are made for English, and the others have an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
+3. In the app, open **Settings > Voice**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden is made for English, and Serena has an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
 
 The first start downloads the voice model and may take longer than the 90 seconds Kage gives it. Kage then tries again at the next answer. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
 

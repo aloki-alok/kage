@@ -14,11 +14,11 @@ const telnyxKeys = generateKeyPairSync('ed25519')
 const telnyxPublic = telnyxKeys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
 
 type Answer = SmsSent | 'throw' | undefined
-async function setup(o: { provider?: 'twilio' | 'telnyx'; perHour?: number; perMinute?: number; answer?: (to: string) => Answer | Promise<Answer>; postFails?: () => boolean; postHangs?: () => boolean } = {}) {
+async function setup(o: { provider?: 'twilio' | 'telnyx'; perHour?: number; perMinute?: number; answer?: (to: string) => Answer | Promise<Answer>; postFails?: () => boolean; postHangs?: () => boolean; deliverThrows?: boolean } = {}) {
   const store = openSmsStore(':memory:', () => '2026-11-23T20:00:00.000Z')
   const kv = openStore(':memory:')
   const sent: { to: string; body: string }[] = [], tasks: { key: string; content: string; outsider?: string; source?: string }[] = []
-  const told: string[] = [], posts: { thread: string; text: string }[] = []
+  const told: string[] = [], posts: { thread: string; text: string }[] = [], failed: string[] = []
   let n = 0, now = IN_WINDOW
   const sms = connectSms({
     provider: o.provider ?? 'twilio', from: OURS, port: 0, publicUrl: URL_, perHour: o.perHour ?? 10, perMinute: o.perMinute ?? 2, tickMs: 0,
@@ -29,8 +29,8 @@ async function setup(o: { provider?: 'twilio' | 'telnyx'; perHour?: number; perM
       sent.push({ to, body })
       return a ?? { id: `SM0TEST${++n}` }
     },
-    store, inbox: { take: (s, c, p) => kv.take(s, c, p, Date.now()), handled: s => kv.handled(s), has: s => kv.has(s) },
-    deliver: (c, task) => { tasks.push({ key: `${c.connector}:${c.chat}`, content: task.content, ...(task.outsider && { outsider: task.outsider }), ...(task.source && { source: task.source }) }); return 'sent' },
+    store, inbox: { take: (s, c, p) => kv.take(s, c, p, Date.now()), handled: s => kv.handled(s), failed: s => void failed.push(s), has: s => kv.has(s) },
+    deliver: (c, task) => { if (o.deliverThrows) throw new Error('runner down'); tasks.push({ key: `${c.connector}:${c.chat}`, content: task.content, ...(task.outsider && { outsider: task.outsider }), ...(task.source && { source: task.source }) }); return 'sent' },
     notify: t => void told.push(t),
     post: async (thread, text) => { if (o.postHangs?.()) return new Promise<boolean>(() => {}); if (o.postFails?.()) return false; posts.push({ thread, text }); return true },
   })
@@ -58,12 +58,28 @@ async function setup(o: { provider?: 'twilio' | 'telnyx'; perHour?: number; perM
     store.move(id, 'launch')
     return id
   }
-  return { sms, store, sent, tasks, told, posts, twilio, telnyx, events, campaign, setNow: (d: Date) => { now = d } }
+  return { sms, store, sent, tasks, told, posts, failed, kv, twilio, telnyx, events, campaign, setNow: (d: Date) => { now = d } }
 }
 type Setup = Awaited<ReturnType<typeof setup>>
 const text = (MessageSid: string, Body: string, From = A) => ({ MessageSid, SmsStatus: 'received', From, To: OURS, Body })
 
 describe('a text that comes in', () => {
+  test('a text for another number is done with, so no start calls it lost', async () => {
+    const t = await setup()
+    try {
+      assert.equal((await t.twilio({ ...text('SM9', 'hello'), To: '+15550199' })).status, 200)
+      assert.deepEqual(t.kv.unhandled(0), [])
+    } finally { t.sms.close() }
+  })
+
+  test('a text the hub cannot handle is reported as lost, not marked handled', async () => {
+    const t = await setup({ deliverThrows: true })
+    try {
+      assert.equal((await t.twilio(text('SM1', 'hello'))).status, 200)
+      assert.deepEqual([t.failed, t.kv.unhandled(0).map(r => r.source)], [['sms:SM1'], ['sms:SM1']])
+    } finally { t.sms.close() }
+  })
+
   test('a signed Twilio text becomes a task for a stranger, tied to the campaign that texted them, and Twilio gets empty TwiML', async () => {
     const t = await setup()
     try {

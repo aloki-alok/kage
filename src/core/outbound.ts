@@ -1,20 +1,14 @@
+import { secretShape } from './secret-shapes.ts'
+
 
 export function safeReply(text: string): string {
   return text.replace(/<!(channel|here|everyone)[^>]*>/g, '$1')
     .replace(/<!subteam\^[A-Z0-9]+(?:\|@?([^>]*))?>/g, (_, label?: string) => `@${label || 'group'}`)
 }
 
-const SECRET_SHAPES: [string, RegExp][] = [
-  ['AWS access key', /\b(AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ['Slack token', /\bxox[abprs]-[0-9A-Za-z-]{10,}/],
-  ['GitHub token', /\b(gh[pousr]_[0-9A-Za-z]{30,}|github_pat_\w{20,})/],
-  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['API key', /\bsk-(proj-|ant-)?[\w-]{20,}/],
-  ['secret assignment', /\b\w*(secret|token|password|passwd|api_?key)\w*\s*[=:]\s*['"]?[^\s'"`]{12,}/i],
-]
-
 export function findSecret(text: string): string | undefined {
-  for (const [name, shape] of SECRET_SHAPES) if (shape.test(text)) return name
+  const found = secretShape(text)
+  if (found) return found
   let prev = ''
   for (const line of text.split('\n')) {
     const near = `${prev} ${line}`

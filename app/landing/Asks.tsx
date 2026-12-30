@@ -17,7 +17,7 @@ export function Asks() {
     <section className={styles.scene} data-sky="gold">
       <div className={styles.words}>
         <Title>It stops and asks when it matters</Title>
-        <p>Refunds, deletes, deploys and other risky steps wait for your yes. A teammate can ask Kage for work, but only you can approve a risky step.</p>
+        <p>Kage asks before commands your Claude Code settings don’t allow. A teammate can ask Kage for work, but only you can approve a step.</p>
       </div>
       <div className={styles.asks}>
         {CARDS.map((card, i) => (

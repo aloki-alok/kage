@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
-import { advanceTo, leavesChat, lostDrafts, waitsHere, type Choice } from '../hub-client/answer-place.ts';
+import { advanceTo, leavesChat, lostDrafts, typedAnswer, waitsHere, type Choice } from '../hub-client/answer-place.ts';
 import { act } from '../hub-client/chat.ts';
 import { holdReloadWhile } from '../hub-client/live.ts';
 import { onReached } from '../hub-client/reached.ts';
@@ -19,10 +19,10 @@ const draftOf = (id: string) => readPref(`kage.answer.${id}`) ?? '';
 type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; phone?: boolean; list?: string };
 
 export function useAnswered(sidebar: Sidebar | undefined, listed: AppCard[] | undefined) {
-  useSyncExternalStore(answers.watch, answers.snapshot);
+  const entries = useSyncExternalStore(answers.watch, answers.snapshot);
   useEffect(() => {
     if (sidebar && listed) answers.settle(new Set(waitsOf(sidebar, sidebar.needs, listed).map(w => w.id)), draftOf);
-  }, [sidebar?.needs, listed]);
+  }, [sidebar?.needs, listed, entries]);
   const waits = answers.open(sidebar ? waitsOf(sidebar, sidebar.needs, listed ?? []) : []);
   const kept = new Set<unknown>(waits.map(w => w.need ?? w.card));
   return { waits, asks: (sidebar?.needs ?? []).filter(n => kept.has(n)), cards: (listed ?? []).filter(c => kept.has(c)) };
@@ -58,7 +58,6 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
     onAdvance(next);
   }
 
-  const questions = mine.filter(w => w.kind === 'question');
-  const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
+  const { questions, shown: full } = typedAnswer(mine, { inChat, sent: pendingSent });
   return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, undo: answers.undo, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
 }

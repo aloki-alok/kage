@@ -129,7 +129,7 @@ test('a pane that dies between the list and the kill counts as closed, and the h
 
 test("a pane's plugin says hello with the token its pane was started with, and the hub with the same owner key takes it", async t => {
   const KEY = 'c3'.repeat(32), dir = mkdtempSync(join(tmpdir(), 'kage-link-pane-')), name = `kagetest-link-${process.pid}`
-  const t2 = tmuxPanes({ name, envFile: '/nowhere/env', claude: `sh -c 'printenv KAGE_LINK_TOKEN > ${dir}/token; sleep 60' sh`, settings: () => ({}), ownerKey: KEY, idOf: () => 'idA', placeOf: k => k, onStart: () => {} })
+  const t2 = tmuxPanes({ name, envFile: '/nowhere/env', claude: `sh -c 'printenv KAGE_LINK_TOKEN > ${dir}/token.part && mv ${dir}/token.part ${dir}/token; sleep 60' sh`, settings: () => ({}), ownerKey: KEY, idOf: () => 'idA', placeOf: k => k, onStart: () => {} })
   t.after(() => { try { execFileSync('tmux', ['kill-session', '-t', `=${name}`]) } catch {} })
   t2.runner.start('C1:5.5', 'idA')
   for (let i = 0; i < 100 && !existsSync(`${dir}/token`); i++) await new Promise(r => setTimeout(r, 50))

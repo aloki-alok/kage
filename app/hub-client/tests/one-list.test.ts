@@ -105,3 +105,9 @@ test('a read chat stays read while its session goes quiet, and only a newer repl
   assert.equal(unread({ ...live, replyAt: 0 }, NOW), false)
   assert.equal(unread({ ...live, replyAt: 0 }, 0), true, 'marked as unread by hand')
 })
+
+test('a job that waits for an answer is not said to run it', () => {
+  const waiting: SideRow = { ...sched, info: { kind: 'job', id: 'j2', place: '#ops', when: 'awaiting an answer', blocked: [], prompt: 'digest', paused: false } }
+  const rows = oneList({ ...sidebar([]), jobs: [waiting] }, { decisions: 0, now: NOW, seen: unseen }).rows
+  assert.deepEqual(rows.map(r => r.place), ['Awaiting an answer'])
+})

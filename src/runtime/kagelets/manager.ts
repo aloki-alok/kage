@@ -26,6 +26,7 @@ type Options = { dir: string; max: number; ledgers: { text(name: 'runs' | 'costs
   openHome?: (owners: string[], name: string) => Promise<string>
   ownersMax?: number
   routes?: () => Record<string, string>
+  hide: (s: string) => string
 }
 type Had = Kagelet | undefined
 type Act = 'run' | 'archive' | 'restore'
@@ -128,7 +129,7 @@ async function save(o: Options, a: Manage, now: number, ask?: AskOwner): Promise
   const { command } = read
   const { yes, card, stands, standing, newPeople, newOwners, extra, asked } = grantPlan(o, a, tools, had, fresh, measure)
   if (asked && !ask) return refuse(`only the owner grants ${asked}, and this session cannot ask them`)
-  if ((card.length || extra.length) && !await ask!({ kagelet: a.name, tools: card.join(', '), job: (a.job ?? '').trim().split('\n')[0]!.slice(0, 300), ...measure && { measure }, ...newPeople && { people: newPeople }, ...newOwners && { owners: newOwners } })) return refuse(`the owner did not approve ${[...card, ...extra].join(', ')}`)
+  if ((card.length || extra.length) && !await ask!({ kagelet: a.name, tools: card.join(', '), job: o.hide(a.job ?? '').trim().split('\n')[0]!.slice(0, 300), ...measure && { measure }, ...newPeople && { people: newPeople }, ...newOwners && { owners: newOwners } })) return refuse(`the owner did not approve ${[...card, ...extra].join(', ')}`)
   const unpinned = measure && (o.measures ? o.measures.approve(a.name, measure) : 'this hub runs no measures')
   if (unpinned) return refuse(unpinned)
   if (homePending && typeof fileText(a, { by, model, modelWhy, goal, had }, true, standing) === 'string') {

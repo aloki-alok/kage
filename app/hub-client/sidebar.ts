@@ -1,6 +1,6 @@
 import { plain, plainSlack, titled } from './titles.ts';
 import { clip, emojify } from '../text/emoji.ts';
-import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, readBrief, type AppCard, type AskBrief } from '../../src/core/app-contract.ts';
 import { ageLabel } from './age-label.ts';
 import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
@@ -10,7 +10,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string; reported?: number;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[]; brief?: AskBrief };
 export type ChatGroup = { title: string; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; handled: HandledRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const nothingListed = (s: Sidebar) => ![s.needs, s.chats, s.jobs, s.kagelets].some(rows => rows.length);
@@ -90,10 +90,10 @@ function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.thread), what = text(r.what), at = Date.parse(text(r.when) ?? ''), place = plain(r.place);
     if (!key || !what || Number.isNaN(at)) return [];
-    const title = plainSlack(what), draft = emojify(text(r.draft) ?? ''), like = emojify(text(r.like) ?? ''), link = text(r.link);
+    const title = plainSlack(what).replace(/ \(job [0-9a-f]{8}\)$/, ''), draft = emojify(text(r.draft) ?? ''), like = emojify(text(r.like) ?? ''), link = text(r.link);
     const offered = Array.isArray(r.options) ? strings(r.options).filter(Boolean).map(emojify) : [];
-    const options = offered.length >= 2 && offered.length <= 4 ? offered : undefined;
-    return [{ at, row: { kind: 'needs' as const, key, title, ...(title !== what && { what }), ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options } } }];
+    const options = offered.length >= 2 && offered.length <= 4 ? offered : undefined, brief = readBrief(r.brief);
+    return [{ at, row: { kind: 'needs' as const, key, title, ...(title !== what && { what }), ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options }, ...brief && { brief } } }];
   }).sort((a, b) => b.at - a.at).map(n => n.row).filter((row, i, all) => all.findIndex(r => rowId(r) === rowId(row)) === i);
 }
 
@@ -216,12 +216,12 @@ const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.incl
 
 export const asksIn = (needs: readonly SideRow[], row: SideRow) => needs.filter(n => holds(row, n.key));
 
-export type Wait = { id: string; kind: 'question' | 'card'; key: string; headline: string; place?: string; at: number; draft?: string; like?: string; link?: string; options?: string[]; card?: AppCard; need?: SideRow; row?: SideRow };
+export type Wait = { id: string; kind: 'question' | 'card'; key: string; headline: string; place?: string; at: number; draft?: string; like?: string; link?: string; options?: string[]; brief?: AskBrief; card?: AppCard; need?: SideRow; row?: SideRow };
 
 export function waitsOf(s: Sidebar, needs: readonly SideRow[], cards: readonly AppCard[]): Wait[] {
   const rows = [s.pinned, ...s.chats.flatMap(g => g.rows), ...s.jobs, ...s.kagelets];
   const home = (key: string) => rows.find(r => holds(r, key));
-  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.what ?? n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, ...n.options && { options: n.options }, need: n, ...home(n.key) && { row: home(n.key) } }));
+  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.what ?? n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, ...n.options && { options: n.options }, ...n.brief && { brief: n.brief }, need: n, ...home(n.key) && { row: home(n.key) } }));
   const approvals: Wait[] = cards.map(c => ({ id: `c:${c.id}`, kind: 'card', key: c.key, headline: cardQuestion(c), ...c.place && { place: c.place }, at: c.at, card: c, ...home(c.key) && { row: home(c.key) } }));
   return [...questions, ...approvals].sort((a, b) => a.at - b.at);
 }

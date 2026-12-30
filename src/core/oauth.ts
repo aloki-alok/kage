@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { BOT_SCOPES, USER_SCOPES } from './slack-scopes.ts'
+import { CONNECTORS, isConnectorName } from './connector-table.ts'
 
 export type OAuthProvider = 'slack' | 'google'
 export const OAUTH_PROVIDERS: readonly OAuthProvider[] = ['slack', 'google']
@@ -16,13 +17,17 @@ export const ENDPOINTS: Record<OAuthProvider, Endpoints> = {
 }
 
 export const REDIRECT_PATH = '/oauth/callback'
+export const SLACK_RETURN = 'https://aloki-alok.github.io/kage/slack/'
+const portOf = (redirect: string) => new URL(redirect).port
+export const wayBack = (provider: OAuthProvider, redirect: string, random: string) =>
+  provider === 'slack' ? { redirect: SLACK_RETURN, state: `${portOf(redirect)}-${random}` } : { redirect, state: random }
 export const isRedirect = (url: string) => /^http:\/\/127\.0\.0\.1:\d{1,5}\/oauth\/callback$/.test(url)
 
 export const pkceChallenge = (verifier: string) => createHash('sha256').update(verifier).digest('base64url')
 
-type Link = { provider: OAuthProvider; clientId: string; redirect: string; state: string; challenge: string; endpoints?: Endpoints }
+type Link = { provider: OAuthProvider; clientId: string; redirect: string; state: string; challenge: string; team?: string | undefined; endpoints?: Endpoints }
 
-export function authorizeUrl({ provider, clientId, redirect, state, challenge, endpoints = ENDPOINTS[provider] }: Link): string {
+export function authorizeUrl({ provider, clientId, redirect, state, challenge, team, endpoints = ENDPOINTS[provider] }: Link): string {
   const url = new URL(endpoints.authorize)
   const set = (k: string, v: string) => url.searchParams.set(k, v)
   set('client_id', clientId)
@@ -30,6 +35,7 @@ export function authorizeUrl({ provider, clientId, redirect, state, challenge, e
   set('state', state)
   set('scope', OAUTH_SCOPES[provider].join(provider === 'slack' ? ',' : ' '))
   if (provider === 'slack') set('user_scope', USER_SCOPES.join(','))
+  if (team) set('team', team)
   if (provider === 'google') { set('response_type', 'code'); set('access_type', 'offline'); set('prompt', 'consent') }
   if (endpoints.pkce) { set('code_challenge', challenge); set('code_challenge_method', 'S256') }
   return url.toString()
@@ -63,13 +69,4 @@ export function grantFrom(provider: OAuthProvider, body: Json): { secrets: Secre
   return refresh ? { secrets: { google: { access, refresh } } } : refused('Google sent no refresh token, so nothing was connected. Sign in again.')
 }
 
-const NO_SIGN_IN: Record<string, string> = {
-  whatsapp: 'WhatsApp links by scanning a QR code from the WhatsApp bridge, and the app cannot show that code yet.',
-  voice: 'Voice has no sign-in. It uses a token Kage makes for your voice agent.',
-  siri: 'Siri has no sign-in. It uses a token Kage makes for your Shortcut.',
-  browser: 'The browser links by installing the Kage extension in Chrome.',
-  meeting: 'The meeting bot uses a token Kage makes, and has no sign-in.',
-  email: 'Email uses an Amazon SES address, and has no sign-in.',
-  sms: 'SMS uses your Twilio or Telnyx account keys, and has no sign-in.',
-}
-export const unsupportedReason = (connector: string) => NO_SIGN_IN[connector]
+export const unsupportedReason = (connector: string) => isConnectorName(connector) ? CONNECTORS[connector].noSignIn ?? undefined : undefined

@@ -1,8 +1,19 @@
 import { oneLine } from './text.ts'
+import type { HealthConnector } from './connector-table.ts'
 
-const NAMES = ['email', 'whatsapp', 'voice', 'siri', 'meetings', 'github', 'sms', 'jev', 'slack'] as const
-type ConnectorName = (typeof NAMES)[number]
-const WHO: [RegExp, ConnectorName][] = [[/^slack\b/, 'slack'], [/^(mail|email)\b/, 'email'], [/^whatsapp\b/, 'whatsapp'], [/^voice\b/, 'voice'], [/^siri\b/, 'siri'], [/^(meeting|meetings|meetbot exited)\b/, 'meetings'], [/^github\b/, 'github'], [/^sms\b/, 'sms'], [/^jev\b/, 'jev']]
+type HealthName = HealthConnector | 'jev'
+const WHO: Record<HealthName, RegExp> = {
+  email: /^(mail|email)\b/,
+  whatsapp: /^whatsapp\b/,
+  voice: /^voice\b/,
+  siri: /^siri\b/,
+  meetings: /^(meeting|meetings|meetbot exited)\b/,
+  github: /^github\b/,
+  sms: /^sms\b/,
+  jev: /^jev\b/,
+  slack: /^slack\b/,
+}
+const NAMES = Object.keys(WHO) as HealthName[]
 const FAILS = /\b(failed|could not|bridge down|bad event|exited)\b/
 const START = /^\w+ on:|^jev checks /
 const JEV_LINE = /^triage [^:]+(?::[^:]+)?: \w+: (.*)$|^(?:answering|dropped) \S+ from app \S+: (.*)$/, JEV_SKIP = /^(no jev call|conversation unavailable|jev does not check)/, JEV_FAIL = /^jev (failed|answered HTTP)|^jev: /
@@ -10,6 +21,7 @@ const OUTGOING = /^(mail (sent|reply)|whatsapp (stand-in|reply|owner note sent|c
 const SLACK_UP = /^slack (http on|socket connected)\b/
 const SLACK_DOWN = /^slack socket (disconnected|reconnecting|down)\b/
 const POLL_FAILS = /^mail poll failed\b/, POLL_WORKS = /^mail poll works again\b/
+const BRIDGE_FAILS = /^\w+ bridge\b/
 const TRANSPORT = { http: 'HTTP', socket: 'Socket Mode' }
 const HOUR = 3_600_000
 
@@ -20,9 +32,9 @@ type Fail = { at: number; text: string }
 const counted = (fails: Fail[] | undefined, now: number) => (fails ?? []).filter(f => now - f.at < HOUR || POLL_FAILS.test(f.text))
 
 export function connectorHealth(startedAt: number) {
-  const on = new Set<ConnectorName>(), down = new Set<ConnectorName>()
-  const heard = new Map<ConnectorName, number>()
-  const fails = new Map<ConnectorName, Fail[]>()
+  const on = new Set<HealthName>(), down = new Set<HealthName>()
+  const heard = new Map<HealthName, number>()
+  const fails = new Map<HealthName, Fail[]>()
   let jev = { day: '', calls: 0, failed: 0 }
   let transport: keyof typeof TRANSPORT | undefined
   const dayOf = (t: number) => new Date(t).toDateString()
@@ -41,20 +53,20 @@ export function connectorHealth(startedAt: number) {
     const up = SLACK_UP.exec(first)
     if (up) { on.add('slack'); down.delete('slack'); transport = up[1] === 'http on' ? 'http' : 'socket'; return }
     if (SLACK_DOWN.test(first)) { down.add('slack'); return }
-    const who = WHO.find(([re]) => re.test(first))?.[1]
+    const who = NAMES.find(name => WHO[name].test(first))
     if (!who) return
     if (START.test(first)) { on.add(who); return }
     if (/could not listen/.test(first)) on.delete(who)
     if (POLL_WORKS.test(first)) { fails.set(who, counted(fails.get(who), now).filter(f => !POLL_FAILS.test(f.text))); return }
     if (/bridge down/.test(first)) down.add(who)
-    if (/bridge back/.test(first)) { down.delete(who); return }
+    if (/bridge back/.test(first)) { down.delete(who); fails.set(who, counted(fails.get(who), now).filter(f => !BRIDGE_FAILS.test(f.text))); return }
     if (OUTGOING.test(first)) return
     if (!FAILS.test(first)) { heard.set(who, now); return }
     const why = oneLine(`${first}${rest.length ? `: ${errorText(rest)}` : ''}`).slice(0, 120)
     fails.set(who, [...counted(fails.get(who), now), { at: now, text: why }])
   }
 
-  function line(name: ConnectorName, now: number): string {
+  function line(name: HealthName, now: number): string {
     const head = `${name.padEnd(9)} ${on.has(name) ? 'on' : 'off'}`
     if (!on.has(name)) return head
     if (name === 'jev') {
@@ -66,10 +78,10 @@ export function connectorHealth(startedAt: number) {
     return `${head} · ${name === 'slack' && transport ? `over ${TRANSPORT[transport]} · ` : ''}${down.has(name) ? name === 'slack' ? 'disconnected · ' : 'bridge down · ' : ''}${last}${recent.length ? ` · failed ${recent.length}x in 1h: ${recent.at(-1)!.text}` : ''}`
   }
 
-  function row(name: ConnectorName, now: number) {
+  function row(name: HealthName, now: number) {
     if (name === 'jev') { const today = jev.day === dayOf(now) ? jev : { calls: 0, failed: 0 }; return { name, on: on.has(name), callsToday: today.calls, failedToday: today.failed } }
     const recent = counted(fails.get(name), now), at = heard.get(name)
-    return { name, on: on.has(name), ...name === 'slack' && { transport: transport ?? null }, bridgeDown: down.has(name), lastHeardAt: at === undefined ? null : new Date(at).toISOString(), failedLastHour: recent.length, lastFailure: recent.at(-1)?.text ?? null }
+    return { name, on: on.has(name), ...name === 'slack' && { transport: transport ?? null }, bridgeDown: down.has(name), lastHeardAt: at === undefined ? null : new Date(at).toISOString(), failedLastHour: recent.filter(f => now - f.at < HOUR).length, lastFailure: recent.at(-1)?.text ?? null }
   }
 
   return {

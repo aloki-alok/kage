@@ -25,7 +25,7 @@ export function useClaude({ preview = false, on = true, ownToken = false }) {
     const again = setInterval(() => void claude.check(), state === 'waiting' ? WAITING_EVERY_MS : AWAY_EVERY_MS);
     return () => clearInterval(again);
   }, [asked, state, claude]);
-  return { state, justSignedIn: wasOut.current && state === 'in', signIn: () => void claude.start(), cancel: claude.cancel, check: () => void claude.check() };
+  return { state, justSignedIn: wasOut.current && state === 'in', signIn: () => void claude.start(), cancel: claude.cancel, recheck: () => void claude.recheck() };
 }
 
 export type Claude = ReturnType<typeof useClaude>;

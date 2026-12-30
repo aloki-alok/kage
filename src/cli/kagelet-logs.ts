@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { DB, DIR } from './home.ts'
 import { parseKagelet } from '../core/kagelets/kagelet.ts'
 import { clockTime } from '../core/board.ts'
@@ -17,14 +17,14 @@ if (!file) { console.error(`There is no kagelet named "${name}". kage kagelet li
 const sp = parseKagelet(name, file.text)
 if (out.json && !existsSync(DB)) { await printJson({ name, runs: [] }, out.jq); process.exit(0) }
 if (out.json) {
-  const db = new DatabaseSync(DB, { readOnly: true })
+  const db = openReadOnly(DB)
   await printJson({ name, ...'error' in sp && { error: sp.error }, runs: kageletRuns(name, 'error' in sp ? '' : sp.key, { runs: ledgerText(db, 'runs'), costs: ledgerText(db, 'costs'), reports: ledgerText(db, 'reports') }, Date.now()).slice(0, 20) }, out.jq)
   process.exit(0)
 }
 if ('error' in sp) console.log(`${name} does not run: ${sp.error}`)
 else console.log(modelLine(sp))
 if (!existsSync(DB)) { console.log('No runs yet.'); process.exit(0) }
-const db = new DatabaseSync(DB, { readOnly: true })
+const db = openReadOnly(DB)
 const now = Date.now()
 const runs = kageletRuns(name, 'error' in sp ? '' : sp.key, { runs: ledgerText(db, 'runs'), costs: ledgerText(db, 'costs'), reports: ledgerText(db, 'reports') }, now)
 if (!runs.length) console.log('No runs yet.')

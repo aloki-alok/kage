@@ -16,7 +16,7 @@ function world() {
   copyFileSync(join(REPO, 'setup.sh'), join(dir, 'setup.sh'))
   for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
   mkdirSync(join(dir, 'src', 'runtime'), { recursive: true })
-  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'claude-bin.ts', 'slack-scopes.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
+  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'sqlite.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'claude-bin.ts', 'slack-scopes.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
   symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'))
   for (const f of readdirSync(join(REPO, 'src', 'core')).filter(f => f.endsWith('.ts'))) cpSync(join(REPO, 'src', 'core', f), join(dir, 'src', 'core', f))
   const env = join(conf, 'env')
@@ -304,6 +304,11 @@ describe('kage update inside a Kage session goes through the hub and prints the 
     assert.equal(bad.code, 1)
     assert.match(bad.out, /This checkout has local changes/)
   })
+  test('with no hub it says Kage is not running and exits 3', async () => {
+    const r = await world().run(['update'], '', { KAGE_CLAUDE: '1' })
+    assert.equal(r.code, 3, r.out)
+    assert.match(r.out, /I'm not running\. Start me with kage start\./)
+  })
 })
 
 test('setup run again keeps the saved name when the person presses Enter', async () => {
@@ -348,4 +353,15 @@ test('after an install that was cut off, a command says what to run, and kage up
   const started = await w.run(['start'], '')
   assert.equal(started.code, 0, started.out)
   assert.ok(existsSync(join(w.dir, 'node_modules', 'zod')))
+})
+
+test('kage stop never says it stopped a Kage that a terminal still runs', async t => {
+  const w = world(), sock = join(w.conf, 'router.sock')
+  const idle = await w.run(['stop'], '')
+  assert.deepEqual([idle.code, /not running/.test(idle.out)], [0, true], idle.out)
+  const hub = createServer().listen(sock)
+  t.after(() => hub.close())
+  const r = await w.run(['stop'], '')
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /still running/)
 })

@@ -1,4 +1,4 @@
-import { test, mock, afterEach } from 'node:test'
+import { test, mock, afterEach, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,25 +29,24 @@ const dnsAnswers = (o: { failsFirst?: number } = {}) => {
   })
 }
 
-function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown>; owner?: string; refuses?: () => boolean } = {}) {
+function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown>; owner?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-mail-'))
   dirs.push(dir)
   const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: Task[] = [], told: string[] = []
   const waiting = [...(o.messages ?? [])]
-  let s3Fails = o.s3Fails ?? 0, answered = 0
+  let s3Fails = o.s3Fails ?? 0
   mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string; MessageSystemAttributeNames?: string[] } }) => {
     if (cmd.constructor.name === 'DeleteMessageCommand') { deleted.push(cmd.input.ReceiptHandle!); return {} }
-    if (o.refuses) { if (o.refuses()) throw Object.assign(new Error('not authorized'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }); return answered++ ? parked : { Messages: [] } }
     const next = waiting.shift()
     return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}`, ...cmd.input.MessageSystemAttributeNames?.includes('ApproximateReceiveCount') && { Attributes: { ApproximateReceiveCount: String(o.received ?? 1) } } }] }
   })
   mock.method(S3Client.prototype, 'send', async (cmd: { input: { Key: string } }) => { if (s3Fails-- > 0) throw new Error('S3 timed out'); fetched.push(cmd.input.Key); return { Body: { transformToByteArray: async () => Buffer.from(cmd.input.Key) } } })
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })
-  const seen = new Set<string>(), kept = new Map<string, unknown>([['mail-threads', o.threads]])
+  const seen = new Set<string>()
   const email = connectEmail({
     mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: o.owner ?? OWNER, accessKeyId: 'test', secretAccessKey: 'test' },
-    saved: { load: (k: string) => kept.get(k) ?? undefined, save: (k: string, v: unknown) => void kept.set(k, v) } as never,
-    name: 'kage', nameOf: async id => id, dir, notify: text => { told.push(text) },
+    saved: { load: (k: string) => k === 'mail-threads' ? o.threads : undefined, save: () => {} } as never,
+    name: 'kage', nameOf: async id => id, dir, notify: async text => { told.push(text); return true },
     deliver: (_c, task) => { delivered.push(task); return 'sent' }, failed: () => {},
     inbox: { has: (s: string) => seen.has(s), take: (s: string) => { taken.push(s); seen.add(s); return true }, handled: () => {} } as never,
   })
@@ -211,10 +210,12 @@ test('a very long history is cut in the task, which says so', async () => {
   assert.match(content, /cut here: \d+ more characters/i)
 })
 
-test('a queue that cannot be read is logged when it breaks and when it works again, not at every try', async t => {
-  const lines: string[] = [], polls = ['down', 'down', 'down', 'up', 'up', 'down']
+const DOWN = 'I have not been able to read my mailbox for about 5 minutes (Error: offline), so mail to me gets no answer. I keep trying, and `kage status` shows when it works again.'
+
+async function polled(t: TestContext, polls: string[], noticeLands = () => true) {
+  const lines: string[] = [], told: string[] = [], count = polls.length
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  mailbox()
+  t.mock.method(S3Client.prototype, 'send', async () => ({}))
   t.mock.method(SQSClient.prototype, 'send', async () => {
     const next = polls.shift()
     if (next === 'down') throw new Error('offline')
@@ -223,11 +224,30 @@ test('a queue that cannot be read is logged when it breaks and when it works aga
   t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.join(' ').replace(/^\S+ \[kage\] /, '')) })
   connectEmail({
     mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' }, saved: { load: () => undefined, save: () => {} } as never,
-    name: 'kage', nameOf: async id => id, dir: dirs[0]!, notify: () => {}, deliver: () => 'sent', failed: () => {}, inbox: {} as never,
+    name: 'kage', nameOf: async id => id, dir: dirs[0]!, notify: async text => { told.push(text); return noticeLands() }, deliver: () => 'sent', failed: () => {}, inbox: {} as never,
   })
-  for (let i = 0; i < 5; i++) { await settle(); t.mock.timers.tick(30_000) }
+  for (let i = 0; i < count; i++) { await settle(); t.mock.timers.tick(30_000) }
   await settle()
-  assert.deepEqual([polls, lines.filter(l => l.startsWith('mail poll'))], [[], ['mail poll failed Error: offline', 'mail poll works again', 'mail poll failed Error: offline']])
+  assert.deepEqual(polls, [])
+  return { told, lines: lines.filter(l => l.startsWith('mail poll')) }
+}
+const times = (n: number, poll: string) => Array.from({ length: n }, () => poll)
+
+test('a queue that cannot be read is logged when it breaks and when it works again, not at every try', async t => {
+  const { lines, told } = await polled(t, ['down', 'down', 'down', 'up', 'up', 'down'])
+  assert.deepEqual(lines, ['mail poll failed Error: offline', 'mail poll works again', 'mail poll failed Error: offline'])
+  assert.deepEqual(told, [])
+})
+
+test('a mailbox that stays unreadable for 5 minutes is told to the owner once, and a later outage is told again', async t => {
+  const { told } = await polled(t, [...times(30, 'down'), 'up', ...times(9, 'down'), 'up', ...times(11, 'down')])
+  assert.deepEqual(told, [DOWN, DOWN])
+})
+
+test('an outage notice that did not reach the owner is sent again at the next try', async t => {
+  let tries = 0
+  const { told } = await polled(t, times(20, 'down'), () => { if (++tries === 1) throw new Error('Slack is down'); return tries === 3 })
+  assert.deepEqual(told, [DOWN, DOWN, DOWN])
 })
 
 test('a reply inside the owner domain goes out as a reply on the thread, and an unknown thread is refused', async () => {
@@ -249,15 +269,21 @@ test('a notice names a mail thread by its subject and sender, and a thread Kage 
   assert.equal(m.email.threadWords('email:other'), 'an email thread')
 })
 
-test('a mailbox that refuses Kage for 10 minutes reaches the owner, and so does the return', async t => {
+test('a read of the mailbox that hangs is given up and counts as a failed one', async t => {
+  const lines: string[] = [], hung = new AbortController(), waits: number[] = []
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  let refusing = true
-  const { told } = mailbox({ refuses: () => refusing })
-  for (let i = 0; i < 20; i++) { await settle(); t.mock.timers.tick(30_000) }
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => { waits.push(ms); return hung.signal })
+  mailbox()
+  t.mock.method(SQSClient.prototype, 'send', (_cmd: unknown, o?: { abortSignal?: AbortSignal }) =>
+    new Promise((_, reject) => o?.abortSignal?.addEventListener('abort', () => reject(new Error('gave up')))))
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.join(' ')) })
+  connectEmail({
+    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' }, saved: { load: () => undefined, save: () => {} } as never,
+    name: 'kage', nameOf: async id => id, dir: dirs[0]!, notify: async () => true, deliver: () => 'sent', failed: () => {}, inbox: {} as never,
+  })
   await settle()
-  assert.equal(told.length, 1)
-  refusing = false
-  t.mock.timers.tick(30_000)
+  hung.abort()
   await settle()
-  assert.equal(told.length, 2)
+  assert.equal(lines.filter(l => l.includes('mail poll failed Error: gave up')).length, 1)
+  assert.ok(waits.every(ms => ms > 20_000), 'longer than the 20 s the queue may hold a read open')
 })

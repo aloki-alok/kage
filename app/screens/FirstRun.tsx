@@ -10,6 +10,7 @@ import type { ActResult } from '../hub-client/chat.ts';
 import { ReachSheets, ReachStepView, useReach } from './ReachStep.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { ClaudeStep, NameStep, NotifyStep, TaskStep } from './FirstRunSteps.tsx';
+import { TrustStep } from './TrustFacts.tsx';
 import { useClaude, type Claude } from './useClaude.ts';
 import { useConnections } from './useConnections.ts';
 import styles from './FirstRun.module.css';
@@ -130,8 +131,8 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   async function saveName() {
     if (await save({ name, ...(initial?.homeUnset && { channel: 'app' as const }) })) movesOn();
   }
-  async function saveNotify(notifications: boolean) {
-    if (await save({ notifications })) movesOn();
+  async function saveNotify() {
+    if (await save({ notifications: true })) movesOn();
   }
   async function startTask(task: string) {
     const started = await saving.run({}, task);
@@ -142,15 +143,16 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   const view = (at: StepName) => {
     switch (at) {
       case 'name': return <NameStep name={name} busy={saving.busy} why={saving.why} wait={saving.wait} onName={setName} onNext={() => void saveName()} />;
-      case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.check} onCancel={claude.cancel} onNext={next} />;
+      case 'trust': return <TrustStep name={name} onNext={next} />;
+      case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.recheck} onCancel={claude.cancel} onNext={next} />;
       case 'reach': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'reach'} onAct={reach.act} onNext={() => (plan.at(-1) === 'reach' ? onDone() : next())} />;
-      case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onNext={allowed => void saveNotify(allowed)} />;
+      case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onSeen={() => void saveNotify()} onLater={next} />;
       default: return last;
     }
   };
 
   return (
-    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={<ReachSheets open={reach.open} links={links} settings={settings} onClose={reach.close} />}>
+    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={<ReachSheets name={name} open={reach.open} links={links} settings={settings} onClose={reach.close} />}>
       {review ? last : view(step)}
     </FirstRunCard>
   );
