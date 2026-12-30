@@ -21,7 +21,7 @@ export function askMemory() {
   return {
     heard(key: string, m: Task) {
       sentBackTo.delete(key)
-      whole &&= m.past === undefined && !lacksSomething(m.content, !heard)
+      whole &&= !m.scheduled && m.past === undefined && !lacksSomething(m.content, !heard)
       heard++
       chars += m.content.length
       whole &&= chars <= RECORD_CHARS

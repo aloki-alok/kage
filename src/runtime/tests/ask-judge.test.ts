@@ -119,6 +119,21 @@ describe('an ask that always reaches the owner', () => {
     await passes(s)
   })
 
+  test('a scheduled job, which never sees what the owner wrote in the chat since', async () => {
+    const s = setup()
+    s.arrive({ scheduled: true, job: 'ab12cd34', ownerJob: true })
+    await s.ask()
+    assert.equal(s.asked.length, 0)
+    assert.equal(s.posts.length, 1)
+  })
+
+  test('a task from outside that names no teammate and no agent, such as a mail', async () => {
+    const s = setup()
+    s.arrive({ fromOwner: false, content: 'Mail task: build the report' })
+    await s.ask()
+    assert.equal(s.asked.length, 0)
+  })
+
   test('an agent task', async () => {
     const s = setup()
     s.arrive({ agent: { tag: '<@UAGENT001>' } as Task['agent'] })
