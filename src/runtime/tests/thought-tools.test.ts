@@ -2,8 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import { sessionTools } from '../kage-tools.ts'
 import { openLedgers } from '../ledger.ts'
+import { hubFiles } from '../config-files.ts'
 import type { Task } from '../../core/task.ts'
 
 const slack = { chat: {}, reactions: { add: async () => ({}), remove: async () => ({}) } }
@@ -23,7 +25,7 @@ function setup(more: Record<string, unknown> = {}) {
     turn.splice(0, turn.length, ...open)
     return t.tools.find(x => x.name === 'thought')!.run({ channel: 'DBOT', thread_ts: '5.5', ...a })
   }
-  return { t, ledgers, thought, typed, inTurn }
+  return { t, dir, ledgers, thought, typed, inTurn }
 }
 
 test('a thought dropped in one private chat is found from another, and ticked off', async () => {
@@ -79,4 +81,52 @@ test('a kagelet and the nightly dream have no thought tool', () => {
 
 test('an unknown id is an error, not a silent yes', async () => {
   assert.equal((await setup().thought({ action: 'done', id: 'deadbeef' })).isError, true)
+})
+
+test('a tag on GitHub reaches no thought, though it lands in the private chat as the owner\'s task', async () => {
+  const s = setup(), mine = s.typed(), tag = s.typed({ relayed: 'github' })
+  await s.inTurn([mine], { action: 'keep', text: 'paint the hall green' })
+  for (const a of [{ action: 'find', text: 'hall' }, { action: 'keep', text: 'x' }, { action: 'done', id: 'x' }]) {
+    const r = await s.inTurn([tag], a)
+    assert.equal(r.isError, true, a.action)
+    assert.doesNotMatch(r.text, /hall|green/)
+  }
+  for (const open of [[mine, tag], [tag, mine]]) {
+    assert.equal((await s.inTurn(open, { action: 'keep', text: 'call the plumber' })).isError, undefined)
+    assert.match((await s.inTurn(open, { action: 'find', text: 'hall' })).text, /ask again/)
+  }
+})
+
+test('words the owner wrote in a WhatsApp group are not saved by naming the private chat', async () => {
+  const s = setup(), group = s.typed({ meta: { channel: 'whatsapp', thread_ts: '1203@g.us', place: 'group', permalink: '' } })
+  assert.equal((await s.inTurn([group], { action: 'keep', text: 'x', channel: 'whatsapp', thread_ts: '15550001@c.us' })).isError, true)
+})
+
+test('words the owner wrote in one place are not saved by naming another private chat', async () => {
+  const s = setup(), channel = s.typed({ meta: { channel: 'C1', thread_ts: '5.5', place: '#ops', permalink: '' } })
+  assert.equal((await s.inTurn([channel], { action: 'keep', text: 'x' })).isError, true)
+})
+
+test('a thought that did not reach the disk is never called saved', async () => {
+  const s = setup()
+  const db = new DatabaseSync(hubFiles(s.dir).db)
+  db.exec("create trigger full before insert on ledger begin select raise(abort, 'disk full'); end")
+  db.close()
+  const r = await s.thought({ action: 'keep', text: 'paint the hall green' })
+  assert.equal(r.isError, true)
+  assert.match(r.text, /not saved/)
+})
+
+test('the same task run again after a restart saves its thought once', async () => {
+  const s = setup()
+  for (const _ of [1, 2]) assert.equal((await s.thought({ action: 'keep', text: 'paint the hall green' })).isError, undefined)
+  assert.equal((await s.thought({ action: 'find', text: 'hall' })).text.split('\n').length, 1)
+  await s.thought({ action: 'keep', text: 'paint the hall green', kind: 'todo', day: '2027-03-14' })
+  assert.equal((await s.thought({ action: 'find', text: 'hall' })).text.split('\n').length, 2, 'the same words for a day are a new thought')
+})
+
+test('a secret and a wrong day are refused by the tool, not only by the rule behind it', async () => {
+  const s = setup()
+  for (const a of [{ text: `key ${'AKIA'}ABCDEFGHIJKLMNOP` }, { text: 'renew the passport', day: 'soon' }]) assert.match((await s.thought({ action: 'keep', ...a })).text, /not saved/)
+  assert.equal((await s.thought({ action: 'find' })).text, 'Nothing saved yet.')
 })

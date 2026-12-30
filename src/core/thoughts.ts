@@ -47,6 +47,9 @@ export function findThoughts(tsv: string, words: string): Thought[] {
 
 export const isOpenThought = (tsv: string, id: string) => openThoughts(tsv).some(t => t.id === id)
 
+export const holdsThought = (tsv: string, { kind, day, text }: Omit<Thought, 'id'>) =>
+  openThoughts(tsv).some(t => t.kind === kind && t.day === day && t.text === text)
+
 export const dueThoughts = (tsv: string, today: string): Thought[] =>
   openThoughts(tsv).filter(t => t.day && t.day <= today && !t.shown).slice(0, DUE_MAX).map(({ shown: _, ...t }) => t)
 

@@ -21,6 +21,7 @@ export type Task = {
   agent?: { app: string; tag?: string; person?: string }
   trusted?: string
   outsider?: string
+  relayed?: 'github'
   guest?: string
   asOwner?: 'thread' | 'chat'
   scheduled?: true

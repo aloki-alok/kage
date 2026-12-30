@@ -266,7 +266,7 @@ function githubTask(o: Options, e: Mention, thread: string, source?: string) {
     meta: { channel: o.botDm, thread_ts: thread, place, permalink: e.url },
     origin: { channel: o.botDm, ts: thread }, ...(source && { source }),
   }
-  return e.fromOwner ? taskAsOwner(ask) : { ...taskAsOther(ask), outsider: e.by }
+  return e.fromOwner ? taskAsOwner({ ...ask, relayed: 'github' }) : { ...taskAsOther(ask), outsider: e.by }
 }
 
 function githubRoute(o: Options, run: Run, tell: (e: unknown) => void): Parameters<typeof listen>[0] {

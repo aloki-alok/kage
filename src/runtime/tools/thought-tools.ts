@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { doneRow, findThoughts, isOpenThought, keptRow, thoughtRefusal, type Thought } from '../../core/thoughts.ts'
+import { doneRow, findThoughts, holdsThought, isOpenThought, keptRow, thoughtRefusal, type Thought } from '../../core/thoughts.ts'
 import { askedByOwner } from '../../core/gate.ts'
+import type { Task } from '../../core/task.ts'
 import { inOwnersOwnChat, isOwnersOwnChat } from './owner-tools.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 
@@ -10,12 +11,16 @@ const refused = (text: string) => ({ isError: true as const, text })
 const PRIVATE = "refused: the owner's thoughts are private. Only their own task in their own chat with you reaches them. Do not mention them here."
 const SHARED_TURN = "not now: a job or someone else's task shares this turn, and only the owner's own messages reach the thoughts. Tell the owner to ask again in a new message."
 
+const typedByOwner = (t: Task) => askedByOwner(t) && !t.relayed
+const writtenIn = (t: Task, args: Record<string, unknown>) =>
+  t.meta.channel === args.channel && (args.channel !== 'whatsapp' || t.meta.thread_ts === args.thread_ts)
+
 function refusal(c: ToolContext, args: Record<string, unknown>): string | undefined {
   const open = c.o.turn?.() ?? []
-  const ownerWroteHere = isOwnersOwnChat(c, args) && open.some(t => askedByOwner(t) && t.meta.channel === args.channel)
+  const ownerWroteHere = isOwnersOwnChat(c, args) && open.some(t => typedByOwner(t) && writtenIn(t, args))
   if (!ownerWroteHere) return PRIVATE
   if (args.action === 'keep') return undefined
-  return open.every(askedByOwner) && inOwnersOwnChat(c, args) ? undefined : SHARED_TURN
+  return open.every(typedByOwner) && inOwnersOwnChat(c, args) ? undefined : SHARED_TURN
 }
 
 export function thoughtTools(c: ToolContext): KageTool[] {
@@ -41,7 +46,9 @@ export function thoughtTools(c: ToolContext): KageTool[] {
       if (a.action === 'keep') {
         const why = thoughtRefusal(text, day)
         if (why) return refused(`not saved: ${why}`)
-        c.append('thoughts', keptRow({ id: randomBytes(4).toString('hex'), kind: a.kind ?? 'note', day, text }))
+        const thought = { kind: a.kind ?? 'note', day, text }
+        if (!holdsThought(saved, thought)) c.append('thoughts', keptRow({ id: randomBytes(4).toString('hex'), ...thought }))
+        if (!holdsThought(c.ledger('thoughts'), thought)) return refused('not saved: this computer could not write it down, maybe because the disk is full. Tell the owner, and give their words back so they are not lost.')
         return { text: 'Saved. Tell the owner "Saved." and nothing else.' }
       }
       if (a.action === 'done') {

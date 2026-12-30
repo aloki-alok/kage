@@ -20,7 +20,7 @@ const fixCall = async (method: string, path: string, body?: unknown) => {
 const installed = (action: string, id: number, login: string) => JSON.stringify({ action, installation: { id, account: { login } }, sender: { login, id: 3 } })
 async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memory:'), listFails = 0, fixMode?: 'shadow' | 'on', answerMs?: number, missed?: Parameters<typeof connectGithub>[0]['missed'], slowList = 0) {
   const posts: { text: string; thread?: string }[] = []
-  const tasks: { key: string; content: string; fromOwner: boolean; outsider?: string }[] = []
+  const tasks: { key: string; content: string; fromOwner: boolean; outsider?: string; relayed?: string }[] = []
   const installs = [{ id: 41, account: { login: 'me' } }, { id: 77, account: { login: 'stranger' } }]
   let listed = 0, clock = Date.now()
   const told: string[] = [], sources: (string | undefined)[] = [], lost: string[] = []
@@ -33,7 +33,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
     ...(fixMode && { fix: { mode: fixMode, perPr: 3, call: () => fixCall } }),
     inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: s => void lost.push(s), has: s => store.has(s) }, untake: s => store.untake(s),
     post: async (text, thread) => { await new Promise(r => setTimeout(r, postMs)); if (failing()) return undefined; posts.push({ text, ...(thread && { thread }) }); return String(ts++) },
-    deliver: (c, task) => { if (throwing) throw new Error('runner down'); tasks.push({ key: c.connector === 'slack' ? `${c.chat}:${c.thread}` : `${c.connector}:${c.chat}`, content: task.content, fromOwner: task.fromOwner === true, ...(task.outsider && { outsider: task.outsider }) }); sources.push(task.source); return 'sent' },
+    deliver: (c, task) => { if (throwing) throw new Error('runner down'); tasks.push({ key: c.connector === 'slack' ? `${c.chat}:${c.thread}` : `${c.connector}:${c.chat}`, content: task.content, fromOwner: task.fromOwner === true, ...(task.relayed && { relayed: task.relayed }), ...(task.outsider && { outsider: task.outsider }) }); sources.push(task.source); return 'sent' },
   })
   const port = await gh.listening!
   const send = (body: string, type = 'issue_comment', sig: string | undefined = undefined, id = '') => {
@@ -191,6 +191,7 @@ test('the owner who tags the app runs as the owner', async () => {
   try {
     await t.send(review(80, 'me'))
     assert.deepEqual([t.tasks[0]!.fromOwner, t.tasks[0]!.outsider], [true, undefined])
+    assert.equal(t.tasks[0]!.relayed, 'github', 'a tag is not the owner typing in the private chat')
   } finally { t.gh.close() }
 })
 test('a tag from an installation on an account the owner did not allow is dropped, and a stranger cannot make Kage list installations again', async () => {
