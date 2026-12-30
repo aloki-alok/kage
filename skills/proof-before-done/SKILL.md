@@ -14,7 +14,7 @@ description: Use before you say a change is done, live, fixed, merged, scheduled
 
 ## Causes and baselines
 
-1. Name a cause only from evidence that fits it. Matching times alone is a coincidence until you read the code path.
+1. Name a cause only from evidence that fits it. Matching times alone is a coincidence until you read the code path. Open the evidence that could disprove it first (the recording, the log, the row), and say what you did not check.
 2. A metric that matches recent days may still be unhealthy. After a few bad days the baseline is the bad state. Find the day the metric moved and report that onset as a finding.
 3. Count over at least a full day before you say an alert clears or repeats daily. One hour of data hides the rest.
 4. Before you call a limit unenforced, search where the field is read, not where it is defined.
