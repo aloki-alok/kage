@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import type { TurnFacts } from '../../core/events.ts'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk'
@@ -36,7 +36,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent']; cwd?: string } = {}) {
+function setup(o: { db?: string; handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent']; cwd?: string } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -73,7 +73,7 @@ function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?:
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false, ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
+    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false, ...o.db && { dbRoutes: { routes: () => ({ main: o.db! }), maxRows: 10 } }, ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: id => o.onDisk?.has(id) ?? o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
@@ -959,12 +959,32 @@ describe('Kage sessions on the Agent SDK', () => {
       const voice = await kageTools(t.sdk.runs[0]!), thread = await kageTools(t.sdk.runs[1]!), postless = await kageTools(draft.sdk.runs[0]!)
       assert.deepEqual(voice.filter(tool => tool._meta?.['anthropic/alwaysLoad'] === true).map(tool => tool.name), ['reply', 'slack_search', 'slack_read'])
       for (const name of ['slack_search', 'slack_read']) assert.equal(voice.find(tool => tool.name === name)?.annotations?.readOnlyHint, true)
+      assert.deepEqual(thread.filter(tool => tool.annotations?.readOnlyHint).map(tool => tool.name), ['slack_search', 'slack_read'])
       assert.deepEqual(thread.filter(tool => tool._meta?.['anthropic/alwaysLoad'] === true).map(tool => tool.name), ['reply'])
       assert.ok(!postless.some(tool => tool._meta?.['anthropic/alwaysLoad'] === true))
       assert.ok(['slack_search', 'slack_read'].every(name => thread.some(tool => tool.name === name)))
       assert.equal(t.sdk.runs[1]!.options.tools, undefined)
       assert.ok(!(t.sdk.runs[0]!.options.allowedTools ?? []).some((tool: string) => tool.startsWith('mcp__kage__')))
     } finally { t.s.runner.stop('voice:test-call'); t.s.runner.stop('C0TEST1:5.5'); draft.s.runner.stop('C0TEST2:5.5') }
+  })
+  test('stopping a step reaches its waiting database reads', async () => {
+    const seen = join(mkdtempSync(join(tmpdir(), 'kage-stop-')), 'seen')
+    const t = setup({ db: `f() { echo ran >> ${seen}; sleep 0.2; }; f` })
+    t.d.task('C1:5.5', t.task(), 0)
+    await tick()
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair(), stop = new AbortController()
+    const client = new Client({ name: 'test-stop', version: '1' }), server = t.sdk.runs[0]!.options.mcpServers.kage.instance
+    try {
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      const reads = [1, 2, 3, 4, 5].map(n => client.callTool({ name: 'db_read', arguments: { channel: 'C1', thread_ts: '5.5', db: 'main', sql: `select ${n}` } }, undefined, { signal: stop.signal }))
+      const ended = Promise.allSettled(reads)
+      await tick(100)
+      stop.abort()
+      await ended
+      await tick(500)
+      assert.equal(readFileSync(seen, 'utf8').trim().split('\n').length, 3)
+    } finally { await client.close(); await server.close(); t.s.runner.stop('C1:5.5') }
   })
   test("a teammate's thread never lists the Slack reads, and its hook refuses them", async () => {
     const t = setup()

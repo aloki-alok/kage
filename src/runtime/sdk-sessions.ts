@@ -93,12 +93,14 @@ export type SdkOptions = {
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
+const stopSignalOf = (extra: unknown) => typeof extra === 'object' && extra && 'signal' in extra && extra.signal instanceof AbortSignal ? extra.signal : undefined
+
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
   const posts = !o.handedOnly(key)
   return o.sdk.createSdkMcpServer({
     name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
-    tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async args => {
-      const r = await t.run(args)
+    tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async (args, extra) => {
+      const r = await t.run(args, stopSignalOf(extra))
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }
     }, loadOptions(voice, posts, t.name))), o.sdk.tool('set_model', SET_MODEL, {
       model: z.enum([...MODELS, 'default']).optional(),
