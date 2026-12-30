@@ -119,6 +119,36 @@ test('a hum changes nothing', async () => {
   assert.deepEqual(s.prompts, [])
 })
 
+test('a nod while Kage talks does not stop the answer, and the rest is still said', async () => {
+  for (const nod of ['Yeah.', 'Okay, okay.', 'Haan, theek hai.', 'हाँ, अच्छा।', 'Right, got it.', 'Mm-hmm, yeah.']) {
+    const s = setup({ slow: 'Second.' }, { heard: 'slow one' }), answer = s.line.turn(clip, '', s.tell, quiet)
+    await new Promise(r => setTimeout(r, 5))
+    s.over.heard = nod
+    await s.line.turn(clip, '0', s.tell, quiet)
+    s.release()
+    await answer
+    assert.deepEqual(s.events.flatMap(e => 'say' in e ? [e.say] : 'heard' in e ? [e.heard] : []), ['slow one', 'First.', '', 'Second.'], nod)
+    assert.equal(s.prompts.length, 1, nod)
+  }
+})
+
+test('the same words are an answer when Kage asked something, had stopped talking, or was not heard yet', async () => {
+  const spoken = async (answer: string, cut: string, words: string) => {
+    const s = setup({ mail: answer }, { heard: 'check my mail' })
+    await s.line.turn(clip, '', s.tell, quiet)
+    s.over.heard = words
+    await s.line.turn(clip, cut, s.tell, quiet)
+    return s.prompts.filter(p => p.endsWith(words)).length
+  }
+  assert.equal(await spoken('Shall I send it? It goes to three people. ', '1', 'Okay.'), 1)
+  assert.equal(await spoken('It went out. ', '', 'Okay.'), 1)
+  assert.equal(await spoken('It went out. ', 'early', 'Okay.'), 1)
+  assert.equal(await spoken('It went out. ', '0', 'Right?'), 1)
+  assert.equal(await spoken('It went out. ', '0', 'Okay, stop.'), 1)
+  assert.equal(await spoken('It went out. ', '0', 'No.'), 1)
+  assert.equal(await spoken('It went out. ', '0', 'Okay.'), 0)
+})
+
 test('words meant for someone else get no sound and no task', async () => {
   const s = setup({ 'He was not': '<do>ignore</do>' }, { heard: 'He was not' })
   await s.line.turn(clip, '', s.tell, quiet)

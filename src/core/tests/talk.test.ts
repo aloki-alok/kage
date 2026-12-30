@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -120,6 +120,11 @@ test('the greeting carries the last messages of the chat, and the news carries a
 test('a hum is not a turn', () => {
   for (const hum of ['Mm-hmm.', 'uh', 'Hmm...']) assert.equal(onlyHum(hum), true, hum)
   assert.equal(onlyHum('yes'), false)
+})
+
+test('a nod is only nod words, however often they come, and any other word makes it speech', () => {
+  for (const nod of ['Yeah yeah.', 'OK ok okay', 'haan ji theek hai', 'Achha achha, sahi hai.', 'ठीक है ठीक है', 'uh-huh, right', 'Alright, cool.', 'I see. Got it.']) assert.equal(onlyNods(nod), true, nod)
+  for (const speech of ['', '...', 'yes', 'no', 'wait', 'Okay stop', 'yeah but not that one', 'Right?', 'haan nahi', 'ok to send', 'see']) assert.equal(onlyNods(speech), false, speech)
 })
 
 test('sound survives the trip into a wav file and back', () => {
