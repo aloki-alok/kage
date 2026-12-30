@@ -25,14 +25,14 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const owner = new Set<string>()
   let breakOn = ''
   const ran: string[] = [], told: string[] = []
-  const ended: string[] = []
+  const ended: string[] = [], holding = new Set<string>()
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
   const fresh = { every: 20, quiet: 0, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
   const hold = { on: false }, link = { offline: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({ hide: (s: string) => s,
-    job: { end: k => ended.push(k), freshEvery: () => fresh.every, quietTokens: () => fresh.quiet, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
+    job: { end: k => ended.push(k), freshEvery: () => fresh.every, quietTokens: () => fresh.quiet, holds: k => holding.has(k), carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
     activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
     deliver: (key, task) => { if (key === breakOn) throw new Error('boom'); sent.push([key, task]); return fresh.failing ? 'failed' : result },
@@ -48,7 +48,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { told, shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { told, shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, holding, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -360,6 +360,46 @@ for (const [name, tokens, quiet, limit, starts] of [
   const said = t.sent.at(-1)![1].content
   if (starts) assert.match(said, /started a new session[^]*> The last run ended with: checked up to PR-7\n/)
   else assert.doesNotMatch(said, /started a new session/)
+})
+
+function quietLane() {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = 80_000
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(90_000, ran))
+  t.advance(at(ran) + 2 * HOUR)
+  return { ...t, run: () => { t.s.runNow('j1', at(ran) + 2 * HOUR); return t.sent.at(-1)![1].content } }
+}
+
+test('a lane with work in the background or an open approval keeps its session, is not told it started a new one, and moves once that is over', () => {
+  const t = quietLane()
+  t.fresh.every = 1
+  t.holding.add(lane)
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(t.run(), /started a new session/)
+  assert.deepEqual(t.ended, [])
+  t.holding.clear()
+  assert.match(t.run(), /started a new session/)
+  assert.deepEqual(t.ended, [lane])
+})
+
+test('a new session whose first run could not be delivered gets the same list on the next try, and only until it arrives', () => {
+  const t = quietLane()
+  t.fresh.failing = true
+  t.run()
+  t.store.saveSessions({ [lane]: 'b' })
+  t.fresh.failing = false
+  assert.match(t.run(), /The last run ended with: checked up to PR-7\n/)
+  assert.doesNotMatch(t.run(), /started a new session/)
+})
+
+test('the list names the old transcript, and an API error is never how the last run ended', () => {
+  const t = quietLane()
+  appendFileSync(join(t.project, 'a.jsonl'), JSON.stringify({ type: 'assistant', isApiErrorMessage: true, message: { content: [{ type: 'text', text: 'API Error: 529' }] } }) + '\n')
+  const said = t.run()
+  assert.match(said, /ended with: checked up to PR-7\n/)
+  assert.ok(said.includes(join(t.project, 'a.jsonl')))
+  assert.doesNotMatch(said, /529/)
 })
 
 test('a busy lane is never moved to a new session, however long its last turn is ago', () => {

@@ -10,12 +10,12 @@ export function jobRecord(lines: string[]): { posts: Post[]; closing: string } {
   const posts = new Map<string, Post>()
   let closing = ''
   for (const raw of lines) {
-    let r: { type?: string; timestamp?: string; isMeta?: boolean; message?: { content?: unknown } }
+    let r: { type?: string; timestamp?: string; isMeta?: boolean; isApiErrorMessage?: boolean; message?: { content?: unknown } }
     try { r = JSON.parse(raw) } catch { continue }
     const content = r.message?.content, blocks = Array.isArray(content) ? content as Block[] : []
     if (r.type === 'user' && !r.isMeta && !blocks.some(b => b.type === 'tool_result')) closing = ''
     for (const b of blocks) {
-      if (r.type === 'assistant' && b.type === 'text' && b.text?.trim()) closing = b.text
+      if (r.type === 'assistant' && !r.isApiErrorMessage && b.type === 'text' && b.text?.trim()) closing = b.text
       if (b.type === 'tool_use' && /^mcp__(plugin_kage_)?kage__(reply|post_as_kage)$/.test(b.name ?? '')) posts.set(b.id ?? String(posts.size), { at: r.timestamp ?? '', channel: '', ts: '', words: String(b.input?.text ?? '') })
       if (b.type === 'tool_result') answered(posts, b)
     }

@@ -49,7 +49,7 @@ type Options = {
   waiting?: (s: Schedule, what: string, why?: string) => void
   unasked?: (s: Schedule) => void; askOpen?: (s: Schedule) => boolean
   jobStateDir?: string
-  job: { end: (key: string) => void; freshEvery: () => number; quietTokens?: () => number; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
+  job: { end: (key: string) => void; freshEvery: () => number; quietTokens?: () => number; holds?: (key: string) => boolean; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
 }
 type Burst = { first: number; last: number }
 type Clock = {
