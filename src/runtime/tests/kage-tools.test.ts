@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import { instantClock } from './instant-clock.ts'
 import { BRIEF } from '../../core/tests/sample-brief.ts'
 import { grantRefusal, postRefusal } from '../../core/kagelets/kagelet.ts'
 import assert from 'node:assert/strict'
@@ -1088,6 +1089,14 @@ describe("a session's Kage tools", () => {
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
     assert.equal((await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: 'hi' })).text, 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it')
     assert.deepEqual(s.out, ['mail hi'])
+  })
+  test('an email reply with no words in it is refused, so nobody gets a mail that is only the signature', async () => {
+    const s = setup()
+    s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
+    await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: '<@U0TEST1>' })
+    for (const text of ['', ' \n', '<@U0TEST1>', '``````'])
+      assert.deepEqual(await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text }), { isError: true, text: 'refused: the mail would be empty. Write the reply in the text' }, JSON.stringify(text))
+    assert.deepEqual(s.out, [])
   })
   test('a pull request reply is handed to the hub as a GitHub comment, and a private one goes to the owner DM instead', async () => {
     const s = setup()
@@ -2597,7 +2606,7 @@ describe('post_as_kage: the owner has Kage post in a channel of their choosing',
 describe("acting in the owner's browser", () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
   const chrome = (o: { asked?: string[]; label?: () => string; url?: string; urlNow?: () => string; role?: () => string; acted?: Record<string, unknown>[]; focused?: string } = {}) => ({
-    block: ['bank.example.com'],
+    block: ['bank.example.com'], clock: instantClock(),
     async call(op: string, args: Record<string, unknown>) {
       o.asked?.push(op)
       const url = o.urlNow?.() ?? o.url ?? 'https://mail.example.com/compose'
@@ -2641,8 +2650,8 @@ describe("acting in the owner's browser", () => {
     assert.match(r2.text, /said no/)
     assert.ok(!asked2.includes('click'))
   })
-  test('an everyday step runs with no card: a page on any site, a click on Save, Add, Send or Post (#424)', async () => {
-    for (const label of ['Save Changes', 'Add an OAuth Scope', 'Send', 'Post']) {
+  test('an everyday step runs with no card: a page on any site, a click on Save or Add (#424)', async () => {
+    for (const label of ['Save Changes', 'Add an OAuth Scope']) {
       const asked: string[] = [], cards: string[] = []
       const s = setupAct({ asked, label: () => label }, asking(true, cards))
       assert.equal((await s.call('browser_click', { ...at, target: 2 })).isError, undefined)

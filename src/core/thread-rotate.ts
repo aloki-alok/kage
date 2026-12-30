@@ -2,20 +2,29 @@ import { quotedLine } from './text.ts'
 
 const num = (x: unknown) => typeof x === 'number' && x > 0 ? x : 0
 
-export function contextTokens(lines: string[]): number | undefined {
+const CACHE_LIFE_MS = 3_600_000
+
+function lastTurn(lines: string[]): { tokens: number; at: number } | undefined {
   for (let i = lines.length - 1; i >= 0; i--) {
     let r: unknown
     try { r = JSON.parse(lines[i]!) } catch { continue }
     if (!r || typeof r !== 'object') continue
-    const row = r as { type?: unknown; isSidechain?: unknown; message?: { usage?: unknown } }
+    const row = r as { type?: unknown; isSidechain?: unknown; timestamp?: unknown; message?: { usage?: unknown } }
     if (row.type !== 'assistant' || row.isSidechain === true) continue
     const u = row.message?.usage
     if (!u || typeof u !== 'object') continue
     const { input_tokens, cache_read_input_tokens, cache_creation_input_tokens } = u as Record<string, unknown>
     const total = num(input_tokens) + num(cache_read_input_tokens) + num(cache_creation_input_tokens)
-    if (total > 0) return total
+    if (total > 0) return { tokens: total, at: Date.parse(String(row.timestamp)) }
   }
   return undefined
+}
+
+export const contextTokens = (lines: string[]) => lastTurn(lines)?.tokens
+
+export function quietDue(lines: string[], now: number, limit: number): boolean {
+  const last = limit > 0 ? lastTurn(lines) : undefined
+  return !!last && last.tokens >= limit && now - last.at > CACHE_LIFE_MS
 }
 
 export const rotateDue = (key: string, tokens: number | undefined, limit: number) =>

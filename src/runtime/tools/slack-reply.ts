@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
 import { appWaitingRow, askThread, openWaiting, optionsOf, ownerMayBeAsked, silenceLine } from '../../core/ledgers.ts'
+import { emailBody } from '../../core/email.ts'
 import { briefRefusal, readBrief, withBrief } from '../../core/ask-brief.ts'
 import { findSecret, layoutRefusal, secretRefusal } from '../../core/outbound.ts'
 import { oneLine } from '../../core/text.ts'
@@ -144,6 +145,7 @@ const OFF_SLACK_REPLIES: Record<OffSlack, (c: ToolContext, a: ReplyArgs, key: st
   },
   email(c, a) {
     if (a.private) return undefined
+    if (!emailBody(a.text, '').trim()) return { isError: true, text: 'refused: the mail would be empty. Write the reply in the text' }
     if (c.o.send({ type: 'mail', text: a.text }) === false) return { isError: true, text: HUB_DOWN }
     return { text: 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it' }
   },

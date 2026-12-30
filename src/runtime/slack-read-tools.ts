@@ -6,9 +6,10 @@ import type { KageTool, Result } from './kage-tools.ts'
 const s = z.string()
 export const VOICE_READS_LINE = '\nOn a verified owner voice call, slack_search and slack_read read Slack directly and are already loaded. Use them without ToolSearch. On a stranger call you still have only reply.'
 export function loadOptions(voice: boolean, posts: boolean, name: string) {
-  const when = ruleOf(name)?.loadFirst
-  if (when === 'where it may post') return posts ? { alwaysLoad: true } : undefined
-  return voice && when === 'on a call' ? { alwaysLoad: true, annotations: { readOnlyHint: true } } : undefined
+  const rule = ruleOf(name), when = rule?.loadFirst
+  const first = when === 'where it may post' ? posts : when === 'on a call' && voice
+  if (!first && !rule?.sideBySide) return undefined
+  return { ...first && { alwaysLoad: true }, ...rule?.sideBySide && { annotations: { readOnlyHint: true } } }
 }
 const task = { channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag') }
 const readNo: Result = { isError: true, text: "refused: only the owner's own task may read Slack" }

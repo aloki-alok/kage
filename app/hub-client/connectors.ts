@@ -105,7 +105,7 @@ const REACH: Record<string, { on: string; off: string }> = {
 const USES: Record<string, string> = {
   google: 'Reads mail and calendar. Never sends.',
   github: 'Reads pull requests and answers when tagged.',
-  browser: 'Works in the pages you allow, and sends and posts on its own. Asks first before it pays, deletes or does something else it cannot undo.',
+  browser: 'Works in the pages you allow. Sends or posts on its own only when you asked. Asks first before it pays, deletes or does something else it cannot undo.',
   mac: 'Records your screen when you ask.',
   screen: 'Records your screen when you ask.',
   jev: 'Checks if posts from agents you listed need a reply.',

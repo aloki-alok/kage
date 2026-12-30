@@ -36,6 +36,8 @@ import { reportTools, type SessionReport } from './tools/report-tools.ts'
 import { issueLinkTools, type IssueLinks } from './tools/issue-link-tools.ts'
 import type { DreamSend, NewFlag } from '../core/dream.ts'
 import { browserTools } from './tools/browser-tools.ts'
+import type { SendJudge } from './tools/browser-send.ts'
+import type { Clock } from './tools/browser-settle.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
 import { profileTools } from './tools/profile-tools.ts'
@@ -54,7 +56,7 @@ import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
-export type KageTool = { name: ToolName; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
+export type KageTool = { name: ToolName; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>, stopped?: AbortSignal) => Promise<Result> }
 export type SentForPeople = { foot: Signer; onlyOnOwnerAsk: boolean }
 export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString
@@ -149,8 +151,8 @@ type SessionOptions = {
   settings?: { set(key: string, value: unknown): void }
   trust?: { mode: () => TrustMode; lines: () => TrustLine[] }
   approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>
-  event?: (kind: EventKind, detail: string) => void; judge?: Judge; decidePolicy?: string | null
-  browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }
+  event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge; judge?: Judge; decidePolicy?: string | null
+  browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[]; clock?: Clock }
   meetbot?: { join(link: string): string }
   google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
