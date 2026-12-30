@@ -37,20 +37,20 @@ Useful commands: `kage doctor` checks every part and names each fix. `kage statu
 
 ## How it works
 
-- [How Kage works](https://github.com/aloki-alok/kage/blob/main/docs/concepts/README.md): the hub, trust, sessions and approvals
-- [Slack threads and sessions](https://github.com/aloki-alok/kage/blob/main/docs/concepts/slack-threads-and-sessions.md): one session per conversation
-- [Who may drive Kage](https://github.com/aloki-alok/kage/blob/main/docs/concepts/who-may-drive-kage.md): the trust each sender gets
-- [Approvals](https://github.com/aloki-alok/kage/blob/main/docs/concepts/approvals.md): risky steps wait for your yes
-- [Kagelets](https://github.com/aloki-alok/kage/blob/main/docs/concepts/kagelets.md): scheduled jobs with their own tools
-- [Keeping checks cheap](https://github.com/aloki-alok/kage/blob/main/docs/concepts/how-kage-keeps-monitors-cheap.md): wake Claude only when something changes
-- [Memory and skills](https://github.com/aloki-alok/kage/blob/main/docs/concepts/memory-and-skills.md): what Kage learns on your computer
-- [AFK mode](https://github.com/aloki-alok/kage/blob/main/docs/concepts/afk-mode.md): cover while you are away
-- [Kage in Chrome](https://github.com/aloki-alok/kage/blob/main/docs/concepts/kage-in-chrome.md): read and act in your browser
-- [Email](https://github.com/aloki-alok/kage/blob/main/docs/concepts/email.md): mail as a limited conversation
-- [WhatsApp](https://github.com/aloki-alok/kage/blob/main/docs/concepts/whatsapp.md): your tasks, handed-over chats and the ban risk
-- [Voice and calls](https://github.com/aloki-alok/kage/blob/main/docs/concepts/voice-and-calls.md): caller limits and calls to you
-- [Settings and tokens](https://github.com/aloki-alok/kage/blob/main/docs/concepts/settings-and-tokens.md): where they live
-- [Updates and releases](https://github.com/aloki-alok/kage/blob/main/docs/concepts/updates-and-releases.md): how installs get new code
+- [How Kage works](https://aloki-alok.github.io/kage/docs/): the hub, trust, sessions and approvals
+- [Slack threads and sessions](https://aloki-alok.github.io/kage/docs/slack-threads-and-sessions/): one session per conversation
+- [Who may drive Kage](https://aloki-alok.github.io/kage/docs/who-may-drive-kage/): the trust each sender gets
+- [Approvals](https://aloki-alok.github.io/kage/docs/approvals/): risky steps wait for your yes
+- [Kagelets](https://aloki-alok.github.io/kage/docs/kagelets/): scheduled jobs with their own tools
+- [Keeping checks cheap](https://aloki-alok.github.io/kage/docs/how-kage-keeps-monitors-cheap/): wake Claude only when something changes
+- [Memory and skills](https://aloki-alok.github.io/kage/docs/memory-and-skills/): what Kage learns on your computer
+- [AFK mode](https://aloki-alok.github.io/kage/docs/afk-mode/): cover while you are away
+- [Kage in Chrome](https://aloki-alok.github.io/kage/docs/kage-in-chrome/): read and act in your browser
+- [Email](https://aloki-alok.github.io/kage/docs/email/): mail as a limited conversation
+- [WhatsApp](https://aloki-alok.github.io/kage/docs/whatsapp/): your tasks, handed-over chats and the ban risk
+- [Voice and calls](https://aloki-alok.github.io/kage/docs/voice-and-calls/): caller limits and calls to you
+- [Settings and tokens](https://aloki-alok.github.io/kage/docs/settings-and-tokens/): where they live
+- [Updates and releases](https://aloki-alok.github.io/kage/docs/updates-and-releases/): how installs get new code
 
 ## Use it
 
