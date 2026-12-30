@@ -25,14 +25,14 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const owner = new Set<string>()
   let breakOn = ''
   const ran: string[] = [], told: string[] = []
-  const ended: string[] = []
+  const ended: string[] = [], holding = new Map<string, 'work' | 'card'>()
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
-  const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
+  const fresh = { every: 20, quiet: 0, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
   const hold = { on: false }, link = { offline: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({ hide: (s: string) => s,
-    job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
+    job: { end: k => ended.push(k), freshEvery: () => fresh.every, quietTokens: () => fresh.quiet, holds: k => holding.get(k), carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
     activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
     deliver: (key, task) => { if (key === breakOn) throw new Error('boom'); sent.push([key, task]); return fresh.failing ? 'failed' : result },
@@ -48,7 +48,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { told, shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { told, shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, holding, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -338,6 +338,107 @@ test('after harness.jobFreshEvery runs a lane starts a new session; 0 always res
   t.fresh.every = 0
   for (let i = 0; i < 30; i++) t.s.runNow('j1', at('2026-11-03T10:05:00') + i)
   assert.deepEqual(t.ended, [lane])
+})
+
+const HOUR = 3_600_000
+const usageRow = (tokens: number, at: string) => JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { usage: { input_tokens: 1, cache_read_input_tokens: tokens - 1 }, content: [{ type: 'text', text: 'checked up to PR-7' }] } }) + '\n'
+
+for (const [name, tokens, quiet, limit, starts] of [
+  ['a large one after a quiet hour starts new', 90_000, HOUR + 1, 80_000, true],
+  ['a large one within the hour resumes', 90_000, HOUR - 1, 80_000, false],
+  ['a small one after a quiet hour resumes', 79_999, HOUR + 1, 80_000, false],
+  ['0 always resumes', 900_000, 9 * HOUR, 0, false],
+] as const) test(`harness.jobQuietTokens and a lane's session: ${name}`, () => {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = limit
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(tokens, ran))
+  t.advance(at(ran) + quiet)
+  t.s.runNow('j1', at(ran) + quiet)
+  assert.deepEqual(t.ended, starts ? [lane] : [])
+  const said = t.sent.at(-1)![1].content
+  if (starts) assert.match(said, /started a new session[^]*> The last run ended with: checked up to PR-7\n/)
+  else assert.doesNotMatch(said, /started a new session/)
+})
+
+function quietLane() {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = 80_000
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(90_000, ran))
+  t.advance(at(ran) + 2 * HOUR)
+  return { ...t, run: () => { t.s.runNow('j1', at(ran) + 2 * HOUR); return t.sent.at(-1)![1].content } }
+}
+
+test('a lane with work in the background keeps its session, is not told it started a new one, and moves once that is over', () => {
+  const t = quietLane()
+  t.fresh.every = 1
+  t.holding.set(lane, 'work')
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(t.run(), /started a new session/)
+  assert.deepEqual(t.ended, [])
+  t.holding.clear()
+  assert.match(t.run(), /started a new session/)
+  assert.deepEqual(t.ended, [lane])
+})
+
+test('an open approval holds off the quiet start, but a card nobody answers never stops the one after harness.jobFreshEvery runs', () => {
+  const t = quietLane()
+  t.fresh.every = 3
+  t.holding.set(lane, 'card')
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(t.run(), /started a new session/)
+  assert.match(t.run(), /started a new session/)
+})
+
+test('a new session whose first run could not be delivered gets the same list on the next try, and only until it arrives', () => {
+  const t = quietLane()
+  t.fresh.failing = true
+  t.run()
+  t.store.saveSessions({ [lane]: 'b' })
+  t.fresh.failing = false
+  assert.match(t.run(), /The last run ended with: checked up to PR-7\n/)
+  assert.equal(t.sent.at(-1)![1].past, 'a')
+  assert.doesNotMatch(t.run(), /started a new session/)
+  assert.equal(t.sent.at(-1)![1].past, undefined)
+})
+
+test('the list names the old transcript, and an API error is never how the last run ended', () => {
+  const t = quietLane()
+  appendFileSync(join(t.project, 'a.jsonl'), JSON.stringify({ type: 'assistant', isApiErrorMessage: true, message: { content: [{ type: 'text', text: 'API Error: 529' }] } }) + '\n')
+  const said = t.run()
+  assert.match(said, /ended with: checked up to PR-7\n/)
+  assert.ok(said.includes(join(t.project, 'a.jsonl')))
+  assert.equal(t.sent.at(-1)![1].past, 'a')
+  assert.doesNotMatch(said, /529/)
+})
+
+test('a lane whose old session is gone names no transcript, and harness.jobCarry 0 drops a list still owed', () => {
+  const t = quietLane()
+  t.fresh.failing = true
+  t.run()
+  t.store.forget(lane)
+  t.fresh.failing = false
+  t.fresh.carry = 0
+  assert.doesNotMatch(t.run(), /started a new session/)
+  t.fresh.carry = 5
+  t.fresh.every = 1
+  t.fresh.posted = '2026-11-02T10:00:00Z\tC1\t7.1\tbot\tC1:5.5\tj1\n'
+  const said = t.run()
+  assert.match(said, /started a new session/)
+  assert.doesNotMatch(said, /transcript/)
+})
+
+test('a busy lane is never moved to a new session, however long its last turn is ago', () => {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = 80_000
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(500_000, ran))
+  t.busy.add(lane)
+  t.advance(at(ran) + 5 * HOUR)
+  t.s.runNow('j1', at(ran) + 5 * HOUR)
+  assert.deepEqual(t.ended, [])
 })
 
 test('a fresh lane session with no transcript starts with where the job\'s last posts are, as quoted data, never another job\'s or the thread\'s', () => {
