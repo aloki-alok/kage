@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
-import { voices } from '../voices.ts'
+import { neverQuiet, voices } from '../voices.ts'
 
 const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' })
 
@@ -198,4 +198,14 @@ test('when the caller cuts in, the Mac does not take over the sentence', async (
   const heard: string[] = []
   await assert.rejects(async () => { for await (const c of s.all.speak('hi', stop.signal, far)) { heard.push(c.toString()); stop.abort() } })
   assert.deepEqual(heard, ['box'])
+})
+
+test('a voice that drags one word out for ten seconds is stopped, and ordinary speech is not', async () => {
+  const second = Buffer.alloc(24_000 * 2)
+  let made = 0
+  const drags: Voice = { async *speak() { for (made = 0; made < 10; made++) yield second }, alive: () => true, close: () => {} }
+  const secondsOf = async (text: string) => { let heard = 0; for await (const c of neverQuiet(drags, { text, signal: new AbortController().signal, pick: far })) heard += c.length / second.length; return heard }
+  assert.ok(await secondsOf('Okay.') <= 4)
+  assert.ok(made < 5)
+  assert.equal(await secondsOf('Customers holding numbers will stop seeing that list fail for a few minutes when a hold expires.'), 10)
 })

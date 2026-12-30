@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
 import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
-import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
+import { isMacVoice, TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
 import { isVoiceStep } from '../../core/app-contract.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
@@ -22,7 +22,7 @@ import { neverQuiet, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
-type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote) => Promise<Parts> }
+type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote, onComputer: true | undefined) => Promise<Parts> }
 
 const LONGEST_CLIP = 62 * MIC_RATE * 2
 const CLAUDE_ENV = ['HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR']
@@ -59,8 +59,8 @@ function talkParts(o: Options) {
 
   async function sample(voice: TalkVoice): Promise<Buffer> {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
-    const { talk } = o.settings(), pick = talkVoice({ ...talk, voice, ...voice !== 'mac' && { language: 'en' } })
-    if (voice !== 'mac' && !pick.host) throw new Error('Add a voice computer in Settings to hear this voice.')
+    const { talk } = o.settings(), pick = talkVoice({ ...talk, voice, ...!isMacVoice(voice) && { language: 'en' } })
+    if (!isMacVoice(voice) && !pick.host) throw new Error('Add a voice computer in Settings to hear this voice.')
     const name = JSON.stringify(pick), had = samples.get(name)
     if (had) return had
     const from = await spoken.wake(pick)
@@ -68,17 +68,17 @@ function talkParts(o: Options) {
     const parts: Buffer[] = []
     for await (const pcm of pick.host ? neverQuiet(from, { text: SAMPLE, signal: quit.signal, pick }) : from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
     const made = wav(Buffer.concat(parts), VOICE_RATE)
-    if (voice !== 'mac') samples.set(name, made)
+    if (!isMacVoice(voice)) samples.set(name, made)
     return made
   }
 
-  async function open(key: string, note: (text: string) => void, log: TalkNote): Promise<Parts> {
+  async function open(key: string, note: (text: string) => void, log: TalkNote, onComputer: true | undefined): Promise<Parts> {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
     near.fetch()
     known.wake().catch((e: Error) => { log('voice check failed', { why: e.message }); note('Kage cannot tell voices apart now, so it listens to everyone') })
-    const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
+    const opening = [openDesk(o.ask, key, onComputer), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)
     const [desk, profile, ear] = await Promise.all(opening)
     const perHour = talk.perHour ?? TALK_DEFAULTS.perHour
@@ -166,18 +166,18 @@ async function toTheEnd(step: TalkStep, going: Promise<void>, tell: (e: TalkEven
   tell({ end: true })
 }
 
-type Live = { id: string; line?: ReturnType<typeof talkLine>; note: TalkNote }
+type Live = { id: string; onComputer?: true; line?: ReturnType<typeof talkLine>; note: TalkNote }
 
 function talkLogs(room: string) {
   const open = new Map<string, TalkNote>()
   return {
     of: (id: string) => () => open.get(id),
-    start(id: string, chat: string): Live {
+    start(id: string, chat: string, onComputer: true | undefined): Live {
       const note = openTalkLog(join(room, 'log'), id)
       open.set(id, note)
       for (const old of [...open.keys()].slice(0, -LOGS_OPEN)) open.delete(old)
       note('start', { chat })
-      return { id, note }
+      return { id, note, ...onComputer && { onComputer } }
     },
   }
 }
@@ -199,14 +199,14 @@ export function appTalk(o: Options) {
     idle.soon()
   }
 
-  async function begin(id: string, key: string, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function begin({ id, key, onComputer }: { id: string; key: string; onComputer: true | undefined }, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     end('another talk started')
-    const mine = logs.start(id, key)
+    const mine = logs.start(id, key, onComputer)
     live = mine
     const opened = opening.then(() => {
       if (live !== mine || signal.aborted) return
       idle.stop()
-      return open(key, note => tell({ note }), mine.note)
+      return open(key, note => tell({ note }), mine.note, onComputer)
     })
     opening = opened.catch(toldByStart)
     const made = await opened.then(p => p && talkLine(p, mine.note), (e: unknown) => { if (live === mine) end('did not start'); throw e })
@@ -216,14 +216,14 @@ export function appTalk(o: Options) {
     return made.start(tell, signal)
   }
 
-  async function run(step: 'start' | 'turn' | 'news', params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run({ step, params, onComputer }: { step: 'start' | 'turn' | 'news'; params: URLSearchParams; onComputer: true | undefined }, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
-    if (step === 'start') return begin(id, params.get('key')!, tell, signal)
-    if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
+    if (step === 'start') return begin({ id, key: params.get('key')!, onComputer }, tell, signal)
+    if (!live?.line || live.id !== id || live.onComputer !== onComputer) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
     return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal, spokenPart(body, params.get('spoken'))) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
   }
 
-  async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
+  async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams, onComputer: true | undefined) {
     const body = await readBody(req, LONGEST_CLIP)
     if (res.destroyed) return
     if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
@@ -236,7 +236,7 @@ export function appTalk(o: Options) {
     if (step === 'turn' && (!body?.length || body.length % 2)) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"that is not a clip of speech"}')
     const gone = page.hold(res), tell = tellPage(res, step, note)
     if (step === 'turn') tell.clip(body!, params.get('cut') ?? '')
-    await toTheEnd(step, run(step, params, body ?? Buffer.alloc(0), tell.event, gone), tell.event, gone)
+    await toTheEnd(step, run({ step, params, onComputer }, body ?? Buffer.alloc(0), tell.event, gone), tell.event, gone)
     res.end()
   }
   const stop = (id: string) => { if (live?.id === id) end('session ended') }

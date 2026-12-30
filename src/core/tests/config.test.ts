@@ -399,6 +399,11 @@ describe('a secrets.json from an older Kage', () => {
   })
 })
 
+test('a saved voice that Kage no longer has falls back to the usual one, and a misspelled voice is still refused', () => {
+  for (const voice of ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna', 'eric', 'vivian']) assert.deepEqual(Config.parse({ version: 1, talk: { voice, host: 'box' } }).talk, { host: 'box' })
+  assert.throws(() => Config.parse({ version: 1, talk: { voice: 'aidan' } }))
+})
+
 test('a config saved when talks still had a speed loads, without the speed', () => {
   const c = Config.parse({ version: 1, talk: { speed: 'smart', fastModel: 'haiku', voice: 'aiden' } })
   assert.deepEqual(c.talk, { voice: 'aiden' })

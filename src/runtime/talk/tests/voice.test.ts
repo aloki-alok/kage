@@ -59,3 +59,10 @@ test('the Mac speaks another language with a voice made for it, and keeps its ow
   assert.equal(sayVoice(list, 'en_IN'), undefined)
   assert.equal(sayVoice(list, 'ta_IN'), undefined)
 })
+
+test('the picked Mac voice reaches the program that speaks', async () => {
+  const styles: (number | undefined)[] = [], quit = new AbortController().signal
+  const mac = await voiceFor({ style: 4 }, { room: '/tmp', near: { ...near, say: async (_text, _locale, _spare, style) => { styles.push(style); return Buffer.from('hi') } }, quit, note: () => {} })
+  for await (const _ of mac.speak('hello', quit, { style: 4 })) continue
+  assert.deepEqual(styles, [4])
+})

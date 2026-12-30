@@ -29,7 +29,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
       return parts(key)
     },
   })
-  const server = createServer((req, res) => { const u = new URL(req.url!, 'http://x'); void talk.handle(req, res, u.pathname.slice(1) as TalkStep, u.searchParams) })
+  const server = createServer((req, res) => { const u = new URL(req.url!, 'http://x'); void talk.handle(req, res, u.pathname.slice(1) as TalkStep, u.searchParams, true) })
   await new Promise<void>(r => { server.listen(0, '127.0.0.1', r) })
   t.after(() => { talk.close(); server.closeAllConnections(); server.close() })
   const step = async (path: string, body?: Buffer<ArrayBuffer>) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${path}`, { method: 'POST', ...body && { body } })).text()

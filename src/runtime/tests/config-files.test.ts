@@ -270,3 +270,10 @@ test('an install that already has settings keeps its switches as they were', () 
   updateConfig(envFile, c => ({ ...c, name: 'sable' }))
   assert.deepEqual(readSettings(envFile).config, { version: 1, name: 'sable' })
 })
+
+test('setting a voice that Kage no longer has is refused, and the picked voice stays', () => {
+  const w = world('')
+  writeFileSync(join(w.dir, 'config.json'), JSON.stringify({ version: 1, talk: { voice: 'serena', host: 'box' } }))
+  assert.throws(() => setKey(w.env, 'talk.voice', 'ryan'), /ryan/)
+  assert.equal(readSettings(w.env).config.talk?.voice, 'serena')
+})

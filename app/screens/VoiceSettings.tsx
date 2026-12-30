@@ -44,7 +44,7 @@ function VoiceComputer({ view: { talk }, change }: Props) {
   const checking = check !== undefined && check.ready === undefined;
   const status = !check ? undefined : checking ? `Checking ${check.host}` : check.ready ? `${check.host} is on and has the voices` : check.why;
   return (
-    <FormRow label="Voice computer" tone={check?.ready === false ? 'trouble' : undefined} info={`Makes the natural voices, such as Ryan. It needs an NVIDIA graphics card, and ${there('this Mac')} must reach it over SSH. Check tests that Kage can reach it and that the voices are there. When it is off, the Mac speaks instead.`} description={status && <span role="status">{status}</span>}>
+    <FormRow label="Voice computer" tone={check?.ready === false ? 'trouble' : undefined} info={`Makes the natural voices, such as Aiden. It needs an NVIDIA graphics card, and ${there('this Mac')} must reach it over SSH. Check tests that Kage can reach it and that the voices are there. When it is off, the Mac speaks instead.`} description={status && <span role="status">{status}</span>}>
       <TextField label="Voice computer" placeholder="my-pc" value={typed ?? talk.host} maxLength={100} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       {talk.host && <Button size="small" busy={checking} onClick={() => run(talk.host)}>Check</Button>}
     </FormRow>
@@ -105,7 +105,7 @@ export function VoiceGroup({ view, change }: Props) {
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>
-        <FormRow label="Voice" info={`Mac is Supertonic, a small voice model that runs on ${there('this Mac')}, with Apple's voice as the backup. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company.`} description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
+        <FormRow label="Voice" info={`The Mac voices are Supertonic, a small voice model that runs on ${there('this Mac')}, with Apple's voice as the backup. Aiden and Serena are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company.`} description={!talk.host && 'Aiden and Serena need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
         {!throughDoor && <VoiceComputer view={view} change={change} />}
         <OnlyMeRow />
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>
