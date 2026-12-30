@@ -3,7 +3,6 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { existsSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import { load } from '../src/hub/config.ts'
@@ -65,7 +64,7 @@ const kage = sessionTools({ handedOnly: () => false,
     list: () => schedulesIn(HUB.db, THREAD!),
   },
 })
-if (!process.env.KAGE_TRANSCRIPT || existsSync(process.env.KAGE_TRANSCRIPT)) kage.resumed()
+kage.resumed()
 
 const mcp = new Server(
   { name: 'kage', version: '0.4.0' },

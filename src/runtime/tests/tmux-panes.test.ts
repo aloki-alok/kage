@@ -33,7 +33,6 @@ test('a pane launches claude with the sandbox settings and the SSM stand-in firs
   assert.equal(sent.autoMemoryDirectory, '/m')
   assert.equal(env.KAGE_SSM_TOKEN, undefined)
   assert.equal(env.KAGE_LINK_TOKEN, 'link-C1')
-  assert.equal(env.KAGE_TRANSCRIPT, '/p/id1.jsonl')
   assert.equal(env.PATH, `/code/cli/ssm-plugin-shim:${process.env.PATH}`)
   assert.equal(env.KAGE_SSM_SOCK, undefined)
   const b = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude', settings, linkToken: 'link-C1', shim: '/code/cli/ssm-plugin-shim', ssm: { token: 'tok', sock: '/c/kage/ssm.sock' } })

@@ -3584,3 +3584,17 @@ test('a resumed session is told so, and its owner asks are not judged without th
     assert.equal(judged, calls, `transcript ${transcript}`)
   }
 })
+
+test('a card answered no ends the record, so the next ask of that session is not judged', async () => {
+  for (const [behavior, calls] of [['allow', 1], ['deny', 0]] as const) {
+    let judged = 0
+    const t = setup({ transcript: false, judge: async () => { judged++; return 'VERDICT: USER' } })
+    writeFileSync(join(t.dir, 'decide.md'), 'The owner decides: a release.')
+    t.d.task('C1:5.5', t.task(), Date.now())
+    await tick()
+    t.d.permission('C1:5.5', 'r1')
+    t.d.verdict('r1', { type: 'verdict', request_id: 'r1', behavior })
+    await callKage(t.sdk.runs[0]!, 'reply', { channel: 'C1', thread_ts: '5.5', text: 'Build it?', waiting: 'Build it?', waiting_on: 'owner', brief: { about: 'a', now: 'b', pick: 'c' } })
+    assert.equal(judged, calls, behavior)
+  }
+})

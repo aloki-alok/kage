@@ -205,7 +205,7 @@ export function sessionTools(o: SessionOptions) {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
-    onTask: (m: Task) => onTask(t, m), resumed: t.asks.resumed,
+    onTask: (m: Task) => onTask(t, m), resumed: t.asks.resumed, cardDenied: t.asks.cardDenied,
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
   }
 }

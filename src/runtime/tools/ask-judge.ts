@@ -28,6 +28,7 @@ export function askMemory() {
       tasks = whole ? [...tasks, m.content] : []
     },
     resumed() { whole &&= heard > 0 },
+    cardDenied() { whole = false },
     record: (more: number) => whole && chars + more <= RECORD_CHARS ? tasks : undefined,
     heardCount: () => heard,
     wasSentBack: (key: string) => sentBackTo.has(key),

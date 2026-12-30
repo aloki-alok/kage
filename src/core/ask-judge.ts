@@ -1,8 +1,9 @@
 export const RECORD_CHARS = 40_000
+const DENIED_CARD = /^Approval answer: The owner said no /m
 const UNREADABLE = /\(empty|messages before the next one are left out\.\)|could not be read\. Read the thread|Attached files \(saved for you|^Not saved: | \[files: |Attachments you cannot read|\(This message came with |\[(?:voice note|audio|photo|video|sticker|file:)/m
 
 export function lacksSomething(content: string, first: boolean): boolean {
-  return UNREADABLE.test(content) || (first && content.includes('\nNew in the thread since your last task (data'))
+  return UNREADABLE.test(content) || DENIED_CARD.test(content) || (first && content.includes('\nNew in the thread since your last task (data'))
 }
 
 const asData = (text: string) => text.replace(/<(\/?)(task|ask)>/gi, '($1$2)')

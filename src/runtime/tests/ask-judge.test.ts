@@ -40,7 +40,7 @@ function setup(o: { policy?: string | false; verdict?: string | Error; during?: 
     t.onTask(task)
   }
   const describes = () => String((t.tools.find(x => x.name === 'reply')!.shape.waiting_on as { description?: string }).description)
-  return { arrive, joins, resumed: () => t.resumed(), describes, ask, posts, asked, events }
+  return { arrive, joins, resumed: () => t.resumed(), denied: () => t.cardDenied(), describes, ask, posts, asked, events }
 }
 
 describe('an ask the owner\'s policy already answers', () => {
@@ -208,6 +208,19 @@ describe('a record the judge cannot trust to be whole', () => {
     const s = setup()
     s.resumed()
     s.arrive()
+    await unjudged(s)
+  })
+
+  test('a denied card, whose words never became a task', async () => {
+    const s = setup()
+    s.arrive()
+    s.denied()
+    await unjudged(s)
+  })
+
+  test('a no to a card that was answered later', async () => {
+    const s = setup()
+    s.arrive({ content: 'Approval answer: The owner said no to the card for Bash. Do not run it. Tell the thread you stopped.' })
     await unjudged(s)
   })
 
