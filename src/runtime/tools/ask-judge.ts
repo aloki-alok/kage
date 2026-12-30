@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { agentMayDecide, JUDGED_CHARS, judgePrompt, ownerSaidIn, sentBack } from '../../core/ask-judge.ts'
+import { agentMayDecide, followsUnseen, JUDGED_CHARS, judgePrompt, ownerSaidIn, saysInOwnWords, sentBack } from '../../core/ask-judge.ts'
 import { tilde } from '../../core/config.ts'
 import { whoOf } from '../../core/events.ts'
 import { findSecret } from '../../core/outbound.ts'
@@ -17,11 +17,17 @@ export type Judge = (p: { system: string; prompt: string }) => Promise<string>
 
 export function askMemory() {
   const said = new Map<string, string[]>(), sentBackTo = new Set<string>()
+  const unread = new Set<string>(), missedHistory = new Set<string>()
   return {
     heard(key: string, m: Task) {
-      if (m.fromOwner) said.set(key, ownerSaidIn(m.content, said.get(key)))
       sentBackTo.delete(key)
+      if (!m.fromOwner) return
+      if (followsUnseen(m.content) && !said.has(key)) missedHistory.add(key)
+      if (m.scheduled || !saysInOwnWords(m.content)) unread.add(key)
+      else unread.delete(key)
+      said.set(key, ownerSaidIn(m.content, said.get(key)))
     },
+    cannotRead: (key: string) => unread.has(key) || missedHistory.has(key),
     said: (key: string) => said.get(key) ?? [],
     wasSentBack: (key: string) => sentBackTo.has(key),
     sentBack: (key: string) => void sentBackTo.add(key),
@@ -37,7 +43,7 @@ type Ask = { key: string; text: string; waiting: string; kind?: string; reach?: 
 
 function alwaysTheOwners(c: ToolContext, a: Ask): boolean {
   if (c.o.kagelet || c.o.dreaming || a.kind || a.reach || a.stops_job) return true
-  if (!c.ownerNow(a.key) || c.askers.get(a.key) || c.agents.get(a.key) || c.followed.task()) return true
+  if (!c.ownerNow(a.key) || c.askers.get(a.key) || c.agents.get(a.key) || c.followed.task() || c.asks.cannotRead(a.key)) return true
   return Boolean(findSecret(`${a.waiting}\n${a.text}`))
 }
 

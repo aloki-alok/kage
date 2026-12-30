@@ -10,6 +10,10 @@ export function ownerSaidIn(content: string, before: readonly string[] = []): st
   return [...before.filter(t => !now.includes(t)), ...now].slice(-SAID_KEPT)
 }
 
+export const saysInOwnWords = (content: string) => ownerWords(taskBody(content)) !== undefined
+
+export const followsUnseen = (content: string) => content.includes('\nNew in the thread since your last task (data')
+
 export function judgePrompt(o: { policy: string; said: readonly string[]; ask: string }): { system: string; prompt: string } {
   const system = `You check one thing: is an agent about to stop and ask its owner about a step the owner's rules let it decide itself?
 
