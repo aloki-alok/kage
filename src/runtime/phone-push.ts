@@ -121,12 +121,13 @@ export function phonePush(o: Push) {
     if (!phones.length) { watched = undefined; unsent = []; return }
     const { next, send: fresh } = phoneAlerts(watched, await lookNow(), o.now()), now = next.at
     const wanted = [
-      ...unsent.filter(({ since, alert }) => now - since < GIVE_UP_MS && (!alert.ask || stillAsks(next, alert.ask))),
+      ...unsent.filter(u => now - u.since < GIVE_UP_MS),
       ...fresh.flatMap(alert => phones.map(phone => ({ phone, alert, since: now, next: now, wait: FIRST_WAIT_MS }))),
     ]
+    const due = ({ alert, next: at }: Unsent) => at <= now && (!alert.ask || stillAsks(next, alert.ask))
     const on = wanted.length > 0 && (await answer('settings')).notifications
     watched = next
-    unsent = on ? [...wanted.filter(u => u.next > now), ...await notTaken(wanted.filter(u => u.next <= now))] : []
+    unsent = on ? [...wanted.filter(u => !due(u)), ...await notTaken(wanted.filter(due))] : []
   }
 
   return {
@@ -137,7 +138,11 @@ export function phonePush(o: Push) {
       kept.put(phone, { endpoint: read.data.endpoint, p256dh: read.data.keys.p256dh, auth: read.data.keys.auth })
       return true
     },
-    leave(phone: string) { if (kept.now()?.phones[phone]) kept.drop(phone) },
+    leave(phone: string) {
+      try { if (kept.now()?.phones[phone]) kept.drop(phone) } catch (e) {
+        console.error('kage phone alerts: could not delete the address of a removed phone, which gets nothing anyway:', (e as Error).name)
+      }
+    },
     async look() {
       if (looking) return
       looking = true

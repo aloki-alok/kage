@@ -11,7 +11,8 @@ const ANSWERED_AT_THE_COMPUTER_MS = 20_000
 const LONG_WORK_MS = 30_000
 const OLD_NEWS_MS = 5 * 60_000
 const BUSY = new Set(['working', 'starting', 'queued', 'held'])
-const NOT_ENDED = new Set([...BUSY, 'watching', 'asking'])
+const ON_ITS_WAY = new Set([...BUSY, 'asking'])
+const COMES_BACK = new Set(['asking', 'watching'])
 const DM_WITH_KAGE = /^D[A-Z0-9]+:$/
 
 export const ALERT_SAYS = {
@@ -33,7 +34,7 @@ function openAsks({ waiting, cards }: Look) {
 
 function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert[] {
   const open = chatOf(thread.key)
-  if (!work || NOT_ENDED.has(thread.state)) return []
+  if (!work || ON_ITS_WAY.has(thread.state)) return []
   if (thread.failed) return [{ ...ALERT_SAYS.failed, open }]
   if (thread.state === 'closed') return []
   const said = (thread.replyAt ?? 0) > work.replyAt, long = now - work.since >= LONG_WORK_MS
@@ -42,8 +43,7 @@ function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert[
 
 function stillOn(work: Work | undefined, thread: Thread, now: number): Work | undefined {
   if (BUSY.has(thread.state)) return work ?? { since: now, replyAt: thread.replyAt ?? 0 }
-  if (!work || !NOT_ENDED.has(thread.state)) return undefined
-  return thread.state === 'asking' ? { ...work, replyAt: thread.replyAt ?? work.replyAt } : work
+  return work && COMES_BACK.has(thread.state) ? { ...work, replyAt: thread.replyAt ?? work.replyAt } : undefined
 }
 
 export const stillAsks = (watched: Watched, id: string) => watched.asks.get(id)?.seen === watched.at
