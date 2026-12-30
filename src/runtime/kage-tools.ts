@@ -41,6 +41,7 @@ import type { Clock } from './tools/browser-settle.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
 import { profileTools } from './tools/profile-tools.ts'
+import { thoughtTools } from './tools/thought-tools.ts'
 import { appTools, type AppHand } from './tools/app-tools.ts'
 import { googleTools } from './tools/google-tools.ts'
 import type { GoogleApi } from './google-api.ts'
@@ -202,7 +203,7 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...thoughtTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
   return {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()),

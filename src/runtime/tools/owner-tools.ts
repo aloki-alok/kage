@@ -3,6 +3,11 @@ import { settingTier } from '../../core/config.ts'
 import type { NewFlag } from '../../core/dream.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 
+export const isOwnersOwnChat = (c: ToolContext, args: Record<string, unknown>): boolean =>
+  args.channel === 'whatsapp' ? args.thread_ts === c.o.waSelf?.() : [c.o.botDm(), 'mac'].includes(String(args.channel))
+
+export const inOwnersOwnChat = (c: ToolContext, args: Record<string, unknown>): boolean => isOwnersOwnChat(c, args) && c.ownerActs(args)
+
 export function ownerTools(c: ToolContext): KageTool[] {
   const { o, Title, s, ownerActs, name } = c
   const tools: KageTool[] = []
@@ -85,8 +90,7 @@ function roundupTool(c: ToolContext): KageTool | undefined {
       line: z.number().int().positive().optional().describe('the number of the roundup line'),
     },
     async run(args) {
-      const alone = args.channel === 'whatsapp' ? args.thread_ts === c.o.waSelf?.() : [c.o.botDm(), 'mac'].includes(String(args.channel))
-      return alone && c.ownerActs(args) ? { text: calm.more(args.line as number | undefined) } : { isError: true, text: "refused: only the owner's own task reads the owner's roundup, and only in their own chat with you" }
+      return inOwnersOwnChat(c, args) ? { text: calm.more(args.line as number | undefined) } : { isError: true, text: "refused: only the owner's own task reads the owner's roundup, and only in their own chat with you" }
     },
   }
 }

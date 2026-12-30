@@ -8,6 +8,7 @@ import { calmNotices } from '../calm.ts'
 import { morningEdit } from '../morning-edit.ts'
 import { ownerDigests } from '../owner-digests.ts'
 import { duePromises, promiseRow } from '../../core/promises.ts'
+import { keptRow } from '../../core/thoughts.ts'
 import type { Store } from '../../runtime/store.ts'
 import type { ClaudeLogin } from '../../core/claude-login.ts'
 
@@ -249,6 +250,25 @@ describe('a promise the dream found comes back on its day (#855)', () => {
     assert.match(notes[0]!, /You said you would \(1\)\*\n• C1:1\.1: Check the deploy/)
     assert.doesNotMatch(notes[0]!, /Send the report/)
     assert.deepEqual(duePromises(ledgers.text('promises'), '2026-11-13').map(p => p.what), ['Send the report'])
+  })
+})
+
+describe('a thought with a day comes back in the daily note', () => {
+  test('it is in the note once, and one with no day stays quiet', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-09T03:00:00Z')
+    ledgers.add('thoughts', keptRow({ id: 'a1', kind: 'todo', day: '2026-11-10', text: 'book the dentist' }))
+    ledgers.add('thoughts', keptRow({ id: 'a2', kind: 'note', day: '', text: 'the hall could be green' }))
+    const notes: string[] = []
+    let up = false
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: () => true, notify: async t => { notes.push(t); return up } })
+    await d.dailyNote(now)
+    up = true
+    await d.dailyNote(now)
+    assert.equal(notes.filter(n => n.includes('book the dentist')).length, 2, 'a note that did not arrive is sent again')
+    await d.dailyNote(now + 86_400_000)
+    assert.equal(notes.filter(n => n.includes('book the dentist')).length, 2)
+    assert.equal(notes.some(n => n.includes('green')), false)
   })
 })
 

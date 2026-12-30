@@ -5,7 +5,8 @@ import { inboxItems, inboxNote } from '../core/inbox.ts'
 import type { MorningEdit } from './morning-edit.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { hourIn } from '../core/owner-profile.ts'
-import { appPromises, appShownRow, calendarDay, reminderZone, duePromises, promiseNote, shownRow } from '../core/promises.ts'
+import { appPromises, appShownRow, calendarDay, reminderZone, duePromises, promiseNote, shownRow, type OwnerPromise } from '../core/promises.ts'
+import { dueThoughts, shownRow as thoughtShownRow, thoughtNote, type Thought } from '../core/thoughts.ts'
 import { mentionNote, unrepliedMentions } from '../core/mentions.ts'
 import { proposalLine, proposals, receiptLine } from '../core/trust.ts'
 import { retro, retroDue } from '../core/retro.ts'
@@ -33,6 +34,11 @@ const block = (text: string | undefined) => text ? [text] : []
 const list = (title: string, items: { link: string; what: string; when: string; then?: string }[]) => items.length ? [[`*${title} (${items.length})*`,
   ...items.map(i => `• ${i.link ? `<${i.link}|${i.what}>` : i.what} (since ${i.when.slice(0, 10)})${i.then ?? ''}`)].join('\n')] : []
 
+function markShown(ledgers: Ledgers, promised: OwnerPromise[], thoughts: Thought[]) {
+  for (const p of promised) ledgers.add('promises', shownRow(p))
+  for (const t of thoughts) ledgers.add('thoughts', thoughtShownRow(t.id))
+}
+
 export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; pauseJob: (id: string) => boolean; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined>; calm?: Calm; edit?: MorningEdit }) {
   const calm = o.calm?.on() ? o.calm : undefined
   const DAILY = `${o.dir}/daily-sent`, RETRO = `${o.dir}/retro-sent`
@@ -47,7 +53,7 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const jobIds = new Set(o.store.schedules().map(j => j.id)), said = stopsAnswered(tsv)
       const toPause = expired.filter(i => i.stopsJob && jobIds.has(i.stopsJob) && !((said.get(i.stopsJob) ?? '') >= i.when))
       const same = (a: { thread: string; what: string }) => (b: { thread: string; what: string }) => a.thread === b.thread && a.what === b.what
-      const promised = duePromises(o.ledgers.text('promises'), today), promises = promiseNote(promised, o.placeOf)
+      const promised = duePromises(o.ledgers.text('promises'), today), promises = promiseNote(promised, o.placeOf), thoughts = dueThoughts(o.ledgers.text('thoughts'), today)
       const unreplied = unrepliedMentions(o.ledgers.text('mentions', new Date(now - 4 * 86_400_000).toISOString()), now), mentions = mentionNote(unreplied, o.placeOf)
       const at = Date.parse(`${today}T05:00:00Z`)
       const noCard = grantsLine(o.ledgers.text('grants'), at - 24 * 3600_000, at)
@@ -61,13 +67,13 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const plain = o.calm?.note(calm ? [...happened, ...did].map((text, n) => ({ at: now, from: `daily ${n}`, text })) : [])
       const edit = calm && plain && await o.edit?.(plain.of, now), roundup = calm && plain && edit ? calm.edited(plain, edit) : plain
       const inbox = inboxItems(o.ledgers.text('waiting')).filter(i => !expired.some(same(i))), waiting = inboxNote(inbox, o.placeOf, calm && WAITING_SHOWN)
-      const needsOwner = [...block(loginEnds), ...edit ? block(roundup?.text) : [], ...block(waiting), ...block(promises), ...block(mentions)]
+      const needsOwner = [...block(loginEnds), ...edit ? block(roundup?.text) : [], ...block(waiting), ...block(promises), ...block(thoughtNote(thoughts)), ...block(mentions)]
       const pausing = list('Kage pauses these now, because you did not say whether to stop them', toPause.map(i => ({ ...i, then: `. To bring it back: \`kage schedule resume ${i.stopsJob}\`` })))
       const parts = calm ? [...needsOwner, ...pausing, ...block(propose), ...edit ? [] : block(roundup?.text)] : [...needsOwner, ...happened, ...pausing, ...did, ...block(propose), ...(roundup?.of ?? []).map(k => k.text)]
       const sent = !parts.length || await o.notify(ownerNotice('dailyRoundup', parts.join('\n\n')))
       if (!sent) return
       if (roundup) o.calm!.sent(roundup)
-      const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, handled.length && `${handled.length} handled`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
+      const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, thoughts.length && `${thoughts.length} thoughts`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, handled.length && `${handled.length} handled`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
       const saidNow = stopsAnswered(o.ledgers.text('waiting'))
       const stillOpen = expiredWaiting(o.ledgers.text('waiting'), now, hours * 3600_000)
@@ -79,7 +85,7 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       }
       for (const i of settled) o.ledgers.add('waiting', ['expired', i.thread, '', i.what])
       for (const p of proposed) o.ledgers.add('trust-proposals', [p.who, p.kind, p.reach])
-      for (const p of promised) o.ledgers.add('promises', shownRow(p))
+      markShown(o.ledgers, promised, thoughts)
       for (const m of unreplied) o.ledgers.add('mentions', ['shown', m.thread])
       o.store.save('inbox', inbox)
       writeFileSync(DAILY, today, { mode: 0o600 })
