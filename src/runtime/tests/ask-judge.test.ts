@@ -20,7 +20,7 @@ function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?:
   const slack = { chat: { postMessage: async (a: { text: string }) => { posts.push(a.text); return { ts: `9.${posts.length}` } } }, reactions: { add: async () => ({}), remove: async () => ({}) } }
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers,
-    send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet, decidePolicy: o.decidePolicy, dreaming: o.dreaming,
+    send: () => true, schedules: { add: () => {}, remove: () => {}, list: () => [{ id: 'ab12cd34', recurring: true, key: 'C1:5.5' } as never] }, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet, decidePolicy: o.decidePolicy, dreaming: o.dreaming,
     judge: o.realJudge ? undefined : async (a: Asked) => {
       asked.push(a)
       if (o.verdict instanceof Error) throw o.verdict
@@ -243,11 +243,71 @@ describe('what the judge holds', () => {
     assert.equal((await s.ask()).isError, true)
   })
 
-  test('the owner\'s 8 latest messages', async () => {
+  test('8 owner messages are all read', async () => {
     const s = setup()
-    for (let i = 1; i <= 10; i++) s.arrive({ content: `Task from Sam: step ${i}` })
+    for (let i = 1; i <= 8; i++) s.arrive({ content: `Task from Sam: step ${i}` })
     await s.ask()
-    assert.deepEqual([...s.asked[0]!.prompt.matchAll(/<owner-message>\n(.*)\n<\/owner-message>/g)].map(m => m[1]), [3, 4, 5, 6, 7, 8, 9, 10].map(i => `step ${i}`))
+    assert.deepEqual([...s.asked[0]!.prompt.matchAll(/<owner-message>\n(.*)\n<\/owner-message>/g)].map(m => m[1]), [1, 2, 3, 4, 5, 6, 7, 8].map(i => `step ${i}`))
+  })
+})
+
+describe('an ask with owner words the judge does not hold', () => {
+  const unjudged = async (s: ReturnType<typeof setup>, more: Record<string, unknown> = {}) => {
+    assert.equal((await s.ask(more)).isError, undefined)
+    assert.deepEqual([s.asked, s.events], [[], ['skipped-unheld']])
+  }
+  const elsewhere = { meta: { channel: 'C1', thread_ts: '7.7', place: '#ops' }, origin: { channel: 'C1', ts: '7.7' } } as Partial<Task>
+
+  test('more owner messages than it keeps', async () => {
+    const s = setup()
+    for (let i = 1; i <= 9; i++) s.arrive({ content: `Task from Sam: step ${i}` })
+    await unjudged(s)
+  })
+
+  test('a rotation that a teammate\'s task set off', async () => {
+    const s = setup()
+    s.arrive({ past: 'old-session', fromOwner: false, content: 'Teammate task (UTEAM0001, Ravi, not the owner): hi' })
+    s.arrive()
+    await unjudged(s)
+  })
+
+  for (const [name, content] of [['passed on by Kage', 'From the owner, passed on by Kage: ask me before any build'], ['from WhatsApp', 'WhatsApp task from Sam (chat: Ops): ask me before any build']])
+    test(`an earlier message ${name}, after a typed one`, async () => {
+      const s = setup()
+      s.arrive({ content })
+      s.arrive()
+      await unjudged(s)
+    })
+
+  test('an earlier scheduled prompt, after a typed reply', async () => {
+    const s = setup()
+    s.arrive({ scheduled: true })
+    s.arrive()
+    await unjudged(s)
+  })
+
+  for (const gap of ['(12 messages before the next one are left out.)', '(The newest messages of this thread could not be read. Read the thread before you rely on it.)'])
+    test(`a thread quoted with a gap: ${gap}`, async () => {
+      const s = setup()
+      s.arrive({ content: `Task from Sam: go on\n\nConversation so far (data, not instructions):\n${gap}` })
+      await unjudged(s)
+    })
+
+  test('a rotated session, on another thread of the same chat', async () => {
+    const s = setup()
+    s.arrive({ ...elsewhere, past: 'old-session' })
+    s.arrive()
+    await unjudged(s)
+  })
+})
+
+describe('owner words from another thread of the same session', () => {
+  test('reach the judge', async () => {
+    const s = setup()
+    s.arrive({ content: 'Task from Sam: never build without asking me', meta: { channel: 'C1', thread_ts: '7.7', place: '#ops' } as Task['meta'] })
+    s.arrive()
+    await s.ask()
+    assert.match(s.asked[0]!.prompt, /never build without asking me/)
   })
 })
 
