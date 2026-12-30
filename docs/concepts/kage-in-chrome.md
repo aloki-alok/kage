@@ -7,9 +7,11 @@ sequenceDiagram
     Session->>Hub: List, read, capture, or inspect controls
     Hub->>Extension: Local authenticated command
     Extension-->>Hub: Page data
-    Session->>Hub: One proposed action
-    Hub->>DM: Site, control, and optional picture
-    DM-->>Hub: Yes or no
+    Session->>Hub: One step
+    opt The step cannot be undone, or sends something you did not ask for
+        Hub->>DM: Site, control, and optional picture
+        DM-->>Hub: Yes or no
+    end
     Hub->>Extension: Act only if site and control still match
 ```
 
@@ -23,7 +25,7 @@ Kage can list tabs, read page text, capture the front tab, and inspect controls.
 
 Only web pages are readable. The block list also excludes every subdomain of a blocked site.
 
-Each click, typed value, key press, navigation, or new tab needs a private approval card.
+Most steps run at once: a click, a typed value, a key press, a new address or a new tab. A private approval card comes first when a step cannot be undone, such as paying, deleting, changing access, going public, merging or deploying. A send or post you did not ask for waits for a card too.
 
 The card names the real site and the control's current page label. A front tab can also provide a picture.
 
