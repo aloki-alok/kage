@@ -149,7 +149,7 @@ type SessionOptions = {
   settings?: { set(key: string, value: unknown): void }
   trust?: { mode: () => TrustMode; lines: () => TrustLine[] }
   approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>
-  event?: (kind: EventKind, detail: string) => void; judge?: Judge
+  event?: (kind: EventKind, detail: string) => void; judge?: Judge; decidePolicy?: string | null
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }
   meetbot?: { join(link: string): string }
   google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>

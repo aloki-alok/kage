@@ -11,7 +11,7 @@ import { openLedgers } from '../ledger.ts'
 const POLICY = 'The agent decides: a local build.\nThe owner decides: a release.'
 type Asked = { system: string; prompt: string }
 
-function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?: string } = {}) {
+function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?: string; decidePolicy?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-ask-judge-'))
   if (o.policy !== false) writeFileSync(join(dir, 'decide.md'), o.policy ?? POLICY)
   const posts: string[] = [], asked: Asked[] = [], turn: Task[] = []
@@ -20,7 +20,7 @@ function setup(o: { policy?: string | false; verdict?: string | Error; kagelet?:
   const slack = { chat: { postMessage: async (a: { text: string }) => { posts.push(a.text); return { ts: `9.${posts.length}` } } }, reactions: { add: async () => ({}), remove: async () => ({}) } }
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers,
-    send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet,
+    send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, kagelet: o.kagelet, decidePolicy: o.decidePolicy,
     judge: async (a: Asked) => {
       asked.push(a)
       if (o.verdict instanceof Error) throw o.verdict
@@ -74,6 +74,15 @@ describe('an ask the owner\'s policy already answers', () => {
     assert.equal(s.posts.length, 1)
     s.arrive()
     assert.equal((await s.ask({ waiting: 'Build the other one?' })).isError, true)
+  })
+
+  test('reads the policy from the file the setting names', async () => {
+    const elsewhere = join(mkdtempSync(join(tmpdir(), 'kage-ask-policy-')), 'mine.md')
+    writeFileSync(elsewhere, 'The owner decides: nothing but money.')
+    const s = setup({ policy: false, decidePolicy: elsewhere })
+    s.arrive()
+    assert.equal((await s.ask()).isError, true)
+    assert.match(s.asked[0]!.system, /nothing but money/)
   })
 
   test('is left alone with no policy file', async () => {

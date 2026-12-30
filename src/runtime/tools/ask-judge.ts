@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { agentMayDecide, JUDGED_CHARS, judgePrompt, ownerSaidIn, sentBack } from '../../core/ask-judge.ts'
+import { tilde } from '../../core/config.ts'
 import { whoOf } from '../../core/events.ts'
 import { findSecret } from '../../core/outbound.ts'
 import type { Task } from '../../core/task.ts'
@@ -9,7 +11,7 @@ import { log as logLine } from '../log.ts'
 import type { Result, ToolContext } from '../kage-tools.ts'
 
 const MODEL = 'sonnet'
-const TIMEOUT_MS = 30_000
+const TIMEOUT_MS = 20_000
 
 export type Judge = (p: { system: string; prompt: string }) => Promise<string>
 
@@ -41,7 +43,7 @@ function alwaysTheOwners(c: ToolContext, a: Ask): boolean {
 
 export async function judgeAsk(c: ToolContext, a: Ask): Promise<Result | undefined> {
   if (alwaysTheOwners(c, a)) return undefined
-  const policy = policyText(join(c.o.dir, 'decide.md'))
+  const policy = policyText(c.o.decidePolicy ? tilde(c.o.decidePolicy, homedir()) : join(c.o.dir, 'decide.md'))
   if (!policy) return undefined
   const log = (detail: Verdict) => c.o.ledgers.event({ kind: 'decide', who: whoOf(a.key), trace: '', detail })
   if (c.asks.wasSentBack(a.key)) { log('asked-again'); return undefined }
