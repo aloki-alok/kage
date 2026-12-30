@@ -18,6 +18,14 @@ The nightly dream reads recent thread transcripts only while every session is qu
 
 The dream also notes what you said you would do later, such as "I'll check the deploy tomorrow". Only your own words in a thread count, never a teammate's. Your daily note names each promise on the day it is due.
 
+## Your private thoughts
+
+Drop a thought, an idea or a to-do in your private chat with Kage. Kage saves it in your words, answers "Saved." and asks nothing. If your words name a day, it comes back in your daily note that day. Otherwise it stays quiet until you ask for it.
+
+Thoughts stay on this computer. The Claude session you talk to reads them, and teammates, kagelets and the nightly dream have no tool for them. Kage never copies one to memory, an issue or a board unless you ask. It refuses to save a text that looks like a password or key.
+
+## How the dream learns from your answers
+
 The dream also saves how you answered teammates, again only from your own words. When Kage drafts an answer for you, it follows the saved reply that fits, and your inbox shows that reply under the draft.
 
 Kage snapshots its memory before each dream. An undo restores that snapshot and archives the replaced state.

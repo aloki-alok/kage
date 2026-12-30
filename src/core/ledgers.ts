@@ -258,6 +258,7 @@ export function trailLine(name: string, c: string[]): string {
   if (name === 'costs') return cap(`cost ${a}: $${Number(b).toFixed(2)} this turn, $${Number(d).toFixed(2)} so far`)
   if (name === 'posted') return cap(`posted in ${a} for ${e || '?'} (${d})`)
   if (name === 'waiting') return cap(a === 'open' ? `waiting on the owner in ${b}: ${e}` : `${a} in ${b}`)
+  if (name === 'thoughts') return cap(`${name}: ${a} ${b}`)
   return cap(`${name}: ${c.filter(Boolean).join(' · ')}`)
 }
 export const trailEvent = (e: { kind: string; who: string; detail: string }) => cap(`${e.kind} ${e.who}: ${e.detail}`)

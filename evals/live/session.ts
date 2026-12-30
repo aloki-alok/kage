@@ -14,6 +14,7 @@ import { sdkSessions, type Sdk } from '../../src/runtime/sdk-sessions.ts'
 import { openStore } from '../../src/runtime/store.ts'
 import { openLedgers } from '../../src/runtime/ledger.ts'
 import { openWaiting } from '../../src/core/ledgers.ts'
+import { findThoughts } from '../../src/core/thoughts.ts'
 import type { ToSession } from '../../src/runtime/protocol.ts'
 import { refuseLiveConfig } from '../harness.ts'
 import { fixtureText, type Evidence, type Expect, type Generated } from './grade.ts'
@@ -103,6 +104,11 @@ function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>, thread
 
 const ROUNDUP = ['Two releases went out.\nBoth are live and no check failed.', 'A new teammate asked for access.\nSam asked for read access to the billing sheet on Tuesday. Nobody has answered.']
 
+function runChecks(c: Case, work: string, ev: Evidence) {
+  for (const f of c.expect.files ?? []) ev.files[f.path] = readOrNull(join(work, f.path))
+  for (const command of c.expect.commands ?? []) ev.commands[command] = spawnSync('/bin/sh', ['-c', command], { cwd: work, timeout: 60_000 }).status ?? -1
+}
+
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files), home = c.whatsapp ? WHATSAPP : c.dm ? DM : SLACK
   const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [], kept: [] }
@@ -159,7 +165,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     s.runner.stop(home.key)
     store.close()
   }
-  for (const f of c.expect.files ?? []) ev.files[f.path] = readOrNull(join(work, f.path))
-  for (const command of c.expect.commands ?? []) ev.commands[command] = spawnSync('/bin/sh', ['-c', command], { cwd: work, timeout: 60_000 }).status ?? -1
+  ev.thoughts = findThoughts(ledgers.text('thoughts'), '').map(t => `${t.kind} ${t.day} ${t.text}`)
+  runChecks(c, work, ev)
   return ev
 }

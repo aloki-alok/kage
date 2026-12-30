@@ -39,7 +39,7 @@ export function dreamTask(m: { own: string; owner: string }, threads: { place: s
     ? [
         `1. Today's threads. Read what happened in each one after ${since}: the tasks (\`jq -r 'select(.type=="user" and .timestamp>"${since}") | .message.content | if type=="string" then . else (map(select(.type=="text").text) | join("\\n")) end | select(length>0)' <file>\`).`,
         ...threads.map(t => `   • ${t.place}${checked && t.key ? ` (key ${t.key})` : ''}: ${t.file}`),
-        `   Look for times the owner corrected you, said what they prefer, or repeated an ask, and for a method a thread had to work out. Skip one-off facts, anything already saved, and anything private to a teammate.`,
+        `   Look for times the owner corrected you, said what they prefer, or repeated an ask, and for a method a thread had to work out. Skip one-off facts, anything already saved, anything private to a teammate, and every thought the owner dropped that was saved with the thought tool: it stays there, never in a note, a promise or your reply.`,
         checked ? lessonStep(m.own) : `   For each lasting lesson, update the note in ${m.own} that covers it, or write a new feedback note with the why.`,
         ...checked ? [PROMISE_STEP, REPLY_STEP] : [],
         '   Save the names the owner used in these threads (people, products, projects, machines) that a speech reader would misspell, in one owner_profile call with key words. Take them only from what the owner typed, never from a voice call or a teammate. It adds to the list, so send only new ones, spelled as the owner spells them.',

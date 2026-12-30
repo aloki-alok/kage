@@ -26,6 +26,7 @@ Where sessions run, and the hub's state on disk. Search this page for a word fro
 | `tools/db-read-tools.ts` | `db_read`: a kagelet's read through the install's read command, and a Slack session's read through a named route. The route's command stays in the hub, the owner reads freely, a teammate needs a live `prod-read` line for that route when `trust.mode` is `on`, and each read leaves one `db-reads` row (who, route, a hash of the query, rows) and a counts-only event. |
 | `tools/phone-tools.ts` | `phone`: rings the owner or a name in `connectors.call.people` through the install's call command, only on the owner's own task or a run of a job the owner made, at most once per person per 20 minutes, with one `phone-calls` row per attempt. |
 | `tools/profile-tools.ts` | `owner_profile`: saves or forgets one fact in the owner profile. Only the owner's own task or the dream may call it. |
+| `tools/thought-tools.ts` | The `thought` tool: keep, find and tick off a private thought, only in the owner's own chat. |
 | `tools/app-tools.ts` | `app_look` and `app_do`: see and work the app as the owner does. Only a task the owner typed or said now may call them. |
 | `tools/google-tools.ts` | `gmail_search`, `gmail_read` and `calendar_upcoming`: read-only, owner tasks only, mail returned as quoted data. A kagelet or the dream gets none. |
 | `tools/trust-ask.ts` | A typed ask in the `reply` tool: its kind and reach, and the record's verdict on it (go ahead, no, fold into the open ask, or ask) by `trust.mode`. |

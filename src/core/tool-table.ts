@@ -77,6 +77,7 @@ const TOOLS = {
   owner_profile: { card: true },
   flag_knowledge: { card: false },
   last_roundup: { card: false },
+  thought: { card: false },
   dream_lessons: { card: false },
 } as const satisfies Record<string, ToolRule>
 

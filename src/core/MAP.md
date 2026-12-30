@@ -48,6 +48,7 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `reply-patterns.ts` | How the owner answered teammates, kept only from their own words (`reply-patterns` ledger): the note the hub writes to Kage's memory for drafts, and the saved reply a draft names when it copies one (#855). |
 | `mentions.ts` | Who mentioned the owner in a channel Kage is in, and whether the owner posted in that thread since (`mentions` ledger): the daily note lists mentions left unanswered for 2 hours, up to 3 days old, once (#854). |
 | `promises.ts` | What the owner said they would do later: only their own words in a thread back one, the check a promise passes before the `promises` ledger keeps it, and the daily note's list of promises due that day (#855). |
+| `thoughts.ts` | The owner's private thoughts and to-dos (`thoughts` ledger): what may be saved, finding one by its words, and the ones due in the daily note. |
 | `inbox.ts` | The owner's inbox: every open item waiting on him, newest first, with Kage's draft, the daily note's list, and `send N` and `skip N` from his DM. |
 | `handled.ts` | Questions handled without an answer: the owner's Handled list, and the pull request a question names or waits on. |
 | `job-carry.ts` | What a job's new session is told: the posts and closing words read from the old transcript, joined with the post record, as a capped quoted list. |
