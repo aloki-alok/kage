@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { blockedSite, pageResult, tabsResult, type Page, type Tab } from '../../core/browser.ts'
 import { actCard, elementsResult, majorAct, parseAct, type Act, type Element, type Snapshot } from '../../core/browser-act.ts'
-import { sendAct, type Draft } from '../../core/browser-send.ts'
+import { isSecret, sendAct, type Draft } from '../../core/browser-send.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import { sendMemory } from './browser-send.ts'
 
@@ -152,11 +152,13 @@ async function actOnTab({ c, browser, sends }: Kit, typedIn: Typed, act: Act, ar
   const t = target(now)
   const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), role: t?.role, name: t?.name }
   const r = await browser.call(act.action, { ...act, tabId, expect }) as { tabId?: number }
-  if (act.action === 'type') typedIn.set(tabKey, [...drafts, { field: t?.name || 'a field', text: act.text }].slice(-20))
+  if (act.action === 'type') typedIn.set(tabKey, [...drafts, { field: t?.name || 'a field', text: isSecret(t) || await masked(look) ? '(hidden)' : act.text }].slice(-20))
   else if (major || sending) typedIn.delete(tabKey)
   seen(c, step, `${hostOf(act.action === 'open' || act.action === 'navigate' ? act.url : now.url)} ok`)
   return { text: `done${r?.tabId ? `: opened as tab ${r.tabId}` : ''}. Take a new snapshot to see the page now.` }
 }
+
+const masked = async (look: () => Promise<Seen>) => (await look().catch(() => ({ el: { value: '(filled)' } }))).el?.value === '(filled)'
 
 async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, target }: Look): Promise<Result | undefined> {
   const step = TOOL_OF[act.action]

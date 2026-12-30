@@ -41,3 +41,26 @@ test('Enter elsewhere is not a send', () => {
   assert.equal(sendAct({ action: 'press', key: 'Tab' }, el('Message #general', 'textbox'), typed), false)
   assert.equal(sendAct({ action: 'type', ref: 1, text: 'hi' }, el('Message #general', 'textbox'), typed), false)
 })
+
+test('a link or a plain row sends only when its whole name is the send word', () => {
+  for (const role of ['link', 'element']) {
+    for (const n of ['Send', 'Send now', 'Post', 'Reply', 'Publish', 'Send (⌘Enter)']) assert.equal(sendAct(click, el(n, role)), true, `${role} ${n}`)
+    for (const n of ['Post mortem: outage on 12 May', 'Send us feedback', 'Comment policy', 'Post a job', 'Publish your first package | npm Docs']) assert.equal(sendAct(click, el(n, role)), false, `${role} ${n}`)
+  }
+  assert.equal(sendAct(click, el('Schedule send', 'menuitem')), true)
+})
+
+test('asking for a code or a sign-in link is not a send, and sending code to someone is', () => {
+  for (const n of ['Send OTP', 'Send code', 'Send verification code', 'Send magic link', 'Send login link', 'Send OTP via SMS'])
+    assert.equal(sendAct(click, el(n)), false, n)
+  for (const n of ['Send code review', 'Send link', 'Send code to Sam']) assert.equal(sendAct(click, el(n)), true, n)
+})
+
+test('Enter in a sign-in or plain form field is not a send, and a message box stays one', () => {
+  const typed = [{ field: 'box', text: 'x' }]
+  for (const n of ['Email', 'Enter your email', 'Enter your password', 'Confirm password', 'Phone number', 'Mobile number', 'Full name', 'Code', 'OTP', 'Enter OTP', 'Subject', 'Title', 'City', 'Where to?', 'Quick open', 'Type to search', 'Rename', 'New folder name'])
+    assert.equal(sendAct(enter, el(n, 'textbox'), typed), false, n)
+  for (const n of ['Message #password-resets', 'Reply to Title', 'Message Subject Matter Experts', 'Add a code review comment', 'Write an email', 'Email Sam a message'])
+    assert.equal(sendAct(enter, el(n, 'textbox'), typed), true, n)
+  assert.equal(sendAct(click, el('Submit'), [{ field: 'Email', text: 'a@b.example' }]), false)
+})

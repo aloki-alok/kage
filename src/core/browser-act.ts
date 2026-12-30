@@ -78,6 +78,9 @@ const LOOK_ALIKE: Record<string, string> = Object.fromEntries([...'аеорсу�
 const skeleton = (s: string) => s.normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/./gu, c => LOOK_ALIKE[c] ?? c)
 const cannotUndo = (s: string) => { const t = skeleton(s); return UNDOABLE_NOT.test(t) || UNDOABLE_NOT.test(t.replace(/\s+/g, '')) }
 const lookAlike = (s: string) => s.split(/\s+/).some(w => /\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w))
+export const MESSAGE = /\b(message|reply|comment|write|chat|post|tweet|compose|say)s?\b/i
+const SECRET = /passw|passcode|passphrase|\b(m?pin|otp|cvv|cvc)\b(?! code)|one[- ]time|\b(verification|security|sms|login|auth\w*|2fa|backup|recovery) code\b|^(enter )?(the |your )?(\d[- ]digit )?code\b|card number|\bsecret\b|\btoken\b|\bapi[ _-]?key\b/i
+export const secretName = (label: string) => SECRET.test(label) && !MESSAGE.test(label)
 export const plainName = (s: string) => s.normalize('NFKC').replace(/[\p{Cf}\p{Zl}\p{Zp}\uFE0F\u034F]/gu, '').replace(/\p{Zs}/gu, ' ').trim()
 export const cannotUndoLabel = (label: string) => { const l = plainName(label); return cannotUndo(l) || lookAlike(l) }
 export function majorAct(a: Act, el?: Element, ctx: { typed?: string[] } = {}): string | undefined {
