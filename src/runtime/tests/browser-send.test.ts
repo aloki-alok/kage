@@ -7,6 +7,7 @@ import { openLedgers } from '../ledger.ts'
 import { OWNER_AGAIN } from '../../core/gate.ts'
 import type { Task } from '../../core/task.ts'
 import { sessionTools } from '../kage-tools.ts'
+import { instantClock } from './instant-clock.ts'
 
 type El = { ref: number; role: string; name: string; value?: string }
 type Asked = { system: string; prompt: string }
@@ -20,7 +21,7 @@ function setup(o: { words?: string | false; verdict?: string | Error; approve?: 
   const judged: Asked[] = [], cards: string[] = [], done: string[] = [], turn: Task[] = []
   let looks = 0, typed = false
   const browser = {
-    block: [] as string[],
+    block: [] as string[], clock: instantClock(),
     call: async (op: string) => {
       if (op === 'describe') return { url: 'https://chat.example.com/room', el: typed && o.after !== undefined ? { ...o.el ?? SEND, value: o.after } : o.el ?? SEND, focused: o.focused }
       if (op === 'type') typed = true
