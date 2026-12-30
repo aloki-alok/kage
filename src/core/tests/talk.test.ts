@@ -128,7 +128,7 @@ test('a nod is only nod words, however often they come, and any other word makes
 })
 
 test('a long hum is read at once, so it never holds up a call', () => {
-  for (const hum of ['mm. '.repeat(22), 'mmmm '.repeat(22), 'mhm'.repeat(22)]) {
+  for (const hum of ['mm. '.repeat(22), 'mmmm '.repeat(22), 'mhm'.repeat(22), 'haan ji, '.repeat(24), 'theek hai '.repeat(24), 'okay '.repeat(2000)]) {
     const began = performance.now()
     assert.equal(onlyNods(`${hum}stop`), false)
     assert.ok(performance.now() - began < 100)
