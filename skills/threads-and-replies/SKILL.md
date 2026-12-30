@@ -47,6 +47,7 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 5. A banter task gets one short joke in the thread's language, never at the owner's cost, with no credits or process talk.
 6. A customer draft has one line per point, each with the docs link that explains it. Add steps only where no docs page covers them, and say a docs gap exists.
 7. A brief for someone else to build holds the problem in one or two lines, three to five plain requirements and one good-to-know line. Leave the solution and the file lines to the builder.
+8. When you name a fault, a tool, a change or an alert, make the first sentence say in plain words what it is, what it does and who it affects, because the reader may not remember it, and a label, a number or a spec makes them ask what it is. Before an old ask comes up again, check that it is still true, and close it if it is not.
 
 ## Away mode
 
