@@ -75,6 +75,14 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_file_keeps_its_own_name() {
+        let script = |text| save_script(&url(text));
+        assert!(script("http://127.0.0.1:8798/api/file?ref=mac-1%2Freport%20final.pdf").contains("download: \"report final.pdf\""));
+        assert!(script("http://127.0.0.1:8798/api/file?ref=a%2F%22b'%5C.html").contains("download: \"\\\"b'\\\\.html\""));
+        assert!(script("http://127.0.0.1:8798/api/file").contains("download: \"\""));
+    }
+
+    #[test]
     fn a_file_address_goes_into_the_page_as_one_string() {
         let script = save_script(&url("http://127.0.0.1:8798/api/file?ref=a%22b'c"));
         assert!(script.contains("href: \"http://127.0.0.1:8798/api/file?ref=a%22b%27c\""));
