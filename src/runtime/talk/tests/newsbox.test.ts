@@ -34,3 +34,14 @@ test('a word on progress that joins a result already waiting is dropped', async 
   await waiting
   assert.equal(box.take()?.progress, undefined)
 })
+
+test('a word on progress that waited until the owner spoke is old by then, and a result that waited is not', async () => {
+  const got: (News | undefined)[] = [{ texts: [], cards: [], progress: ['Running now: a'] }, { texts: ['It is open.'], cards: [] }]
+  const box = newsBox(async () => got.shift())
+  await box.arrived(quiet, 1)
+  box.ownerSpoke({ heardNone: false })
+  assert.equal(box.take(), undefined)
+  await box.arrived(quiet, 1)
+  box.ownerSpoke({ heardNone: false })
+  assert.deepEqual(box.take()?.texts, ['It is open.'])
+})

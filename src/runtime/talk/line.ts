@@ -65,7 +65,7 @@ function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
   function act(turn: Turn, what: TalkAct, tell: Tell) {
     turn.bye = call.leaving = what === 'hangup'
     call.quiet = what === 'quiet'
-    tell({ act: what })
+    if (!call.quiet) tell({ act: what })
   }
 
   function save(word: string) {
@@ -73,19 +73,15 @@ function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
     void learn(word).catch((e: Error) => note('not learned', { word, why: e.message }))
   }
 
-  function answered(heard: string | undefined) {
+  function answered() {
     turns.answers()
-    if (heard !== undefined) call.quiet = false
+    call.quiet = false
   }
 
   async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
-    if ('ignored' in part) {
-      turns.ignored(turn)
-      tell(part)
-      return call.quiet ? tell({ act: 'quiet' }) : undefined
-    }
+    if ('ignored' in part) { turns.ignored(turn); return tell(part) }
     if (heard === undefined) return
-    turns.answers()
+    answered()
     if ('act' in part) return act(turn, part.act, tell)
     if ('learn' in part) return turn.said.length ? save(part.learn) : undefined
     turn.acted = true
@@ -110,7 +106,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
       empty = false
       for (const s of sessions) known.set(s.n, s.text)
       if (!('say' in part)) { await take(part, ask); continue }
-      answered(ask.heard)
+      answered()
       tell({ say: part.say, n: turn.said.push(part.say) - 1 })
       const error = await aloud(o.speak, { text: part.say, tell, signal })
       if (error && !toldError) { toldError = true; tell({ error }) }
@@ -139,12 +135,12 @@ function talker(o: Parts, over: AbortSignal, on: On) {
   async function finishCutOff(tell: Tell, signal: AbortSignal) {
     const rest = turns.takeCutOff()
     if (rest === 'bye') { call.leaving = true; tell({ act: 'hangup' }) }
-    else if (rest) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
+    else if (rest && (rest.words !== undefined || !call.quiet)) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
   }
 
   return {
     busy: () => replying ?? current?.done,
-    silent: () => call.leaving || call.quiet,
+    quiet: () => call.quiet, silent: () => call.leaving || call.quiet,
     unanswered: turns.unanswered,
     tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
     async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
@@ -177,22 +173,26 @@ export function talkLine(o: Parts, note = unlogged) {
     return whose?.mine === false ? { heard: '', stranger: Boolean(heard) } : { heard, stranger: false }
   }
 
+  async function owned(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal, talking: Buffer) {
+    const { heard, stranger } = await wordsIn(clip, talking)
+    if (signal.aborted || over.signal.aborted) return
+    tell({ heard })
+    if (stranger) tell({ note: 'Ignored another voice' })
+    if (!heard) return
+    box.ownerSpoke({ heardNone: cut === 'early' })
+    if (o.cap.full(Date.now())) {
+      talk.unanswered(heard)
+      throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
+    }
+    o.cap.add(Date.now())
+    await talk.reply({ heard, cut, lines: o.desk.sessions(), tell, signal })
+  }
+
   return {
     async start(tell: Tell, signal: AbortSignal) { await talk.tellThem('greeting', { prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }) },
-    async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal, talking = clip) {
-      const { heard, stranger } = await wordsIn(clip, talking)
-      if (signal.aborted || over.signal.aborted) return
-      tell({ heard })
-      if (stranger) tell({ note: 'Ignored another voice' })
-      if (!heard) return
-      box.ownerSpoke({ heardNone: cut === 'early' })
-      if (o.cap.full(Date.now())) {
-        talk.unanswered(heard)
-        throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
-      }
-      o.cap.add(Date.now())
-      await talk.reply({ heard, cut, lines: o.desk.sessions(), tell, signal })
-    },
+    turn: (clip: Buffer, cut: string, tell: Tell, signal: AbortSignal, talking = clip) => owned(clip, cut, tell, signal, talking).finally(() => {
+      if (talk.quiet() && !signal.aborted && !over.signal.aborted) tell({ act: 'quiet' })
+    }),
     async news(tell: Tell, signal: AbortSignal, waitMs = 25_000) {
       if (talk.silent()) await sleep(Math.min(waitMs, SILENT_WAIT_MS))
       if (!await box.arrived(AbortSignal.any([signal, over.signal]), waitMs)) return

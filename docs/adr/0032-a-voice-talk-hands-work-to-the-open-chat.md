@@ -13,7 +13,7 @@ Status: Accepted
 7. A task with no answer after 8 seconds tells which steps are finished. The chat's session can be busy long after the step the owner waits for.
 8. Each talk is written to a file only the owner can read, with the words, the tasks and the times. It is kept 30 days and never sent anywhere. (`src/runtime/talk/log.ts`)
 9. Words that are not for Kage get no answer. The talker judges this from the words, so a second person or a television stays unanswered, and anything that could be a request is answered. The talk remembers only the last answer such words cut off, for 30 seconds. A request that started nothing is asked again once in its exact words, and anything else is only finished aloud and starts nothing. Newer words from the owner always win. (`src/runtime/talk/cut-turns.ts`)
-10. Asked to be quiet, Kage keeps listening and holds every result until the owner speaks to it again. Words that are not for Kage do not end the quiet. Another session is mentioned unasked only when it needs an answer. (`src/runtime/talk/line.ts`, `src/runtime/talk/desk.ts`)
+10. Asked to be quiet, Kage keeps listening and holds every result that comes in until the owner speaks to it again. A result the owner stopped halfway is not read out again. Words that are not for Kage do not end the quiet. Another session is mentioned unasked only when it needs an answer. (`src/runtime/talk/line.ts`, `src/runtime/talk/desk.ts`)
 
 ## Why
 
