@@ -9,14 +9,16 @@ When Kage needs the owner and the phone app is closed or the phone is locked, th
 1. **Only a paired phone can ask for alerts.** It sends its push address over the phone listener. Kage takes an address only at those four services, over HTTPS, so a phone cannot point Kage at another host. Removing the phone deletes the address.
 2. **The service cannot read an alert.** The text is encrypted for that one phone ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)). The service sees the address, the time, the size, whether it is urgent, and Kage's public web page as the contact.
 3. **An alert names no content.** It says "Kage needs your yes", never what for, because a locked screen shows it to anyone nearby.
-4. **What is told** (`src/core/phone-alerts.ts`): a question or a card still open after 20 seconds, work that failed, and work of half a minute or more that ended with new words in the main chat or an app chat. A muted chat is never told. With notifications off in Settings, nothing is sent.
-5. **Each thing is told once.** What was open before the app's server started is not told again. A message the service does not take is tried again for ten minutes. A second alert for one chat replaces the first.
+4. **What is told** (`src/core/phone-alerts.ts`): a question or a card still open after 20 seconds, work that failed, and work of half a minute or more that ended with new words in the main chat or an app chat. Work that still runs in the background, or whose session was closed, has not ended. A muted chat is never told. With notifications off in Settings, nothing is sent.
+5. **Each thing is told once.** What was open before the app's server started is not told again. When the service is busy, Kage tries again after 10, 20, 40 seconds and so on, for ten minutes, unless the question was answered meanwhile. A refused message is not sent again. A second alert for one chat replaces the first.
 
-The addresses and the signing key are in `phone-alerts.json`, mode 0600, apart from `phones.json`. An older Kage ignores the file and still reads the list of phones.
+The addresses and the signing key are in `phone-alerts.json`, mode 0600, apart from `phones.json`. An older Kage ignores the file and still reads the list of phones. A damaged file, or one from a newer Kage, is kept as `phone-alerts.json.unread`, and each phone joins again when it opens Kage.
 
 ## Limits
 
 - The computer must be awake and online. A sleeping computer sends nothing.
+- Kage does not know if you are at the computer. A question you see there and leave for 20 seconds also reaches the phone.
+- With Kage open in front of you on the phone, the alert still shows, without sound: iPhones require that every push shows one.
 - An alert that was answered on the computer stays on the phone until it is swiped away.
 - Tapping an alert opens the app, which still needs Tailscale to reach the computer.
 - A call cannot ring a locked phone this way. That needs a native app.

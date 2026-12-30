@@ -1,13 +1,16 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { phoneAlerts, type Look, type PhoneAlert, type Watched } from '../core/phone-alerts.ts'
+import { phoneAlerts, stillAsks, type Look, type PhoneAlert, type Watched } from '../core/phone-alerts.ts'
+import { parsedJson } from './app-reply.ts'
 import { replaceOwnerFile } from './phone-store.ts'
-import { newPushKeys, pushRequest, type PushAddress } from './web-push.ts'
+import { encrypted, newPushKeys, pushRequest, type PushAddress } from './web-push.ts'
 
 const SERVICES = ['fcm.googleapis.com', '.google.com', '.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com']
 const GIVE_UP_MS = 10 * 60_000
 const GONE = new Set([404, 410])
+const BUSY = new Set([408, 429])
+const FIRST_WAIT_MS = 10_000
 const POST_MS = 15_000
 
 function wakesPhones(endpoint: string): boolean {
@@ -19,7 +22,7 @@ function wakesPhones(endpoint: string): boolean {
 const sized = (bytes: number) => z.string().refine(text => /^[\w-]+=*$/.test(text) && Buffer.from(text, 'base64url').length === bytes)
 const address = z.strictObject({ endpoint: z.string().max(2000).refine(wakesPhones), p256dh: sized(65), auth: sized(16) })
 const joining = z.looseObject({ endpoint: address.shape.endpoint, keys: z.looseObject({ p256dh: address.shape.p256dh, auth: address.shape.auth }) })
-const stored = z.strictObject({ version: z.literal(1), keys: z.strictObject({ publicKey: z.string(), privateKey: z.string() }), phones: z.record(z.string(), address) })
+const stored = z.strictObject({ version: z.literal(1), keys: z.strictObject({ publicKey: z.string(), privateKey: z.string() }), phones: z.record(z.string(), address.extend({ endpoint: z.string() })) })
 type Stored = z.infer<typeof stored>
 
 const thread = z.looseObject({ key: z.string(), state: z.string(), connector: z.string().optional(), replyAt: z.number().optional(), failed: z.boolean().optional(), muted: z.boolean().optional() })
@@ -31,18 +34,26 @@ const answers = {
 }
 type Question = keyof typeof answers
 export type PushPost = (endpoint: string, request: ReturnType<typeof pushRequest>) => Promise<number>
-type Unsent = { phone: string; alert: PhoneAlert; since: number }
+type Unsent = { phone: string; alert: PhoneAlert; since: number; next: number; wait: number }
+
+function realKey(phone: Pick<PushAddress, 'p256dh' | 'auth'>): boolean {
+  try { return encrypted('', phone).length > 0 } catch { return false }
+}
 
 function shelf(dir: string) {
   const file = join(dir, 'phone-alerts.json')
   let kept: Stored | undefined
   function read(): Stored | undefined {
-    try {
-      return stored.parse(JSON.parse(readFileSync(file, 'utf8')))
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error('kage phone alerts: could not read the list, so phones must ask again:', (e as Error).name)
+    let text: string
+    try { text = readFileSync(file, 'utf8') } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       return undefined
     }
+    const found = stored.safeParse(parsedJson(text))
+    if (found.success) return found.data
+    console.error('kage phone alerts: the list is damaged or from a newer Kage, so it is set aside and each phone joins again when it opens Kage')
+    renameSync(file, `${file}.unread`)
+    return undefined
   }
   const now = () => kept ??= read()
   function save(next: Stored) {
@@ -69,9 +80,32 @@ const overHttps: PushPost = async (endpoint, { headers, body }) => {
   return reply.status
 }
 
-export function phonePush(o: { dir: string; now: () => number; listed: (phone: string) => boolean; ask: (question: Question) => Promise<unknown>; post?: PushPost | undefined }) {
-  const kept = shelf(o.dir), post = o.post ?? overHttps
-  let watched: Watched | undefined, unsent: Unsent[] = [], looking = false
+type Push = { dir: string; now: () => number; listed: (phone: string) => boolean; ask: (question: Question) => Promise<unknown>; post?: PushPost | undefined }
+
+function carrier(o: Push, kept: ReturnType<typeof shelf>) {
+  const post = o.post ?? overHttps
+
+  async function deliver({ phone, alert }: Unsent): Promise<boolean> {
+    const { keys, phones } = kept.ready(), to = phones[phone]
+    if (!to || !o.listed(phone)) return true
+    if (!wakesPhones(to.endpoint)) { kept.drop(phone); return true }
+    const text = JSON.stringify({ title: alert.title, body: alert.body, open: alert.open, silent: !alert.loud })
+    const status = await post(to.endpoint, pushRequest(keys, to, { text, topic: alert.open, loud: alert.loud }, o.now()))
+    if (GONE.has(status)) kept.drop(phone)
+    else if (status >= 300) console.error('kage phone alerts: the service answered', status)
+    return status < 500 && !BUSY.has(status)
+  }
+
+  async function notTaken(due: Unsent[]): Promise<Unsent[]> {
+    const done = await Promise.all(due.map(u => deliver(u).catch((e: Error) => { console.error('kage phone alerts: could not send:', e.name); return false })))
+    return due.filter((_, i) => !done[i]).map(u => ({ ...u, next: o.now() + u.wait, wait: u.wait * 2 }))
+  }
+  return notTaken
+}
+
+export function phonePush(o: Push) {
+  const kept = shelf(o.dir), notTaken = carrier(o, kept)
+  let watched: Watched | undefined, unsent: Unsent[] = [], looking = false, trouble = ''
 
   async function answer<Q extends Question>(question: Q) {
     return answers[question].parse(await o.ask(question)) as z.infer<(typeof answers)[Q]>
@@ -82,43 +116,36 @@ export function phonePush(o: { dir: string; now: () => number; listed: (phone: s
     return { threads: threads.rows, waiting: waiting.rows, cards: cards.rows }
   }
 
-  async function deliver({ phone, alert }: Unsent): Promise<boolean> {
-    const { keys, phones } = kept.ready(), to = phones[phone]
-    if (!to || !o.listed(phone)) return true
-    const text = JSON.stringify({ title: alert.title, body: alert.body, open: alert.open, silent: !alert.loud })
-    const status = await post(to.endpoint, pushRequest(keys, to, { text, topic: alert.open, loud: alert.loud }, o.now()))
-    if (GONE.has(status)) kept.drop(phone)
-    else if (status >= 300) console.error('kage phone alerts: the service answered', status)
-    return status < 300 || GONE.has(status)
-  }
-
-  async function send(all: Unsent[]) {
-    const done = await Promise.all(all.map(u => deliver(u).catch((e: Error) => { console.error('kage phone alerts: could not send:', e.name); return false })))
-    unsent = all.filter((u, i) => !done[i] && o.now() - u.since < GIVE_UP_MS)
-  }
-
   async function round() {
     const phones = Object.keys(kept.now()?.phones ?? {}).filter(o.listed)
     if (!phones.length) { watched = undefined; unsent = []; return }
-    const { next, send: fresh } = phoneAlerts(watched, await lookNow(), o.now())
+    const { next, send: fresh } = phoneAlerts(watched, await lookNow(), o.now()), now = next.at
+    const wanted = [
+      ...unsent.filter(({ since, alert }) => now - since < GIVE_UP_MS && (!alert.ask || stillAsks(next, alert.ask))),
+      ...fresh.flatMap(alert => phones.map(phone => ({ phone, alert, since: now, next: now, wait: FIRST_WAIT_MS }))),
+    ]
+    const on = wanted.length > 0 && (await answer('settings')).notifications
     watched = next
-    const wanted = fresh.length && (await answer('settings')).notifications ? fresh : []
-    const due = [...unsent.filter(u => o.now() - u.since < GIVE_UP_MS), ...wanted.flatMap(alert => phones.map(phone => ({ phone, alert, since: o.now() })))]
-    if (due.length) await send(due)
+    unsent = on ? [...wanted.filter(u => u.next > now), ...await notTaken(wanted.filter(u => u.next <= now))] : []
   }
 
   return {
     key: () => kept.ready().keys.publicKey,
     join(phone: string, given: unknown): boolean {
       const read = joining.safeParse(given)
-      if (read.success) kept.put(phone, { endpoint: read.data.endpoint, p256dh: read.data.keys.p256dh, auth: read.data.keys.auth })
-      return read.success
+      if (!read.success || !realKey(read.data.keys)) return false
+      kept.put(phone, { endpoint: read.data.endpoint, p256dh: read.data.keys.p256dh, auth: read.data.keys.auth })
+      return true
     },
     leave(phone: string) { if (kept.now()?.phones[phone]) kept.drop(phone) },
     async look() {
       if (looking) return
       looking = true
-      try { await round() } catch (e) { console.error('kage phone alerts: could not look:', (e as Error).name) } finally { looking = false }
+      const before = trouble
+      try { await round(); trouble = '' } catch (e) {
+        trouble = (e as Error).name
+        if (trouble !== before) console.error('kage phone alerts: could not look:', trouble)
+      } finally { looking = false }
     },
   }
 }

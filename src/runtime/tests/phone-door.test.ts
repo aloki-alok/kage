@@ -418,6 +418,20 @@ test('a paired phone asks for alerts once, hears of a card that waits, and hears
   assert.doesNotMatch(readFileSync(join(w.dir, 'phone-alerts.json'), 'utf8'), /fcm/)
 })
 
+test('with phones turned off, Kage looks for nothing to tell them', { timeout: 10_000 }, async t => {
+  logged(t)
+  const w = await world(t, { alertMs: 20, post: async () => 201, hub: q => ({ type: q.type, rows: [], notifications: true }) })
+  await w.on()
+  const { cookie } = await w.pair(), looks = () => w.hub.asked.filter(q => q.type === 'waiting').length
+  await w.phone('POST', '/api/alerts', { cookie, body: PHONE_ADDRESS })
+  await until(() => looks() > 1)
+  await w.owner('off')
+  await sleep(60)
+  const before = looks()
+  await sleep(150)
+  assert.equal(looks(), before)
+})
+
 test('alerts are only for a paired phone', async t => {
   logged(t)
   const w = await world(t)

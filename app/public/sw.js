@@ -56,9 +56,14 @@ self.addEventListener('message', event => {
   if (event.data?.keep) event.waitUntil(Promise.all(event.data.keep.filter(isAsset).map(keep)).then(() => fetch('/')).then(keepPage));
 });
 
+async function showAlert({ title, body, open, silent }) {
+  const pages = await self.clients.matchAll({ type: 'window' });
+  const quiet = silent || pages.some(page => page.visibilityState === 'visible');
+  return self.registration.showNotification(title, { body, tag: open, silent: quiet, renotify: !quiet, icon: '/icon.png', data: { open } });
+}
+
 self.addEventListener('push', event => {
-  const { title, body, open, silent } = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, { body, tag: open, silent, renotify: !silent, icon: '/icon.png', data: { open } }));
+  event.waitUntil(showAlert(event.data.json()));
 });
 
 async function showChat(chat) {

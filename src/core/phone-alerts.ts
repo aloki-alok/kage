@@ -2,14 +2,16 @@ import { MAIN_CHAT } from './conversations.ts'
 
 type Thread = { key: string; connector?: string | undefined; state: string; replyAt?: number | undefined; failed?: boolean | undefined; muted?: boolean | undefined }
 export type Look = { threads: Thread[]; waiting: { when: string; thread: string }[]; cards: { id: string; key: string }[] }
-export type PhoneAlert = { title: string; body: string; open: string; loud: boolean }
-type Ask = { since: number; told: boolean }
+export type PhoneAlert = { title: string; body: string; open: string; loud: boolean; ask?: string }
+type Ask = { since: number; seen: number; told: boolean }
 type Work = { since: number; replyAt: number }
-export type Watched = { asks: Map<string, Ask>; work: Map<string, Work> }
+export type Watched = { at: number; asks: Map<string, Ask>; work: Map<string, Work> }
 
 const ANSWERED_AT_THE_COMPUTER_MS = 20_000
 const LONG_WORK_MS = 30_000
+const OLD_NEWS_MS = 5 * 60_000
 const BUSY = new Set(['working', 'starting', 'queued', 'held'])
+const NOT_ENDED = new Set([...BUSY, 'watching', 'asking'])
 const DM_WITH_KAGE = /^D[A-Z0-9]+:$/
 
 export const ALERT_SAYS = {
@@ -29,25 +31,38 @@ function openAsks({ waiting, cards }: Look) {
   ]
 }
 
-function ended(before: Watched, thread: Thread, now: number): PhoneAlert[] {
-  const work = before.work.get(thread.key), open = chatOf(thread.key)
-  if (!work || BUSY.has(thread.state) || thread.state === 'asking') return []
+function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert[] {
+  const open = chatOf(thread.key)
+  if (!work || NOT_ENDED.has(thread.state)) return []
   if (thread.failed) return [{ ...ALERT_SAYS.failed, open }]
+  if (thread.state === 'closed') return []
   const said = (thread.replyAt ?? 0) > work.replyAt, long = now - work.since >= LONG_WORK_MS
   return said && long && inTheApp(thread) ? [{ ...ALERT_SAYS.finished, open }] : []
 }
 
+function stillOn(work: Work | undefined, thread: Thread, now: number): Work | undefined {
+  if (BUSY.has(thread.state)) return work ?? { since: now, replyAt: thread.replyAt ?? 0 }
+  if (!work || !NOT_ENDED.has(thread.state)) return undefined
+  return thread.state === 'asking' ? { ...work, replyAt: thread.replyAt ?? work.replyAt } : work
+}
+
+export const stillAsks = (watched: Watched, id: string) => watched.asks.get(id)?.seen === watched.at
+
 export function phoneAlerts(before: Watched | undefined, look: Look, now: number): { next: Watched; send: PhoneAlert[] } {
   const muted = new Set(look.threads.filter(t => t.muted).map(t => t.key))
   const heard = (open: string) => !muted.has(open)
-  const asks = new Map<string, Ask>(), send: PhoneAlert[] = []
+  const asks = new Map(before ? [...before.asks].filter(([, ask]) => before.at - ask.seen < OLD_NEWS_MS) : []), send: PhoneAlert[] = []
+  const working = before && now - before.at < OLD_NEWS_MS ? before.work : new Map<string, Work>(), work: Watched['work'] = new Map()
   for (const { id, open, says } of openAsks(look)) {
-    const known = before ? before.asks.get(id) ?? { since: now, told: false } : { since: now, told: true }
+    const known = asks.get(id) ?? { since: now, told: !before }
     const due = !known.told && now - known.since >= ANSWERED_AT_THE_COMPUTER_MS
-    if (due && heard(open)) send.push({ ...says, open })
-    asks.set(id, { ...known, told: known.told || due })
+    if (due && heard(open)) send.push({ ...says, open, ask: id })
+    asks.set(id, { since: known.since, seen: now, told: known.told || due })
   }
-  const work = new Map(look.threads.filter(t => BUSY.has(t.state)).map(t => [t.key, before?.work.get(t.key) ?? { since: now, replyAt: t.replyAt ?? 0 }]))
-  if (before) send.push(...look.threads.flatMap(t => ended(before, t, now)).filter(a => heard(a.open)))
-  return { next: { asks, work }, send }
+  for (const t of look.threads) {
+    const known = working.get(t.key), on = stillOn(known, t, now)
+    if (on) work.set(t.key, on)
+    send.push(...ended(known, t, now).filter(a => heard(a.open)))
+  }
+  return { next: { at: now, asks, work }, send }
 }

@@ -93,6 +93,14 @@ test('a card that one look missed is not told twice', () => {
   assert.deepEqual(after(30, { cards }), [])
 })
 
+test('a card told before the computer slept is not told again when it wakes', () => {
+  const after = watch(), cards = [{ id: 'c1', key: 'mac:1' }]
+  after(10, { cards })
+  assert.equal(after(30, { cards }).length, 1)
+  after(8 * 3600, { cards })
+  assert.deepEqual(after(30, { cards }), [])
+})
+
 test('work that ended while nobody looked, such as with phones off, is old news', () => {
   const after = watch()
   after(10, { threads: [chat('working', { replyAt: 5 })] })
