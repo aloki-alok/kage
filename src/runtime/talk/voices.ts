@@ -26,7 +26,7 @@ export async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: 
       left -= next.value.length
       yield next.value
     }
-    console.error(`kage talk: ${pick.speaker} dragged, so it was stopped: ${text.length} letters`)
+    console.error(`kage talk: ${pick.host ? pick.speaker : 'the Mac voice'} dragged, so it was stopped: ${text.length} letters`)
   } finally { stop.abort() }
 }
 

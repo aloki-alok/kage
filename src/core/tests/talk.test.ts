@@ -209,3 +209,8 @@ test('digits and Chinese get more time to be said than the same number of letter
   assert.ok(longestSpeech('98765 43210') > longestSpeech('hello there') + 4)
   assert.ok(longestSpeech('\u4f60\u597d\u4f60\u597d\u4f60\u597d\u4f60\u597d') > longestSpeech('abcdabcd') + 2)
 })
+
+test('a list of short names or a web address read out letter by letter fits in its time', () => {
+  assert.ok(longestSpeech('SSH, SSM, AWS, EC2, VPC, IAM, SQS, SNS, RDS, EKS, ECS, ALB, WAF, KMS, ACM, CDN, DNS, TLS, SSL, API.') > 20)
+  assert.ok(longestSpeech('https://www.github.com/a/b/c?x=y&z=w_q#v') > 13.5)
+})

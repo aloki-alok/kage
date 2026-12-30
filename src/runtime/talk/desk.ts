@@ -152,7 +152,7 @@ async function openSessions(ask: AskHub, o: { here: () => string; everyMs: numbe
   }
 }
 
-export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS, pace = PROGRESS, onComputer?: true): Promise<Desk> {
+export async function openDesk(ask: AskHub, first: string, onComputer: true | undefined, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS, pace = PROGRESS): Promise<Desk> {
   const began = Date.now()
   let home = first
   const [now, sessions, open] = await Promise.all([pageOf(ask, first), openSessions(ask, { here: () => home, everyMs: sessionsMs }), whatIsOpen(ask)])

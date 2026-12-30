@@ -28,7 +28,7 @@ Speech recognition gets words wrong, so a spoken yes is weaker than a click.
 
 The talker sees the names and last messages of the owner's recent sessions, and some of that text comes from other people. Brackets, quotes and tags are taken out and the text is marked as information. It can still influence the task written when the owner next speaks, as a result can.
 
-The talker still remembers a result it read out, so text in that result can influence the task it writes when the owner next speaks. The typed chat has the same limit, because Kage's own session read the same text. A guarded step still needs the click, whatever the task says.
+The talker still remembers a result it read out, so text in that result can influence the task it writes when the owner next speaks. The typed chat has the same limit, because Kage's own session read the same text. A guarded step still needs the click, whatever the task says. Reading a server is not a guarded step, so in a call on the computer that text could shape what Kage looks at there.
 
 The microphone hears anyone in the room, and Kage cannot tell whose voice it is. Each spoken task tells Kage that it came by voice, and that it must check before a step that cannot be undone. Guarded steps still need the click. A call on the computer also reaches servers, so anyone near its microphone can ask for a server check unless **Only listen to me** is on.
 

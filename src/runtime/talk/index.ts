@@ -22,7 +22,7 @@ import { neverQuiet, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
-type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote, onComputer?: true) => Promise<Parts> }
+type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote, onComputer: true | undefined) => Promise<Parts> }
 
 const LONGEST_CLIP = 62 * MIC_RATE * 2
 const CLAUDE_ENV = ['HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR']
@@ -72,13 +72,13 @@ function talkParts(o: Options) {
     return made
   }
 
-  async function open(key: string, note: (text: string) => void, log: TalkNote, onComputer?: true): Promise<Parts> {
+  async function open(key: string, note: (text: string) => void, log: TalkNote, onComputer: true | undefined): Promise<Parts> {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
     near.fetch()
     known.wake().catch((e: Error) => { log('voice check failed', { why: e.message }); note('Kage cannot tell voices apart now, so it listens to everyone') })
-    const opening = [openDesk(o.ask, key, undefined, undefined, undefined, onComputer), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
+    const opening = [openDesk(o.ask, key, onComputer), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)
     const [desk, profile, ear] = await Promise.all(opening)
     const perHour = talk.perHour ?? TALK_DEFAULTS.perHour
@@ -172,7 +172,7 @@ function talkLogs(room: string) {
   const open = new Map<string, TalkNote>()
   return {
     of: (id: string) => () => open.get(id),
-    start(id: string, chat: string, onComputer?: true): Live {
+    start(id: string, chat: string, onComputer: true | undefined): Live {
       const note = openTalkLog(join(room, 'log'), id)
       open.set(id, note)
       for (const old of [...open.keys()].slice(0, -LOGS_OPEN)) open.delete(old)
@@ -199,7 +199,7 @@ export function appTalk(o: Options) {
     idle.soon()
   }
 
-  async function begin({ id, key, onComputer }: { id: string; key: string; onComputer?: true }, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function begin({ id, key, onComputer }: { id: string; key: string; onComputer: true | undefined }, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     end('another talk started')
     const mine = logs.start(id, key, onComputer)
     live = mine
@@ -216,14 +216,14 @@ export function appTalk(o: Options) {
     return made.start(tell, signal)
   }
 
-  async function run({ step, params, onComputer }: { step: 'start' | 'turn' | 'news'; params: URLSearchParams; onComputer?: true }, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run({ step, params, onComputer }: { step: 'start' | 'turn' | 'news'; params: URLSearchParams; onComputer: true | undefined }, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
     if (step === 'start') return begin({ id, key: params.get('key')!, onComputer }, tell, signal)
     if (!live?.line || live.id !== id || live.onComputer !== onComputer) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
     return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal, spokenPart(body, params.get('spoken'))) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
   }
 
-  async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams, onComputer?: true) {
+  async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams, onComputer: true | undefined) {
     const body = await readBody(req, LONGEST_CLIP)
     if (res.destroyed) return
     if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
