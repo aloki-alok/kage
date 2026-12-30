@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { appRoute } from '../../core/app-contract.ts'
 import { call, setup } from './app-bridge-setup.ts'
@@ -34,6 +34,37 @@ test('a talk step needs a post, a known name, a chat to start in and a sane cut'
   assert.equal(at('POST', '/api/talk/check?host=my-pc'), 'talk')
   assert.equal(at('POST', '/api/talk/check?host=-oProxyCommand=x'), 400)
   assert.equal(at('POST', '/api/talk/dance'), 404)
+})
+
+const silentParts = (over: Partial<Parts> = {}) => ({
+  hear: async () => 'check the server', speak: async function* () {}, cap: { full: () => false, add: () => {} },
+  desk: { recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], news: async () => undefined },
+  brain: { say: async () => '', forget: () => {}, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), close: () => {} }, ...over,
+}) as unknown as Parts
+
+async function calls(t: TestContext) {
+  const opened: (true | undefined)[] = [], heard: string[] = []
+  const talk = appTalk({ room: mkdtempSync(join(tmpdir(), 'kage-talk-')), ask: async () => { throw new Error('unused') }, settings: () => ({ talk: {}, name: 'kage' }), open: async (_key, _note, _log, onComputer) => { opened.push(onComputer); return silentParts({ hear: async () => { heard.push('turn'); return '' } }) } })
+  const server = createServer((req, res) => { const u = new URL(req.url!, 'http://x'); void talk.handle(req, res, u.pathname.slice(1) as 'start' | 'turn', u.searchParams, u.searchParams.has('here') || undefined) })
+  t.after(() => { talk.close(); server.close() })
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  return { opened, heard, port: (server.address() as AddressInfo).port }
+}
+
+test('a call knows whether it was started on the computer or on a phone', async t => {
+  const { opened, port } = await calls(t)
+  await call(port, 'POST', '/start?key=dm&talk=talk-0001&here=1')
+  await call(port, 'POST', '/start?key=dm&talk=talk-0002')
+  assert.deepEqual(opened, [true, undefined])
+})
+
+test('a phone cannot speak in a call that the computer started', async t => {
+  const { heard, port } = await calls(t)
+  await call(port, 'POST', '/start?key=dm&talk=talk-0001&here=1')
+  assert.match((await call(port, 'POST', '/turn?talk=talk-0001', {}, 'ab')).body, /gone/)
+  assert.deepEqual(heard, [])
+  await call(port, 'POST', '/turn?talk=talk-0001&here=1', {}, 'ab')
+  assert.deepEqual(heard, ['turn'])
 })
 
 test('a removed phone ends its own call, and no other one', async t => {

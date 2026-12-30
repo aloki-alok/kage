@@ -210,3 +210,13 @@ test('a learned name goes to the owner profile, and a refusal is told', async ()
   h.state.tell = { refused: 'Kage is paused' }
   await assert.rejects(desk.learn('Priya'), /Kage is paused/)
 })
+
+test('a task spoken in a call on the computer counts as typed there, and one spoken on a phone does not', async () => {
+  for (const onComputer of [true, undefined] as const) {
+    const h = hub({})
+    const desk = await openDesk(h.ask, 'dm', 1, undefined, undefined, onComputer)
+    await desk.hand('Check the server', 'check the server')
+    const sent = h.asked.find(q => (q as { type: string }).type === 'tell') as { onComputer?: true }
+    assert.equal(sent.onComputer, onComputer)
+  }
+})

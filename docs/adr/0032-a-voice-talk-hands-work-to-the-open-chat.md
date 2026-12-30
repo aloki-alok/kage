@@ -14,6 +14,7 @@ Status: Accepted
 8. Each talk is written to a file only the owner can read, with the words, the tasks and the times. It is kept 30 days and never sent anywhere. (`src/runtime/talk/log.ts`)
 9. Words that are not for Kage get no answer. The talker judges this from the words, so a second person or a television stays unanswered, and anything that could be a request is answered. The talk remembers only the last answer such words cut off, for 30 seconds. A request that started nothing is asked again once in its exact words, and anything else is only finished aloud and starts nothing. Newer words from the owner always win. (`src/runtime/talk/cut-turns.ts`)
 10. Asked to be quiet, Kage keeps listening and holds every result that comes in until the owner speaks to it again. A result the owner stopped halfway is not read out again. Words that are not for Kage do not end the quiet. Another session is mentioned unasked only when it needs an answer. (`src/runtime/talk/line.ts`, `src/runtime/talk/desk.ts`)
+11. A task spoken in a call that the app on the computer opened counts as typed on that computer, so it can reach servers. A task spoken in a call on a phone does not, and a phone cannot speak in a call that the computer opened. (`src/runtime/talk/index.ts`, `src/runtime/talk/desk.ts`)
 
 ## Why
 
@@ -29,7 +30,7 @@ The talker sees the names and last messages of the owner's recent sessions, and 
 
 The talker still remembers a result it read out, so text in that result can influence the task it writes when the owner next speaks. The typed chat has the same limit, because Kage's own session read the same text. A guarded step still needs the click, whatever the task says.
 
-The microphone hears anyone in the room, and Kage cannot tell whose voice it is. Each spoken task tells Kage that it came by voice, and that it must check before a step that cannot be undone. Guarded steps still need the click.
+The microphone hears anyone in the room, and Kage cannot tell whose voice it is. Each spoken task tells Kage that it came by voice, and that it must check before a step that cannot be undone. Guarded steps still need the click. A call on the computer also reaches servers, so anyone near its microphone can ask for a server check unless **Only listen to me** is on.
 
 The chat shows the words the owner said, not the instruction the talker wrote from them. Only the spoken words count as the owner's words, for what Kage learns about them. A spoken yes never answers an approval.
 

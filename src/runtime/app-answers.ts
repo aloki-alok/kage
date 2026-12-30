@@ -186,7 +186,7 @@ export function appAnswers(o: Answering, front: Front) {
         if (!front.ownOrigin(req)) return front.deny(req, res, 403, 'only the app itself may talk')
         clock.within(o.limits.uploadMs)
         clock.dropWhenStalled(o.limits.stallMs)
-        return o.talk ? o.talk.handle(req, res, route.step, route.params) : json(res, 404, { error: 'voice is not set up here' })
+        return o.talk ? o.talk.handle(req, res, route.step, route.params, front.onComputer) : json(res, 404, { error: 'voice is not set up here' })
     }
   }
 }

@@ -152,7 +152,7 @@ async function openSessions(ask: AskHub, o: { here: () => string; everyMs: numbe
   }
 }
 
-export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS, pace = PROGRESS): Promise<Desk> {
+export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS, pace = PROGRESS, onComputer?: true): Promise<Desk> {
   const began = Date.now()
   let home = first
   const [now, sessions, open] = await Promise.all([pageOf(ask, first), openSessions(ask, { here: () => home, everyMs: sessionsMs }), whatIsOpen(ask)])
@@ -185,7 +185,7 @@ export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sess
     async hand(task, heard, to) {
       const since = Date.now(), other = to === undefined ? undefined : sessions.at(to)
       const target = other?.key ?? home, place = target === home ? undefined : other?.place
-      const sent = await ask<{ key?: string; held?: true }>({ type: isSlackThreadKey(target) ? 'discuss' : 'tell', key: target, text: spokenTask(task, heard), via: 'app' })
+      const sent = await ask<{ key?: string; held?: true }>({ type: isSlackThreadKey(target) ? 'discuss' : 'tell', key: target, text: spokenTask(task, heard), ...onComputer && { onComputer }, via: 'app' })
       if (sent.refused) throw new Error(sent.refused)
       const key = sent.key ?? target
       if (!place && key !== home) { chats.delete(home); home = key }
