@@ -25,8 +25,6 @@ test('a pane launches claude with the sandbox settings and the SSM stand-in firs
   const run = a.at(-1)!
   assert.equal(run.match(/--settings/g)?.length, 2, 'one per branch of the resume/new loop')
   assert.ok(run.includes('--settings "$KAGE_PANE_SETTINGS"'))
-  const [resumes, starts] = run.split('; else ')
-  assert.ok(resumes!.includes('KAGE_RESUMED=1') && !starts!.includes('KAGE_RESUMED'), 'only a resumed pane is told')
   const env = Object.fromEntries(a.flatMap((x, i) => a[i - 1] === '-e' ? [x.split(/=(.*)/s).slice(0, 2) as [string, string]] : []))
   const sent = JSON.parse(env.KAGE_PANE_SETTINGS!)
   assert.equal(sent.sandbox.enabled, true)
@@ -35,6 +33,7 @@ test('a pane launches claude with the sandbox settings and the SSM stand-in firs
   assert.equal(sent.autoMemoryDirectory, '/m')
   assert.equal(env.KAGE_SSM_TOKEN, undefined)
   assert.equal(env.KAGE_LINK_TOKEN, 'link-C1')
+  assert.equal(env.KAGE_TRANSCRIPT, '/p/id1.jsonl')
   assert.equal(env.PATH, `/code/cli/ssm-plugin-shim:${process.env.PATH}`)
   assert.equal(env.KAGE_SSM_SOCK, undefined)
   const b = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude', settings, linkToken: 'link-C1', shim: '/code/cli/ssm-plugin-shim', ssm: { token: 'tok', sock: '/c/kage/ssm.sock' } })

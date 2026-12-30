@@ -12,7 +12,7 @@ import { trustVerdict, typedAsk } from './trust-ask.ts'
 import { ABOUTS } from '../../core/roundup.ts'
 import { keptForRoundup, ownerReplyTooLong } from './owner-reply.ts'
 import { isOffSlack, type OffSlack } from '../../core/conversations.ts'
-import { judgeAsk } from './ask-judge.ts'
+import { judgeAsk, policyFor } from './ask-judge.ts'
 
 type ReplyArgs = { about?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string; brief?: unknown }
 
@@ -34,7 +34,7 @@ export function replyTool(c: ToolContext): KageTool {
       private: z.boolean().optional().describe(`true sends it to the owner's DM with ${Title} instead of the thread`),
       owner_asked: z.boolean().optional().describe('true only when the owner\'s own task line asks to post this secret in the thread. Ignored on a teammate\'s task.'),
       waiting: s.optional().describe('If this reply asks a question or offers something and the work waits on the answer: one line naming what waits ("Open a PR for lock_id?"). It stays on the waiting list until this thread gets a new task, even when the reply is private.'),
-      waiting_on: s.optional().describe('With waiting: whose answer the work waits on. "owner" only for a one-way step (a deploy, a prod or database write, a merge into a protected branch, money, a send, a delete), a product or business choice, or something only the owner knows. Inside a job the owner already approved, decide the step yourself. A teammate\'s own test, data or decision: their Slack id (U...), and the reply tags them; it stays off the owner\'s waiting list.'),
+      waiting_on: s.optional().describe(`With waiting: whose answer the work waits on. "owner" only for a one-way step (a deploy, a prod or database write, ${policyFor(c.o) ? 'a merge into a protected branch' : 'a merge'}, money, a send, a delete), a product or business choice, or something only the owner knows. Inside a job the owner already approved, decide the step yourself. A teammate's own test, data or decision: their Slack id (U...), and the reply tags them; it stays off the owner's waiting list.`),
       draft: s.optional().describe('With waiting_on "owner" on a teammate\'s question that needs the owner: the answer you would post in this thread for the owner, written as Kage, if they agree. The owner can post it with one word from their inbox. Plain text, with no mention, tag or masked link. Never a promise of a price, a date, a deploy or a decision.'),
       draft_like: s.optional().describe("With draft: the owner's words from owner-replies.md in your memory that the draft copies. The owner sees them under the draft."),
       options: z.array(z.string()).max(4).optional().describe('With waiting and waiting_on "owner": 2 to 4 short answers the owner can pick in the Kage app instead of typing. Each is one line under 80 characters, written as the words the owner would send. List the same answers in the message text for Slack readers.'),

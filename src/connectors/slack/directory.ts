@@ -13,7 +13,6 @@ async function wholeThread(user: WebClient, channel: string, ts: string, since: 
   let cursor: string | undefined, left = THREAD_PAGES, short = false
   do {
     const page = await user.conversations.replies({ channel, ts, limit: THREAD_KEPT, ...(since && { oldest: since }), ...(cursor && { cursor }) }).catch(e => { log('a page of a thread could not be read', e); return null })
-    if (!page && !seen.size) return null
     short = !page
     for (const m of page?.messages ?? []) seen.set(m.ts ?? '', m)
     cursor = page?.response_metadata?.next_cursor || undefined
