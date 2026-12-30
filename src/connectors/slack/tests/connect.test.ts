@@ -13,6 +13,7 @@ import { senderOf } from '../../../core/gate.ts'
 import type { Task } from '../../../core/task.ts'
 import { markDelivered, type ThreadMark } from '../../../core/thread-delta.ts'
 import { ownerLines } from '../../../core/messages.ts'
+import { errorCode } from '../../../core/telemetry.ts'
 
 const msg = { type: 'message', channel: 'CTEST1', ts: '5.5', user: 'UTEST1', text: 'hi' } as SlackMessage
 
@@ -411,7 +412,7 @@ test('a post that tags Kage starts its task and never reaches channelPost too, s
     const slack = await connectSlack({
       dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
       name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
-      hub: { posted: () => '', handled: () => {}, heard: () => {}, deliver: () => { tasks++; return 'sent' }, channelPost: (p: (typeof heard)[number]) => void heard.push(p) } as never,
+      hub: { posted: () => '', handled: () => {}, failed: () => {}, heard: () => {}, deliver: () => { tasks++; return 'sent' }, channelPost: (p: (typeof heard)[number]) => void heard.push(p) } as never,
     })
     await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm1', text: `are you using a kagelet? <@${slack.ids.bot}>` }))
     await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm2', text: 'thanks, looks fine' }))
@@ -851,6 +852,53 @@ test('a queued message loses the hourglass once a session takes it, and a cut tu
     slack.stopped(tasks[0]!)
     assert.deepEqual(marks, ['-ninja', '+warning', '-ninja', '+octagonal_sign'])
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a message whose handler throws is reported as lost before it is marked handled', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-slack-lost-'))
+  const done: string[] = []
+  const client = {
+    auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
+    conversations: { open: async () => ({ channel: { id: 'DTEST' } }), history: async () => ({ messages: [] }) },
+    users: { info: async () => ({ user: { real_name: 'Sam Test' } }) },
+  }
+  const slack = await connectSlack({
+    dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+    name: 'kage', title: 'Kage', teammates: [], apps: [], ackWords: false,
+    hub: { posted: () => '', handled: (s: string) => { done.push(`handled ${s}`) }, failed: (s: string) => { done.push(`failed ${s}`) }, kageletsIn: () => { throw new Error('boom') } } as never,
+  })
+  await slack.replay('slack:CTEST:2.000', JSON.stringify({ type: 'message', channel: 'CTEST', user: 'UTEST2', ts: '2.000', thread_ts: '1.000', text: 'hello' }))
+  assert.deepEqual(done, ['failed slack:CTEST:2.000', 'handled slack:CTEST:2.000'])
+})
+
+test('each message that becomes a task writes one line of stage times, with stage names and milliseconds only, and no error is counted for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-stages-'))
+  const lines: unknown[][] = []
+  const original = console.error
+  console.error = (...args) => { lines.push(args.slice(2)) }
+  try {
+    const client = {
+      auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
+      conversations: { open: async () => ({ channel: { id: 'DTEST' } }), history: async () => ({ messages: [] }), info: async () => ({ channel: { name: 'secret-plans' } }) },
+      users: { info: async () => ({ user: { real_name: 'Sam Test' } }) },
+      chat: { getPermalink: async () => ({ permalink: 'https://example.slack.com/archives/CTEST1/p55' }) },
+      reactions: { add: async () => ({ ok: true }), remove: async () => ({ ok: true }) },
+    }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: [], apps: [],
+      hub: { posted: () => '', handled: () => {}, deliver: () => 'sent' } as never,
+    })
+    await slack.replay('test-stages', JSON.stringify({ ...msg, client_msg_id: 'st', text: '<@UTEST1> the launch is on friday' }))
+    const staged = lines.filter(l => String(l[0]).startsWith('slack task stages'))
+    assert.equal(staged.length, 1)
+    assert.equal(staged[0]!.length, 1)
+    assert.match(String(staged[0]![0]), /^slack task stages: heard \d+ ms, place and context \d+ ms, files \d+ ms, text \d+ ms, handoff \d+ ms$/)
+    assert.equal(errorCode(staged[0]![0]), undefined)
+  } finally {
+    console.error = original
     rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -5,7 +5,7 @@ import { oneLine } from './text.ts'
 export type Probe = { command: string; pins: Record<string, string>; ignore: string[]; reads: string[]; writes: string[] }
 export type FollowUp = { source: string; event: 'change' | 'failure' | 'recovery' | 'report'; created?: number; baseline?: string; reason?: string; sentAt?: number }
 export type JobRuns = { okAt?: number; badSince?: number; badAt?: number; missedAt?: number; failed: number; skipped: number; told?: true }
-export type JobState = { runs?: JobRuns; unreported?: number; healthNote?: 'silent' | 'stopped' | 'failing'; follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; toldNeverRuns?: true; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
+export type JobState = { failingSince?: number; repairAt?: number; blindTold?: true; reported?: number; dead?: { since: number }; review?: { print: string; at?: number; why?: string; asked?: number }; runs?: JobRuns; unreported?: number; healthNote?: 'silent' | 'stopped' | 'failing'; follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; toldNeverRuns?: true; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
 export type Trigger =
   | { kind: 'probe'; probe: Probe }
   | { kind: 'channel'; channel: string; match?: string; bots: boolean; probe?: Probe }
@@ -119,6 +119,9 @@ export type Wake = { before?: string; after: string } | { context: string }
 export const stoppedText = (command: string, why: string) => `A tripwire probe is stopped: ${command}\n${why}\nFix: add a file the probe reads to reads, a file it writes to writes, or approve the probe again.`
 export const channelReadText = (command: string, channel: string, match?: string) => `Run the command ${command} when a post matches${match ? ` /${match}/` : ''} in ${channel}, as you, with no model, and quote its output under the posts. Scripts it names are pinned.`
 
+const REPAIR_EVERY_MS = 24 * 3600_000
+const BLIND_MS = 6 * 3600_000
+
 export function decide(state: JobState, run: { ok: boolean; out: string; fp: string; err?: string; refused?: string }, probe: Probe, o: { failPing: number; lineMax: number }): { state: JobState; wake?: Wake; ping?: string; done?: string } {
   if (run.refused) {
     const ping = run.refused === state.refused ? undefined : stoppedText(probe.command, run.refused)
@@ -140,4 +143,13 @@ export function decide(state: JobState, run: { ok: boolean; out: string; fp: str
   if (state.fp === fp) return { state: { ...kept, fails: 0 } }
   if (state.fp === undefined) return { state: next }
   return { state: next, wake: { before: state.last, after } }
+}
+
+export function blindFor(state: JobState, failing: boolean, now: number, failPing: number): { state: JobState; repair: boolean; tell?: number } {
+  const { failingSince, blindTold, ...rest } = state
+  if (!failing) return { state: rest, repair: false }
+  const since = failingSince ?? now, blind = now - since
+  const repair = state.fails >= failPing && now - (state.repairAt ?? -Infinity) >= REPAIR_EVERY_MS
+  const tell = !blindTold && state.fails > failPing && blind >= BLIND_MS
+  return { state: { ...rest, failingSince: since, ...repair && { repairAt: now }, ...(tell || blindTold) && { blindTold: true as const } }, repair, ...tell && { tell: blind } }
 }

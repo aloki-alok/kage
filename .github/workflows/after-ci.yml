@@ -1,7 +1,7 @@
 name: after-ci
 on:
   workflow_run:
-    workflows: [ci, upgrade, meetbot]
+    workflows: [ci, upgrade, meetbot, install]
     types: [completed]
 permissions: {}
 jobs:
@@ -53,3 +53,4 @@ jobs:
           gh pr merge "$pr" --repo "$REPO" --squash --delete-branch --match-head-commit "$SHA"
           gh workflow run ci.yml --repo "$REPO" --ref main
           gh workflow run upgrade.yml --repo "$REPO" --ref main
+          gh workflow run install.yml --repo "$REPO" --ref main

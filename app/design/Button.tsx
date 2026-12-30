@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { ignoreRepeat } from './guard.ts';
+import { ignoreRepeat, unlessBusy } from './guard.ts';
 import { useOnce } from './useGuards.ts';
 import styles from './Button.module.css';
 
@@ -18,7 +18,7 @@ function useActOnce({ onClick, onKeyDown }: Pick<ButtonHTMLAttributes<HTMLButton
 export function Button({ tone = 'plain', size = 'regular', busy = false, disabled, children, className, onClick, onKeyDown, ...rest }: ButtonProps) {
   const guarded = useActOnce({ onClick, onKeyDown });
   return (
-    <button type="button" {...rest} {...guarded} className={[styles.button, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} data-busy={busy || undefined} disabled={disabled || busy} aria-busy={busy || undefined}>
+    <button type="button" {...rest} {...guarded} onClick={unlessBusy(busy, guarded.onClick)} className={[styles.button, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} data-busy={busy || undefined} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
       {children}
     </button>
   );

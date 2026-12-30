@@ -4,16 +4,16 @@ import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useName } from '../design/named.ts';
-import { cadence, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
 import { PanelActions, PanelBody, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
-import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
+import { chatOutcome, fetchKageletInfo, fetchSpend, kageletLines, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
 import { Lightbox } from '../design/Overlays.tsx';
 import { IconTile } from '../design/Avatar.tsx';
 import type { IconName } from '../design/icons.ts';
-import { ageLabel } from '../hub-client/age-label.ts';
+import { ageLabel, clockTime, sinceLabel } from '../hub-client/age-label.ts';
 import { waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Handled } from './Handled.tsx';
 import styles from './Details.module.css';
@@ -21,7 +21,7 @@ import styles from './Details.module.css';
 const NEEDS_SHOWN = 6;
 export const usd = (n: number) => `$${n.toFixed(2)}`;
 const clock = (at: number, now: number) => {
-  const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const d = new Date(at), time = clockTime(d);
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 };
 
@@ -53,7 +53,7 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
         {waits.slice(0, NEEDS_SHOWN).map(w => (
           <PanelLine key={w.id} mark="needs" logo={logoFor((w.row ?? w.need)?.connector ?? '')} took={w.at ? ageLabel(w.at, Date.now()) : undefined} onSelect={() => { const target = w.row ?? w.need; if (target) onOpen(target); }}>
-            {w.headline}{w.place ? ` · ${w.place}` : ''}
+            {w.headline}{w.place && <span className={styles.from}>{w.place}</span>}
           </PanelLine>
         ))}
         <Rows rows={attention} onOpen={onOpen} />
@@ -72,7 +72,7 @@ const baseOf = (key: string) => key.split('#')[0]!;
 
 function libTime(at: number, now: number): string {
   const d = new Date(at);
-  if (d.toDateString() === new Date(now).toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (d.toDateString() === new Date(now).toDateString()) return clockTime(d);
   return at >= now - 7 * 24 * 3600_000 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
@@ -130,7 +130,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   ];
   const about = [
     ...(row.place ? [{ text: 'Place', value: row.place }] : []),
-    ...(row.at ? [{ text: 'Last active', value: ageLabel(row.at, Date.now()) }] : []),
+    ...(row.at ? [{ text: 'Last active', value: sinceLabel(row.at, Date.now()) }] : []),
     ...(row.preview ? [{ text: 'Latest', value: row.preview }] : []),
   ];
   return (
@@ -180,14 +180,14 @@ function useKageletInfo(name: string) {
 
 function KageletDetails({ k }: { k: KageletBrief }) {
   const read = useKageletInfo(k.name), now = Date.now(), info = read?.kind === 'info' ? read.info : undefined;
-  const paused = k.state === 'paused';
+  const paused = k.state === 'paused', lines = kageletLines(k);
   return (
     <>
       <PanelSection title="State">
-        <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
-        {(k.cron || k.after) && <PanelLine mark="sched">{k.after ? `Runs after ${k.after}` : `Runs ${cadence(k.cron ?? '')}`}</PanelLine>}
+        <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{lines.state}</PanelLine>
+        {lines.schedule && <PanelLine mark="sched">{lines.schedule}</PanelLine>}
         <PanelActions>
-          {!paused && k.state !== 'broken' && !throughDoor && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
+          {!paused && k.state !== 'broken' && !throughDoor && <Control label="Run now" done="Started" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
           {k.state !== 'broken' && <Control label={paused ? 'Resume' : 'Pause'} run={() => act('kagelet', { name: k.name, action: paused ? 'resume' : 'pause' })} />}
         </PanelActions>
       </PanelSection>
@@ -204,7 +204,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
   );
 }
 
-const TITLES: Record<SideRow['kind'], string> = { main: 'Follow-up', chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
+const TITLES: Record<SideRow['kind'], string | undefined> = { main: undefined, chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
 
 export function DetailsBody(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean | undefined; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const { row } = p;

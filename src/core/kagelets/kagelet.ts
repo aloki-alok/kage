@@ -1,4 +1,5 @@
 import { DEFAULT_MODEL, modelRefusal } from '../config.ts'
+import { OWN_PREFIX, toolsThat } from '../tool-table.ts'
 import { nextRun, parseCron } from '../cron.ts'
 import { appHomeKey, slackLinkKey } from '../conversations.ts'
 import { clockTime, whenLabel } from '../board.ts'
@@ -189,9 +190,9 @@ export function rowLine(r: KageletRow, now: number) {
 export const resultLine = (r: KageletRow, now: number) => !r.result ? 'no report yet'
   : `${clockTime(r.result.at, now)} ${r.result.needs ? `needs: ${r.result.needs} (${r.result.summary})` : r.result.summary}`
 
-const THREAD_TOOLS = [...['reply', 'edit_message', 'delete_message', 'make_canvas', 'edit_canvas', 'report', 'message_kagelet', 'propose_memory'].map(t => `mcp__kage__${t}`), 'ToolSearch']
+const THREAD_TOOLS = [...toolsThat(r => !!r.kagelet).map(t => OWN_PREFIX + t), 'ToolSearch']
 export const onlyHanded = (k: { takes?: string; cron?: string; after?: string }) => !!k.takes && !k.cron && !k.after
-const POST_TOOLS = ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'message_kagelet'].map(t => `mcp__kage__${t}`)
+const POST_TOOLS = toolsThat(r => r.kagelet === 'posts').map(t => OWN_PREFIX + t)
 export const postRefusal = (tool: string) => POST_TOOLS.includes(tool)
   ? 'You run only when work is handed to you, so you post nowhere. Put the whole text in the output of your report: it is checked, then goes back to the chat that asked.' : undefined
 const WEB_TOOLS = ['WebFetch', 'WebSearch']

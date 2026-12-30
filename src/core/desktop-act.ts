@@ -82,13 +82,15 @@ export function parseDesktopSteps(steps: unknown): DesktopAct[] | { error: strin
 const OFF_KEYS = new Set(['ctrl+cmd+q', 'shift+cmd+q', 'alt+shift+cmd+q'])
 const SYSTEM_APPS = new Set(['loginwindow', 'system settings', 'system preferences', 'systemuiserver', 'control center'])
 const DISK_APPS = new Set(['disk utility', 'system settings', 'system preferences'])
-const TERMINALS = new Set(['terminal', 'iterm2', 'iterm', 'ghostty', 'wezterm', 'warp', 'kitty', 'alacritty', 'hyper', 'tabby'])
+const TERMINALS = new Set(['terminal', 'iterm2', 'iterm', 'ghostty', 'wezterm', 'warp', 'kitty', 'alacritty', 'hyper', 'tabby', 'rex'])
+const EDITORS = /^(code|visual studio code|vscodium|cursor|windsurf|zed|trae|antigravity|intellij idea|pycharm|webstorm|goland|rubymine|phpstorm|clion|rider|rustrover|android studio)\b/i
 const POWER = /^\s*(shut ?down|restart|log ?out|sleep|lock screen)\b/i
 const ERASE = /\berase\b/i
-const WRECK = /\b(shutdown|reboot|halt|poweroff)\b|\bdiskutil\s+(erase\w*|zerodisk|secureerase|partitiondisk|reformat)\b|\bmkfs\b|\bdd\b.*\bof=\/dev\/|\brm\s+(-\S+\s+)*(\/|~|\$HOME)\/?(\s|$)|--no-preserve-root|\bpmset\s+(sleepnow|restartoneshot|shutdown|displaysleepnow)\b|\bosascript\b.*(shut ?down|restart|log ?out|sleep|aevtrlgo|aevtrsdn|aevtrrst|aevtrsht)/i
+const OFF_WORD = /\b(shutdown|reboot|halt|poweroff)\b/i
+const WRECK = /\bdiskutil\s+(erase\w*|zerodisk|secureerase|partitiondisk|reformat)\b|\bmkfs\b|\bdd\b.*\bof=\/dev\/|\brm\s+(-\S+\s+)*(\/|~|\$HOME)\/?(\s|$)|--no-preserve-root|\bpmset\s+(sleepnow|restartoneshot|shutdown|displaysleepnow)\b|\bosascript\b.*(shut ?down|restart|log ?out|sleep|aevtrlgo|aevtrsdn|aevtrrst|aevtrsht)/i
 const PRESSES = new Set(['return', 'enter', 'space'])
 const FINDER_DELETES = /^(alt\+)?(shift\+)?cmd\+(delete|backspace)$/
-export const sendsLine = (keys: string) => /(^|\+)(return|enter)$/.test(keys) || /^ctrl\+(alt\+)?(shift\+)?(cmd\+)?[mjo]$/.test(keys)
+const sendsLine = (keys: string) => /(^|\+)(return|enter)$/.test(keys) || /^ctrl\+(alt\+)?(shift\+)?(cmd\+)?[mjo]$/.test(keys)
 const DESKTOP_UNDOABLE = /\b(move(d)? to (the )?(trash|bin)|uninstall|force quit)\b/i
 
 function targetVerdict(u: Under, how: string): Verdict {
@@ -99,20 +101,48 @@ function targetVerdict(u: Under, how: string): Verdict {
   return { run: true }
 }
 
+const MOVED = '\u0000'
+export const isEditor = (app: string) => EDITORS.test(app)
+
+export function typedAfter(a: DesktopAct, app: string, line: string | undefined): string | undefined {
+  const editor = isEditor(app)
+  if (a.action === 'key' && (sendsLine(a.keys) || a.keys === 'ctrl+c')) return ''
+  if (a.action !== 'type') return editor && line ? `${line}${MOVED}` : undefined
+  return line === undefined && !editor ? undefined : `${line ?? ''}${a.text}`.split(/[\r\n]/).at(-1)
+}
+
+const readings = (typed: string) => { const parts = typed.split(MOVED); return parts.map((_, i) => parts.slice(i).join('')) }
+
+export function shellLines(a: DesktopAct, under: Under, typedLine: string | undefined): string[] {
+  if (!TERMINALS.has(under.app.toLowerCase()) && !isEditor(under.app)) return []
+  const sent = a.action === 'type' ? `${typedLine ?? ''}${a.text}`.split(/[\r\n]/).slice(0, -1) : a.action === 'key' && sendsLine(a.keys) ? [typedLine ?? ''] : []
+  return [...new Set(sent.flatMap(readings).map(l => l.trim()).filter(Boolean))]
+}
+
+export const namedLines = (lines: string[]) => lines.filter((l, i) => !lines.some((x, at) => at !== i && x !== l && x.endsWith(l))).map(l => `\`${l}\``).join(' and ')
+
+function lineVerdict(line: string, app: string): Verdict {
+  if (!isEditor(app) && (OFF_WORD.test(line) || WRECK.test(line))) return { blocked: `the command \`${line}\` turns off or wipes the Mac` }
+  return heldCommand(line) || WRECK.test(line) ? { ask: line } : { run: true }
+}
+
+function linesVerdict(lines: string[], app: string): Verdict {
+  const all = lines.map(l => lineVerdict(l, app)), blocked = all.find(v => 'blocked' in v)
+  if (blocked) return blocked
+  const asks = all.flatMap(v => 'ask' in v ? [v.ask] : [])
+  return asks.length ? { ask: `it runs ${namedLines(asks)} in ${app}` } : { run: true }
+}
+
 export function desktopVerdict(a: DesktopAct, under: Under, typedLine: string | undefined): Verdict {
+  const terminal = TERMINALS.has(under.app.toLowerCase())
   if (a.action === 'key') {
     if (OFF_KEYS.has(a.keys) || /\b(power|eject)$/.test(a.keys)) return { blocked: `the keys ${a.keys} turn off, log out or lock the Mac` }
     if (FINDER_DELETES.test(a.keys) && under.app === 'Finder') return { ask: `the keys ${a.keys} move the selected files to the Trash or empty it, in Finder` }
-    if (TERMINALS.has(under.app.toLowerCase()) && sendsLine(a.keys)) {
-      if (typedLine === undefined) return { ask: `it presses Return in ${under.app} on a line it did not type itself` }
-      const line = typedLine.trim()
-      if (WRECK.test(line)) return { blocked: `the command \`${line}\` turns off or wipes the Mac` }
-      return heldCommand(line) ? { ask: `it runs \`${line}\` in ${under.app}` } : { run: true }
-    }
-    if (!PRESSES.has(a.keys.split('+').at(-1)!)) return { run: true }
-    return targetVerdict(under, a.keys.endsWith('space') ? 'Space presses' : 'Enter confirms')
+    if (terminal && sendsLine(a.keys) && typedLine === undefined) return { ask: `it presses Return in ${under.app} on a line it did not type itself` }
   }
-  if (a.action === 'type' && TERMINALS.has(under.app.toLowerCase()) && /[\r\n]/.test(a.text)) return { blocked: 'in a terminal, type one line at a time, then press return with key, so each command is checked' }
-  if (a.action === 'click') return targetVerdict(under, 'it clicks')
-  return { run: true }
+  if (a.action === 'type' && terminal && /[\r\n]/.test(a.text)) return { blocked: 'in a terminal, type one line at a time, then press return with key, so each command is checked' }
+  const line = linesVerdict(shellLines(a, under, typedLine), under.app)
+  if (!('run' in line) || (terminal && a.action === 'key' && sendsLine(a.keys))) return line
+  if (a.action === 'key' && PRESSES.has(a.keys.split('+').at(-1)!)) return targetVerdict(under, a.keys.endsWith('space') ? 'Space presses' : 'Enter confirms')
+  return a.action === 'click' ? targetVerdict(under, 'it clicks') : { run: true }
 }

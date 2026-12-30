@@ -9,7 +9,7 @@ const body = (title = 'Renewal sync') => JSON.stringify({ title, link: 'https://
 async function setup(perHour = 100, pollMs = 2000) {
   const store = openStore(':memory:')
   let clock = Date.now()
-  let throwing = false
+  let throwing = false, silent = false
   const posts: string[] = []
   const tasks: { key: string; content: string; fromOwner: boolean; channel?: string; source?: string }[] = []
   const told: string[] = []
@@ -18,15 +18,15 @@ async function setup(perHour = 100, pollMs = 2000) {
   const m = connectMeeting({
     token: TOKEN, port: 0, botDm: 'DB', perHour, pollMs, name: 'kage', askWaitMs: 50, end: key => void ended.push(key), notify: t => void told.push(t), now: () => clock,
     untake: s => store.untake(s),
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
-    post: async text => { posts.push(text); return String(ts++) },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) },
+    post: async text => { if (silent) return undefined; posts.push(text); return String(ts++) },
     deliver: (c, task) => { if (throwing) throw new Error('runner down'); tasks.push({ key: c.connector === 'voice' ? `voice:${c.chat}` : `${c.chat}:${c.thread}`, content: task.content, fromOwner: task.fromOwner, channel: task.meta.channel, source: task.source }); return 'sent' },
   })
   const port = await m.listening
   const send = (b: string, auth = `Bearer ${TOKEN}`) => fetch(`http://127.0.0.1:${port}/meeting`, { method: 'POST', body: b, headers: { authorization: auth, 'content-type': 'application/json' } })
   const bot = (path: string, init: RequestInit = {}, auth = `Bearer ${TOKEN}`) =>
     fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { authorization: auth, 'content-type': 'application/json' } })
-  return { m, store, posts, tasks, told, send, bot, ended, later: (ms: number) => { clock += ms }, throwOnDeliver: (on = true) => { throwing = on } }
+  return { m, store, posts, tasks, told, send, bot, ended, later: (ms: number) => { clock += ms }, throwOnDeliver: (on = true) => { throwing = on }, failPosts: (on = true) => { silent = on } }
 }
 
 test('a transcript opens one DM thread per meeting and runs at teammate trust', async () => {
@@ -92,11 +92,24 @@ test('a transcript that failed, or was skipped for the cap, runs when it is sent
     t.throwOnDeliver(false)
     assert.equal((await t.send(body('A'))).status, 202)
     assert.equal(t.tasks.length, 1)
-    assert.equal((await t.send(body('B'))).status, 202)
+    assert.equal((await t.send(body('B'))).status, 503)
     assert.equal(t.tasks.length, 1)
     t.later(3600_001)
     await t.send(body('B'))
     assert.equal(t.tasks.length, 2)
+  } finally { t.m.close() }
+})
+
+test('a transcript with no thread to go in is not accepted, so its sender keeps it', async () => {
+  const t = await setup()
+  try {
+    t.failPosts()
+    assert.equal((await t.send(body('A'))).status, 503)
+    assert.equal((await t.send(body('A'))).status, 503)
+    assert.deepEqual([t.tasks, t.told.length], [[], 1])
+    t.failPosts(false)
+    assert.equal((await t.send(body('A'))).status, 202)
+    assert.equal(t.tasks.length, 1)
   } finally { t.m.close() }
 })
 

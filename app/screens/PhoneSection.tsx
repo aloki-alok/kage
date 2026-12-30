@@ -24,7 +24,7 @@ function Replace({ step, busy, change }: { step: Extract<Step, { kind: 'replace'
       <div className={styles.replace}>
         <p role="alert">{appWords(step.sentence)}</p>
         <div className={styles.acts}>
-          <Button tone="quiet" size="large" disabled={busy} onClick={() => void change('off')}>Cancel</Button>
+          <Button tone="quiet" size="large" busy={busy} onClick={() => void change('off')}>Cancel</Button>
           <Button tone="primary" size="large" busy={busy} onClick={() => void change('on', { replace: true, port: step.port })}>Replace it</Button>
         </div>
       </div>

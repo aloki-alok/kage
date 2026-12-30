@@ -1,12 +1,13 @@
+import { withBrief } from '../core/ask-brief.ts'
 import type { WebClient } from '@slack/web-api'
 import { localClients, localSlack, type Keep } from '../connectors/slack/absent.ts'
 import type { SlackLink } from '../connectors/slack/connect.ts'
-import { LOCAL_DM, slackRefusal, slackSetup, type SlackSetup } from '../core/slack-setup.ts'
+import { LOCAL_DM, slackRefusal, type SlackSetup } from '../core/slack-setup.ts'
 import { MAIN_CHAT } from '../core/conversations.ts'
 import { appWaitingRow, openWaiting } from '../core/ledgers.ts'
 import { log } from '../runtime/log.ts'
 import { writeSlackStatus } from '../connectors/slack/socket.ts'
-import { readSettings, secretAnswers } from '../runtime/config-files.ts'
+import { secretAnswers } from '../runtime/config-files.ts'
 import { retrySecrets } from './secret-retry.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
@@ -42,17 +43,24 @@ function moveMainChat({ store, ledgers }: Options, dm: string) {
   for (const q of open.filter(q => q.thread === from)) {
     const moved = q.app ? appWaitingRow('open', to, q.what, q.options)
       : ['open', to, q.link, q.what, q.kind ?? '', q.reach ?? '', q.who ?? '', q.would ?? '', q.draft ?? '', q.like ?? '', q.options ? JSON.stringify(q.options) : '', '', q.pull ?? '', q.stopsJob ?? '']
-    if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', moved)
+    if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', withBrief(moved, q.brief))
     ledgers.add('waiting', ['expired', from, '', q.what])
   }
   store.rechat(LOCAL_DM, dm)
 }
 
-export function slackTrouble(off: SlackSide['off'], envFile: string): { slack?: string } {
-  if (off?.trouble) return { slack: off.trouble }
-  if (!off) return {}
-  const now = readSettings(envFile)
-  return slackSetup(now.config, now.secrets, now.failed()).kind === 'ready' ? { slack: 'Restart Kage to connect Slack' } : {}
+export function slackSignIn(off: SlackSide['off'], restart: () => void) {
+  const atStart: { slack?: string } = off?.trouble ? { slack: off.trouble } : {}
+  let again = false
+  return {
+    atStart,
+    trouble: () => again ? {} : atStart,
+    done(state: 'on' | 'unset') {
+      if (state !== 'on' || !atStart.slack) return
+      again = true
+      restart()
+    },
+  }
 }
 
 const GAVE_UP = 'Slack is still off: its command in secrets.json kept failing. Fix the command, then restart Kage.'

@@ -9,6 +9,7 @@ import { kageletsDir, writeJob } from '../../runtime/kagelets/files.ts'
 import { openLedgers, runEvents } from '../../runtime/ledger.ts'
 import { openStore } from '../../runtime/store.ts'
 import type { Task } from '../../core/task.ts'
+import { maskSecrets } from '../../core/chat.ts'
 
 const LINK = 'https://test.slack.com/archives/CTEST1/p1700000000123456'
 const LANE = 'CTEST1:1700000000.123456#side-kagelet-posts'
@@ -21,7 +22,7 @@ test('the hub measures an objective on its clock, and each run of the kagelet re
   writeFileSync(value, '320')
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nobjective: Two posts a week over 500 views\nmeasure: ${measure}\ntarget: >= 500\n---\nWrite and post.\n`)
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const runs: string[] = []
@@ -48,7 +49,7 @@ test('the owner\'s always on a held step\'s card writes one allow line into that
   const dir = mkdtempSync(join(tmpdir(), 'kage-hub-always-'))
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: all\nby: owner\n---\nDeploy staging.\n`)
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const job = () => readFileSync(join(kageletsDir(dir), 'posts', 'job.md'), 'utf8')
@@ -67,7 +68,7 @@ test('a people ask to a kagelet that runs only after another says when it reads 
   writeJob(kageletsDir(dir), 'a', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\n---\nGather.\n`)
   writeJob(kageletsDir(dir), 'b', `---\nthread: ${LINK}\nafter: a\ntools: WebSearch\nby: owner\npeople: UTEST1\n---\nSummarize.\n`)
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
@@ -78,7 +79,7 @@ test('a kagelet owner may ask it for work in its thread, like a person on its pe
   const dir = mkdtempSync(join(tmpdir(), 'kage-hub-own-'))
   writeJob(kageletsDir(dir), 'b', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nowners: UTEST2\n---\nSummarize.\n`)
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
@@ -90,7 +91,7 @@ test('a sync grants each runnable kagelet its lane, model, allow lines and budge
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nmodel: opus\nallow: git status\n---\nPost.\n`)
   const ledgers = openLedgers(dir)
   let sdk = true
-  const kag = hubKagelets({ dir, kl: { dailyUsd: 2 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: { dailyUsd: 2 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => sdk, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   assert.equal(await kag.tell('posts', 'hi', false), 'no kagelet named "posts" runs here')
@@ -117,7 +118,7 @@ test('a kagelet past kagelets.max gets no lane, model or allow lines, and one ov
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\n---\nPost.\n`)
   writeJob(kageletsDir(dir), 'zz', `---\nthread: ${LINK2}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nmodel: opus\nallow: git status\n---\nMore.\n`)
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: { max: 1, dailyUsd: 1 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: { max: 1, dailyUsd: 1 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
@@ -136,7 +137,7 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
   writeFileSync(measure, '#!/bin/sh\necho "value: 4"\n', { mode: 0o755 })
   const store = openStore(':memory:')
   const ledgers = openLedgers(dir)
-  const kag = hubKagelets({ dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const job = (id: string) => ({ id, key: 'CTEST1:1.1', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: true, created: 0, lastFired: 0, objective: { objective: 'No stale items', measure, target: { op: '<=' as const, n: 0 } } })
@@ -163,7 +164,7 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   const CHAT = 'CTEST9:1700000001.000001'
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
   const sent: [string, Task][] = []
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}), ask: async () => 'SEND' })
   const from = { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' }
@@ -214,7 +215,7 @@ function handHub(dir: string, busy: () => boolean = () => false, store = openSto
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
   store.seen('CTEST1:1700000000.123456', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, '#posts', 0)
   const runs = runEvents(ledgers, () => 't1')
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
     runs, title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
     idle: () => true, paused: () => undefined, tripwires: () => ({}), ask: async a => { asked.push(a); return verdict } })
   kag.sync(0)
@@ -328,4 +329,36 @@ test('a kagelet that lives in the app is addressed there: for handed work, for i
   t.kag.routes.message(home, 'news', 'look at this')
   t.kag.routes.pump(Date.now())
   assert.deepEqual(last(), ['mac:kagelet-news#side-kagelet-news', 'mac', 'kagelet-news', 'mac'])
+})
+
+test('a failed kagelet\'s last words and last report have a private value hidden before they are cut', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-hide-')), value = 'one value to keep hidden', told: string[] = []
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: posts to write\ntools: WebSearch\nby: owner\n---\nWrite.\n`)
+  const transcript = join(dir, 't.jsonl')
+  writeFileSync(transcript, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: `${'w '.repeat(52)}${value}` }] } })}\n`)
+  const ledgers = openLedgers(dir)
+  ledgers.add('reports', ['posts', `${'word '.repeat(58)}${value}`, ''])
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers, hide: s => s.replaceAll(value, '[secret]'),
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async text => !!told.push(text), startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  kag.incidents.ended(LANE, 'boom', transcript, Date.now())
+  assert.equal(told.length, 1, 'no notice')
+  assert.match(told[0]!, /last words/)
+  assert.match(told[0]!, /last report/)
+  assert.doesNotMatch(told[0]!, /one va/)
+})
+
+test('a failed kagelet\'s last words are hidden step by step, so a half written key block and a quoted value cost nothing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-steps-')), value = 'kept "out" of \\ sight', told: string[] = []
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: posts to write\ntools: WebSearch\nby: owner\n---\nWrite.\n`)
+  const transcript = join(dir, 't.jsonl')
+  const said = (text: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  writeFileSync(transcript, `${said('the file opens with -----BEGIN PRIVATE KEY----- and stops')}\n${said(`rate limit hit while using ${value} today`)}\n`)
+  const ledgers = openLedgers(dir)
+  const hide = (s: string) => maskSecrets(s, [value])
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers, hide,
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async text => !!told.push(text), startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  kag.incidents.ended(LANE, 'boom', transcript, Date.now())
+  assert.match(told[0]!, /last words, as data: rate limit hit while using \[secret\] today/)
 })

@@ -45,8 +45,8 @@ type PictureProps = { name: string; src: string; width?: number | undefined; hei
 
 export function Picture({ name, src, width, height, size }: PictureProps) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <FileRow name={name} size={size} />;
   const [own, setOwn] = useState<{ width: number; height: number }>(), shape = width && height ? { width, height } : own;
+  if (broken) return <FileRow name={name} size={size} />;
   const known = shape && pictureBox(shape, COLUMN, TALLEST);
   const box = known ?? UNKNOWN;
   return (

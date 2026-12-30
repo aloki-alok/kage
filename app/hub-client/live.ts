@@ -31,7 +31,9 @@ export async function checkOwnBuild() {
 
 export { holdReload, holdReloadWhile } from './new-build.ts';
 
-function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void, on: StreamEvents) {
+type OnTrouble = (why: string, from?: string) => void;
+
+function connect(onAnswer: (answer: unknown) => void, onTrouble: OnTrouble, on: StreamEvents) {
   const source = new EventSource('/api/events');
   source.addEventListener('beat', event => {
     on.heard();
@@ -40,7 +42,7 @@ function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) =
   for (const question of APP_STREAMED) source.addEventListener(question, event => {
     on.heard();
     const answer = parsed((event as MessageEvent<string>).data), why = troubleOf(answer);
-    if (why) onTrouble(why);
+    if (why) onTrouble(why, question);
     else onAnswer(answer);
   });
   source.onerror = () => {
@@ -51,7 +53,7 @@ function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) =
   return { close: () => source.close() };
 }
 
-export function openLive(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void): () => void {
+export function openLive(onAnswer: (answer: unknown) => void, onTrouble: OnTrouble): () => void {
   const keeper = keepStream({ now: Date.now, connect: on => connect(onAnswer, onTrouble, on), silent: () => onTrouble(LOST) });
   const tick = setInterval(keeper.tick, TICK_MS);
   const back = () => { if (document.visibilityState === 'visible') keeper.wake(); };

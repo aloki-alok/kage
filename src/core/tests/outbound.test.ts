@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { slackPlain, findSecret, guardVerdict, layoutRefusal, safeReply, secretRefusal, splitForSlack, kageFooter, ownerPost, FOOTER_ID } from '../outbound.ts'
+import { maskSecrets } from '../chat.ts'
 
 describe('person mentions over Slack always use the user id, so they highlight', () => {
   test('a person mention stays <@U…> so Slack renders it as a real mention', () => {
@@ -166,4 +167,27 @@ describe('a post from the owner account shows it is Kage at its foot', () => {
 
 test('a very long line is never cut through an emoji', () => {
   for (let pad = 0; pad < 3; pad++) for (const part of splitForSlack('a'.repeat(pad) + '🙏'.repeat(60), 50)) assert.ok(part.isWellFormed(), `pad ${pad}`)
+})
+
+describe('one list of secret shapes', () => {
+  const SHAPES = [
+    '{"password": "Zq7fake-not-real-pw"}', 'sk_live_FAKEfake1234567890ab', 'xapp-1-AFAKE-123456-abcdef', 'postgres://app:Zq7fakepw@db.example.com/x',
+    'AIzaFAKEfakeFAKEfakeFAKEfakeFAKEfake123', `glpat-${'FAKEfake'.repeat(3)}`, 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.ZmFrZXNpZ25hdHVyZQ', 'Authorization: Bearer FAKEfake1234567890abcdef',
+    'DB_PASSWORD=Zq7fake-not-real-pw', 'api_key: "Zq7fakeFAKEvalue99"',
+    'password=correct-horse-fake', 'secret = Fakeletters!', 'token=https://hooks.example.com/T0FAKE/B0FAKE/fakefake', 'webhook_secret: https://hooks.example.com/fake/fake',
+  ]
+  const SENTENCES = [
+    'password: see the onboarding page', 'The API key is in the dashboard under settings.', 'Use a Bearer token in the Authorization header.', 'Bearer authentication works here.', 'secrets.json is mode 600',
+    'Connect with postgres://localhost:5432/app', 'Open https://user@example.com/repo', 'The task-runner sk-ip list is fine', 'Run eyJ is not a token', 'password reset flow fails in `resetPasswordController.ts`', 'secret_name = "production"',
+  ]
+  test('every shape is refused in a thread and masked in the chat reader', () => {
+    for (const s of SHAPES) assert.ok(findSecret(s), s)
+    for (const s of SHAPES.filter(x => !/password|api_key|secret|token=/i.test(x))) {
+      const secret = s.split(' ').at(-1)!.split('@')[0]!
+      assert.ok(!maskSecrets(s, []).includes(secret), `chat: ${s} -> ${maskSecrets(s, [])}`)
+    }
+  })
+  test('normal sentences about secrets are not refused', () => {
+    for (const s of SENTENCES) assert.equal(findSecret(s), undefined, s)
+  })
 })

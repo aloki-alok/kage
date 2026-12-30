@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord, connectorCount } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, recentLine, rowEnd, stateWord, connectorCount, guideFor, stillConnecting } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -20,8 +20,8 @@ test('each connector shows one state from its setup and its health, carrying the
     { name: 7 },
   ] }
   assert.deepEqual(readConnectors(setup, health), [
-    { name: 'meeting', title: 'Meetings', state: 'trouble', failed: 2, problem: 'token expired' },
-    { name: 'whatsapp', title: 'WhatsApp', state: 'trouble', failed: 0, problem: 'Its bridge is not answering' },
+    { name: 'meeting', title: 'Meetings', state: 'trouble', failed: 2, problem: "Something failed with Meetings. Kage's log has the full error." },
+    { name: 'whatsapp', title: 'WhatsApp', state: 'trouble', failed: 0, problem: 'Kage lost its link to WhatsApp, so messages do not arrive.' },
     { name: 'sms', title: 'SMS', state: 'off', failed: 0, step: 'run kage connector on sms to turn it back on' },
     { name: 'email', title: 'Email', state: 'unset', failed: 0, step: 'needs connectors.email.address: run kage connector on email in a terminal to be asked' },
     { name: 'browser', title: 'Chrome', state: 'on', failed: 0 },
@@ -38,6 +38,8 @@ test('guidance says what is missing and what happens next, in words, with no ter
   assert.equal(guidanceOf({ name: 'github', state: 'unset', step: 'run kage connector on github' }), 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.')
   assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
   assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'Create a Slack app, then paste what it gives you.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', create: 'https://api.slack.com/apps?new_app=1' }), 'Two short steps in Slack, and one paste here.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', can: 'connect' }), undefined, 'the Slack app is already made, so there is nothing to create or paste')
   assert.equal(guidanceOf({ name: 'sms', state: 'trouble', problem: 'Its bridge is not answering' }), 'Its bridge is not answering')
   assert.equal(guidanceOf({ name: 'voice', state: 'on', step: '' }), undefined)
 })
@@ -90,7 +92,7 @@ test('a way people reach kage says whether messages arrive and where Kage answer
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
   assert.equal(connectorNote('jev', 'on'), 'Checks if posts from agents you listed need a reply.')
   assert.equal(connectorNote('meeting', 'on'), 'Writes notes from your meeting transcripts.')
-  assert.equal(connectorNote('browser', 'on'), 'Reads the pages you allow. Every click needs your yes.')
+  assert.match(connectorNote('browser', 'on') ?? '', /sends or posts on its own only when you asked/i)
   assert.equal(connectorNote('something-new', 'on'), undefined)
 })
 
@@ -111,7 +113,7 @@ test('a connector the hub says has trouble shows Having trouble with the hub rea
 test('a row shows a button only when the hub says its setup can finish, and otherwise shows its state', () => {
   const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble', can?: 'connect' | 'link' | 'disconnect') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
   const end = (v: ReturnType<typeof view>) => rowEnd(v)
-  assert.deepEqual(end(view('slack', 'unset', 'connect')), { button: { label: 'Add to Slack', action: 'connect' } })
+  assert.deepEqual(end(view('slack', 'unset', 'connect')), { word: 'Not set up' })
   assert.deepEqual(end(view('github', 'unset', 'connect')), { button: { label: 'Set up GitHub', action: 'connect' } })
   assert.deepEqual(end(view('whatsapp', 'trouble', 'link')), { button: { label: 'Link again', action: 'link' } })
   assert.deepEqual(end(view('google', 'trouble', 'connect')), { button: { label: 'Sign in with Google', action: 'connect' } })
@@ -155,7 +157,7 @@ test('a connector that waits reads as not live yet with its next step, never as 
 
 test('a connector that should run and keeps failing to start has trouble, it is not Off', () => {
   const views = readConnectors({ rows: [{ name: 'siri', state: 'on' }] }, { rows: [{ name: 'siri', on: false, failedLastHour: 1, lastFailure: 'siri could not listen: port in use' }] })
-  assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'siri could not listen: port in use']])
+  assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'Another program uses the port this needs. Change Local port here, or close that program.']])
 })
 
 test('a channel that was never linked offers to link, not to link again', () => {
@@ -169,10 +171,53 @@ test('a connector nobody set up says the next step in plain words, never a key n
     assert.ok(said, name)
     assert.doesNotMatch(said, /docs|_|token:|hmac|key/i, name)
   }
-  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /cannot be set up from the app yet/)
+  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /The guide has each step/)
 })
 
 test('the count on the page counts the cards on the page', () => {
   const view = (name: string, state: 'on' | 'unset') => ({ name, title: name, state, failed: 0 })
   assert.deepEqual(connectorCount([view('slack', 'on'), view('email', 'on'), view('sms', 'unset')]), { on: 1, all: 2 })
 })
+
+test('a log line of a failed connector becomes words a person can act on, and a sentence stays as it is', () => {
+  const said = (name: string, lastFailure: string) => guidanceOf(readConnectors({ rows: [{ name, state: 'on' }] }, { rows: [{ name, on: true, failedLastHour: 1, lastFailure }] })[0]!)
+  assert.equal(said('email', 'mail poll failed: The security token included in the request is invalid.'), 'Kage cannot read its mailbox. Check the email settings here.')
+  assert.equal(said('sms', 'sms send failed: ref-4f2a 401'), 'A text could not be handled. Check the SMS settings here.')
+  assert.equal(said('siri', 'siri could not listen: port in use'), 'Another program uses the port this needs. Change Local port here, or close that program.')
+  assert.equal(guidanceOf({ name: 'google', state: 'trouble', problem: 'Google no longer accepts the access you gave Kage.' }), 'Google no longer accepts the access you gave Kage.')
+})
+
+test('a connector that connects stops counting as one that is still being connected', () => {
+  const list = readConnectors({ rows: [{ name: 'github', state: 'on' }, { name: 'google', state: 'waiting' }, { name: 'browser', state: 'unset' }] }, { rows: [] })
+  assert.deepEqual(['github', 'google', 'browser', 'gone'].filter(name => stillConnecting(list, name)), ['browser', 'gone'])
+})
+
+test('a connector with setup outside the app has a guide, and one finished in the app has none', () => {
+  assert.match(guideFor('whatsapp') ?? '', /docs\/settings\.md#set-up-whatsapp$/)
+  assert.match(guideFor('siri') ?? '', /docs\/siri\.md$/)
+  assert.equal(guideFor('github'), undefined)
+})
+
+test('a log line never reaches the screen: a person reads what broke, and a lost connection never blames the settings', () => {
+  const says = (name: string, lastFailure: string, more = {}) => readConnectors({ rows: [{ name, state: 'on' }] }, { rows: [{ name, on: true, failedLastHour: 2, lastFailure, ...more }] })[0]!.problem;
+  assert.equal(says('whatsapp', 'whatsapp bridge repair failed: Command failed: /srv/kage/waha/up.sh Image waha:1', { bridgeDown: true }), 'Kage lost its link to WhatsApp, so messages do not arrive.');
+  assert.equal(says('email', 'mail poll failed: getaddrinfo ENOTFOUND sqs.example.com'), 'Kage could not connect to Email. Check the internet connection where Kage runs.');
+  assert.equal(says('github', 'github could not read the events it missed: fetch failed'), 'Kage could not connect to GitHub. Check the internet connection where Kage runs.');
+  assert.equal(says('email', 'mail poll failed: socket hang up'), 'Kage could not connect to Email. Check the internet connection where Kage runs.');
+  assert.equal(says('email', 'mail poll failed: AccessDenied'), 'Kage cannot read its mailbox. Check the email settings here.');
+  assert.equal(says('whatsapp', 'whatsapp bridge repair failed: fetch failed'), "Something failed with WhatsApp. Kage's log has the full error.", 'its bridge runs on this computer, so the internet is not the cause');
+  assert.equal(says('github', 'github approve sweep failed: 403 /repos/x'), "Something failed with GitHub. Kage's log has the full error.");
+});
+
+test('how often it failed and when it last worked is one plain line, and says nothing when nothing is known', () => {
+  const now = Date.parse('2026-11-29T10:00:00Z'), at = (hours: number) => now - hours * 3_600_000;
+  assert.equal(recentLine({ state: 'trouble', failed: 14, heard: at(5) }, now), 'Failed 14 times in the last hour. Last activity 5h ago.');
+  assert.equal(recentLine({ state: 'trouble', failed: 1 }, now), 'Failed once in the last hour.');
+  assert.equal(recentLine({ state: 'on', failed: 0, heard: now - 10_000 }, now), 'Last activity just now.');
+  assert.equal(recentLine({ state: 'unset', failed: 0 }, now), undefined);
+});
+
+test('a mailbox that broke hours ago still shows trouble, and does not claim it failed in the last hour', () => {
+  const [email] = readConnectors({ rows: [{ name: 'email', state: 'on' }] }, { rows: [{ name: 'email', on: true, failedLastHour: 0, lastFailure: 'mail poll failed: AccessDenied' }] });
+  assert.deepEqual([email!.state, email!.problem, recentLine(email!, 0)], ['trouble', 'Kage cannot read its mailbox. Check the email settings here.', undefined]);
+});

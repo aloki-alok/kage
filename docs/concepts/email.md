@@ -28,4 +28,8 @@ Replies keep the mail thread. Kage replies to everyone on it: the sender, To and
 
 If anyone is outside the owner's email domains, a check reads the reply first. It answers SEND or HOLD. On HOLD, Kage sends nothing. It tells the owner in Slack with the reason and the draft. If the check fails or times out, the reply is held too. Mail inside the owner's domains skips the check.
 
+A reply with no words is refused, so nobody gets a mail that holds only the signature.
+
+If Kage cannot read its mailbox for about 5 minutes, it tells the owner in Slack once. `kage status` shows when the mailbox works again.
+
 See [the settings reference](../settings.md) for the email controls.

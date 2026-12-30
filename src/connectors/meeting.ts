@@ -16,6 +16,7 @@ const MAX_BODY = 5_000_000
 const CMD_MS = 5 * 60_000
 const RECENT = 40, LOST_MS = 120_000
 const IN_CALL_MS = 10 * 60_000
+const STATUS = { done: 202, bad: 400, retry: 503 }
 
 type Options = {
   startError?: () => string | undefined
@@ -55,7 +56,7 @@ export function connectMeeting(o: Options) {
       const source = `meeting:${createHash('sha256').update(body).digest('hex').slice(0, 32)}`
       if (!o.inbox.take(source, 'meeting', body)) { res.writeHead(202).end(); return }
       run(body, source)
-        .then(r => res.writeHead(r === 'bad' ? 400 : 202).end())
+        .then(r => res.writeHead(STATUS[r]).end())
         .catch(e => {
           log('meeting transcript failed', e)
           o.notify(ownerLines.meetingFailed(e))
@@ -71,6 +72,7 @@ export function connectMeeting(o: Options) {
 
 function transcripts(o: Options, now: () => number) {
   const cap = hourCap(o.perHour)
+  const told = new Set<string>()
   let chain: Promise<unknown> = Promise.resolve()
 
   async function handle(body: string, source: string): Promise<'done' | 'bad' | 'retry'> {
@@ -84,7 +86,12 @@ function transcripts(o: Options, now: () => number) {
       return 'retry'
     }
     const thread = await o.post(`*Meeting:* ${slackPlain(m.title)}${m.link ? ` <${m.link}|open>` : ''}`)
-    if (!thread) { o.notify(ownerLines.meetingNoThread(m.title)); return 'retry' }
+    if (!thread) {
+      if (!told.has(source)) o.notify(ownerLines.meetingNoThread(m.title))
+      told.add(source)
+      return 'retry'
+    }
+    told.delete(source)
     const place = `Meeting ${m.title}`
     const task = taskAsOther({
       content: meetingTask(m),

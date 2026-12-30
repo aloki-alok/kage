@@ -1,5 +1,5 @@
 import { isSlackThreadKey, type AppAction } from '../../src/core/app-contract.ts';
-import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, type Held } from '../design/attachments.ts';
+import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, sentFiles, type Held } from '../design/attachments.ts';
 import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
@@ -71,19 +71,20 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   function reached() {
     for (const [key, chat] of chats) if (chat.unreached) change(key, { problem: undefined, unreached: undefined });
   }
-  const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0);
+  const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0 || Boolean(chat.held.later?.length));
   function unsent(key: string) {
     const chat = chats.get(key);
     return chat?.failed === true && (chat.draft.trim() !== '' || chat.held.files.length > 0);
   }
-  return { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent };
+  const unsentKeys = () => [...chats.keys()].filter(unsent).sort().join('\n');
+  return { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent, unsentKeys };
 }
 
 const waitingOnly = (waiting: readonly Pending[]) => ({ pending: waiting.at(-1), earlier: waiting.slice(0, -1) });
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
-  const { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
+  const { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent, unsentKeys } = outgoingStore(disk);
 
   async function uploadAll(key: string): Promise<string[] | undefined> {
     for (const [index, file] of of(key).held.files.entries()) {
@@ -128,15 +129,15 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     if (own && of(key).draft === (words ? '' : raw)) write(key, '');
     const started = r.key && r.key !== key ? { key: r.key, ...(r.held && { held: r.held }) } : undefined;
     const taken = !started && text ? { text, ...place, ...(r.held && { held: r.held }) } : undefined;
-    change(key, { held: own ? emptyHeld : lockFiles(of(key).held, false), ...(taken || started ? { pending: taken, earlier: taken && before } : waitingOnly(before)) });
+    change(key, { held: own ? sentFiles(of(key).held) : lockFiles(of(key).held, false), ...(taken || started ? { pending: taken, earlier: taken && before } : waitingOnly(before)) });
     return started;
   }
 
   return {
     of, send, watch,
-    write: (key: string, draft: string) => { if (!draft.trim()) setLost(key, undefined); write(key, draft); }, holdsFiles, reached, unsent,
+    write: (key: string, draft: string) => { if (!draft.trim()) setLost(key, undefined); write(key, draft); }, holdsFiles, reached, unsent, unsentKeys,
     addFiles: (key: string, files: File[]) => hold(key, held => addFiles(held, files, most)),
-    removeFile: (key: string, index: number) => hold(key, held => removeFile(held, index)),
+    removeFile: (key: string, index: number) => { if (of(key).held.uploads[index] === 'failed') change(key, { problem: undefined, failed: undefined }); hold(key, held => removeFile(held, index)); },
     setProblem: (key: string, problem: string | undefined) => change(key, { problem }),
   };
 }

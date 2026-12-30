@@ -42,3 +42,9 @@ test('a third save added while another waits does not clear the reason, and a fr
   await u.q.save(v => ({ ...v, name: 'b' }), async () => { u.q.put({ name: 'a', phone: '9' }); return { ok: false, why: 'Not saved.' } })
   assert.deepEqual(u.shown.at(-1), { name: 'a', phone: '9' })
 })
+
+test('a save says whether it worked, so a field can keep what was typed', async () => {
+  const t = setup()
+  assert.equal(await t.q.save(v => ({ ...v, name: 'b' }), no), false)
+  assert.equal(await t.q.save(v => ({ ...v, name: 'c' }), yes), true)
+})

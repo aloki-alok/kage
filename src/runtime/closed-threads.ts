@@ -11,6 +11,7 @@ export function closedThreads(o: {
   reset: (key: string) => void
   say: (key: string, t: Task, text: string) => void
   tellOwner: (text: string) => void
+  hide: (s: string) => string
 }) {
   const closed = () => new Set((o.store.load(CLOSED) as string[] | undefined) ?? [])
   const setClosed = (thread: string, on: boolean) => {
@@ -22,7 +23,7 @@ export function closedThreads(o: {
   return {
     blocked(key: string, turn: Task[], category: string | null) {
       log('the safety check stopped a turn in', key, category ?? '')
-      const p = planBlock(turn, category)
+      const p = planBlock(turn, category, o.hide)
       const t = blockedTask(turn)
       o.reset(key)
       o.store.forget(key)

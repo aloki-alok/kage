@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { topicReader } from '../runtime/topics.ts'
 import { askHub, asOwner, CWD, DB, DIR, HUB_LOG, inTerminal, settings, SOCK } from './home.ts'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, nextRuns, limitLine, pauseLine, type Live, type Row, type State } from '../core/board.ts'
 import { costRows, openWaiting } from '../core/ledgers.ts'
 import { channels, filterRows, nextFilter, rowAt, spentToday, WIDE, type Filter } from '../core/top-layout.ts'
@@ -23,7 +23,7 @@ const HOME = process.env.HOME!
 const PROJECT = `${HOME}/.claude/projects/${CWD.replace(/[^A-Za-z0-9]/g, '-')}`, topicFor = topicReader(PROJECT)
 const ONCE = process.argv.includes('--once')
 if (!existsSync(DB)) { console.error(`No ${DB} yet: start Kage first.`); process.exit(1) }
-const db = new DatabaseSync(DB, { readOnly: true })
+const db = openReadOnly(DB)
 const threadsQuery = db.prepare(`select s.key, s.claude_id as id, coalesce(c.place, s.key) as place, coalesce(c.last_seen, 0) as lastSeen,
   coalesce(c.connector, 'slack') as connector from sessions s left join conversations c using (key)`)
 

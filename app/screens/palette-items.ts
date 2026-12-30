@@ -1,6 +1,4 @@
-import { there } from '../hub-client/computer.ts';
-import { throughDoor } from '../hub-client/door.ts';
-import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { nextWait, rowId, waitRow, waitTargetId, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; fill?: string; run: () => void };
 
@@ -36,15 +34,17 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const chats = p.sidebar.chats.flatMap(g => g.rows);
   const somewhere = (row: SideRow, place: string | undefined) => row.connector !== undefined && row.connector !== 'mac' && place !== row.title;
   const hint = (row: SideRow, place: string | undefined) => (!p.phone || somewhere(row, place) ? place : undefined);
+  const here = p.current && rowId(p.current), next = nextWait(p.waits, here);
+  const elsewhere = next !== undefined && waitRow(next) !== undefined && waitTargetId(next) !== here;
   return [
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
-    ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
+    ...(p.phone || !elsewhere ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
     ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: hint(row, w.place), run: open(row) } satisfies PaletteItem] : []; }),
     { id: `chat:${rowId(p.sidebar.pinned)}`, group: 'Main chat', label: p.sidebar.pinned.title, run: open(p.sidebar.pinned) },
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: hint(row, row.place), run: open(row) })),
     ...p.sidebar.archived.filter(row => row.kind === 'chat').map(row => ({ id: `archived:${rowId(row)}`, group: 'Archived', label: row.title, run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
-    act(throughDoor ? 'New chat' : `New chat in ${there('this Mac')}`, '⌘N', p.onNewChat),
+    act('New chat', '⌘N', p.onNewChat),
     ...(p.sidebar.archived.some(row => row.kind === 'chat') ? [{ id: 'act:archived', group: 'Actions', label: 'Archived chats', fill: 'archived', run: () => undefined } satisfies PaletteItem] : []),
     act('Open Connectors', undefined, p.onConnectors),
     ...(p.phone ? [] : [act('Open Settings', '⌘,', p.onSettings)]),

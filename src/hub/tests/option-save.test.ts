@@ -17,7 +17,7 @@ function setup(config: object = {}, secrets: object = {}) {
 
 test('a setting is saved beside the others, and emptying it goes back to the usual value', async () => {
   const t = setup({ connectors: { sms: { from: '+14155550100' } } })
-  assert.deepEqual(await t.save('connectors.sms.perHour', '12'), { ok: true, text: 'Saved. Applies when Kage is quiet.' })
+  assert.deepEqual(await t.save('connectors.sms.perHour', '12'), { ok: true, text: 'Saved. Kage uses it once it finishes its current work.' })
   assert.deepEqual(t.config().connectors.sms, { from: '+14155550100', perHour: 12 })
   await t.save('connectors.sms.perHour', '')
   assert.deepEqual(t.config().connectors.sms, { from: '+14155550100' })

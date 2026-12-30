@@ -5,6 +5,7 @@ import { Shell } from '../design/Shell.tsx';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
+import { AppearanceGroup } from './GeneralSettings.tsx';
 import { computerRows, phoneSections, setOnComputer } from './phone-settings.ts';
 import { SECTIONS, type Section } from './settings-sections.ts';
 import { claudeTrouble, runnerState } from './runner-state.ts';
@@ -28,6 +29,7 @@ function HereList({ settings, runner, onOpen }: Pick<HomeProps, 'settings' | 'ru
       <FormGroup>
         {phoneSections(settings.view.talk.on).map(row => <NavRow key={row.id} lead={<IconTile name={row.icon} />} label={row.label} onSelect={() => onOpen(row.id)} />)}
       </FormGroup>
+      <AppearanceGroup />
       <SetOnComputer settings={settings} runner={runner} />
     </>
   );
@@ -63,7 +65,7 @@ export function SettingsPage(page: Omit<SettingsProps, 'onSection' | 'onWelcome'
       <FormPage>
         <SettingsGate settings={settings}>
           <SavedNote settings={settings} />
-          {theirs ? <SetOnComputer settings={settings} runner={runner} /> : <SectionPage {...page} />}
+          {theirs ? <>{section === 'you' && <AppearanceGroup />}<SetOnComputer settings={settings} runner={runner} /></> : <SectionPage {...page} />}
         </SettingsGate>
       </FormPage>
     </Shell>

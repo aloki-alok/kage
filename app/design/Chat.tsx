@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Copier } from './copier.ts';
 import { Mark } from './Mark.tsx';
 import { Icon } from './Icon.tsx';
@@ -98,7 +98,8 @@ function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
 }
 
 export function Markdown({ text, names }: { text: string; names?: Names }) {
-  return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} names={names} />)}</div>;
+  const blocks = useMemo(() => markdownBlocks(text), [text]);
+  return <div className={styles.prose}>{blocks.map((block, i) => <MarkdownBlock key={i} block={block} names={names} />)}</div>;
 }
 
 const COPIED_MS = 1600;

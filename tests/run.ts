@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process'
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pick } from './shard.ts'
 
 const args = process.argv.slice(2)
 const limit = Number(args.find(a => a.startsWith('--limit='))?.slice(8) ?? 300) * 1000
-const files = [...new Set(args.filter(a => !a.startsWith('--')).flatMap(g => globSync(g)))].sort()
+const found = [...new Set(args.filter(a => !a.startsWith('--')).flatMap(g => globSync(g)))].sort()
+const files = pick(found, args.find(a => a.startsWith('--shard='))?.slice(8))
 if (!files.length) { console.error('no test files match'); process.exit(1) }
 
 const scratch = mkdtempSync(join(tmpdir(), 'kr-'))

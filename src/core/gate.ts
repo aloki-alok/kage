@@ -124,6 +124,8 @@ export const senderOf = (t: { fromOwner: boolean; meta: { channel: string }; age
 
 export const askedByOwner = (t: Task) => senderOf(t) === 'owner' && !t.scheduled && t.job === undefined && !t.need && ownerTypesIn(t.meta.channel)
 
+export const asksForOthers = (t: Task) => senderOf(t) === 'teammate' && !t.ownerJob && !t.handoff && !t.handover && !(t.scheduled && t.job === undefined)
+
 export const lowest = (senders: Sender[]): Sender => SENDERS[Math.max(0, ...senders.map(s => SENDERS.indexOf(s)))]!
 export const lowestSender = (tasks: Parameters<typeof senderOf>[0][]): Sender => lowest(tasks.map(senderOf))
 export const OWNER_MID_TURN = "(The owner wrote this while someone else's task is running, so this turn keeps that person's trust. Do only what that trust allows now. The owner's request runs on its own, with the owner's tools, as soon as this turn ends.)"

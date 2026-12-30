@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
-import { chatOutcome, libraryOf, readKageletInfo, readPeople, readSpend } from '../details.ts'
+import { chatOutcome, libraryOf, newerNames, readKageletInfo, readPeople, readSpend, kageletLines } from '../details.ts'
 
 const step = (id: string, tool: string, title: string, at = 0): ChatEntry => ({ kind: 'step', at, id, tool, title, detail: title })
 const result = (of: string, text: string, failed = false, at = 0): ChatEntry => ({ kind: 'result', at, of, text, failed, images: 0 })
@@ -75,10 +75,25 @@ test("today's spend is read at the boundary, and the average is left out when Ka
 
 test('the names Kage knows are read at the boundary, keeping only Slack ids with a name', () => {
   assert.deepEqual(readPeople(200, { type: 'people', names: { U0TEST1: 'Bo Test', U0TEST2: 7, nope: 'x' } }), { U0TEST1: 'Bo Test' })
-  assert.deepEqual(readPeople(401, null), {})
+  assert.equal(readPeople(401, null), undefined)
 })
 
 test('a kagelet report and goal show emoji', () => {
   const read = readKageletInfo(200, { name: 'digest', job: 'do :bug:', objective: ':dart: fewer bugs', runs: [{ at: 1, usd: 0, status: 'ok', report: ':white_check_mark: done' }] })
   assert.deepEqual(read.kind === 'info' && [read.info.objective, read.info.runs[0]!.report], ['🎯 fewer bugs', '✅ done'])
+})
+
+test('names stay when a request for them fails, and a changed name of the same count lands', () => {
+  const before = { U0TEST1: 'Bo Test' }
+  assert.equal(newerNames(before, undefined), before)
+  assert.equal(newerNames(before, { U0TEST1: 'Bo Test' }), before)
+  assert.deepEqual(newerNames(before, { U0TEST1: 'Bo Example' }), { U0TEST1: 'Bo Example' })
+})
+
+test('a kagelet says its schedule once, and still says it while paused or broken', () => {
+  assert.deepEqual(kageletLines({ state: 'runs', after: 'mail-scan' }), { state: 'Runs after mail-scan' })
+  assert.deepEqual(kageletLines({ state: 'runs', cron: '0 6 * * *' }), { state: 'Runs daily at 06:00' })
+  assert.deepEqual(kageletLines({ state: 'runs' }), { state: 'Runs on schedule' })
+  assert.deepEqual(kageletLines({ state: 'paused', cron: '0 6 * * *' }), { state: 'Paused', schedule: 'Runs daily at 06:00' })
+  assert.deepEqual(kageletLines({ state: 'broken', error: 'no such tool', after: 'mail-scan' }), { state: 'Broken: no such tool', schedule: 'Runs after mail-scan' })
 })

@@ -1,5 +1,5 @@
 import { oneLine } from './text.ts'
-export type EventKind = 'run.start' | 'run.end' | 'tool' | 'step' | 'handoff' | 'grant' | 'refusal' | 'revoke' | 'owner-note' | 'report' | 'cap-pause' | 'cost-flag' | 'config.live' | 'config.restart' | 'config.refused' | 'memory-proposal' | 'memory-decision' | 'day-summary' | 'triage' | 'tripwire' | 'objective' | 'crash' | 'limit' | 'plan' | 'boot' | 'error' | 'shape' | 'held' | 'people-ask' | 'doctor' | 'daily-note' | 'trust' | 'post'
+export type EventKind = 'run.start' | 'run.end' | 'tool' | 'step' | 'handoff' | 'grant' | 'refusal' | 'revoke' | 'owner-note' | 'report' | 'cap-pause' | 'cost-flag' | 'config.live' | 'config.restart' | 'config.refused' | 'memory-proposal' | 'memory-decision' | 'day-summary' | 'triage' | 'tripwire' | 'objective' | 'crash' | 'limit' | 'plan' | 'boot' | 'error' | 'shape' | 'held' | 'people-ask' | 'doctor' | 'daily-note' | 'trust' | 'post' | 'card'
 export type KageEvent = { at: string; kind: EventKind; who: string; trace: string; chain: string; detail: string; transcript: string }
 
 export const EVENT_DAYS = 30
@@ -8,6 +8,34 @@ export const eventRow = (e: Omit<KageEvent, 'at' | 'chain' | 'transcript'> & Par
   ({ chain: '', transcript: '', ...e, detail: oneLine(e.detail).slice(0, 200) })
 
 export const tripwireDetail = (action: string, f: Record<string, string | number>) => `${action} ${Object.entries(f).map(([k, v]) => `${k}=${v}`).join(' ')}`
+
+export const TURN_OUTCOMES = ['ok', 'api_error', 'offline', 'usage_limit', 'compaction', 'refused', 'error', 'nothing_posted', 'cut'] as const
+type Outcome = typeof TURN_OUTCOMES[number]
+export const SESSION_STARTS = ['new', 'resumed', 'warm'] as const
+export type TurnFacts = { outcome: Outcome; start: typeof SESSION_STARTS[number]; compactions: number }
+type Ending = { failed: boolean; stopped?: boolean; refused?: boolean; limit?: string; apiError?: string; status?: number | null; terminal?: string; compactFailed?: boolean; unposted?: boolean }
+
+const FULL_CONTEXT = ['rapid_refill_breaker', 'prompt_too_long']
+
+function failure(f: Ending): Outcome {
+  if (f.compactFailed || FULL_CONTEXT.includes(f.terminal ?? '')) return 'compaction'
+  if (f.apiError === 'server_error' && !f.status) return 'offline'
+  return f.apiError || f.status || f.terminal === 'api_error' ? 'api_error' : 'error'
+}
+
+export function turnOutcome(f: Ending): Outcome {
+  if (f.stopped) return 'cut'
+  if (f.refused) return 'refused'
+  if (f.limit) return f.limit === 'rate_limit' ? 'usage_limit' : 'api_error'
+  if (f.failed) return failure(f)
+  return f.unposted ? 'nothing_posted' : 'ok'
+}
+
+export function outcomeOf(detail: string): Outcome | undefined {
+  if (detail.startsWith('cut:')) return 'cut'
+  const word = / outcome=(\S+)/.exec(detail)?.[1]
+  return TURN_OUTCOMES.find(o => o === word)
+}
 
 export const whoOf = (key: string) => key.split('#side-kagelet-')[1] ?? key
 

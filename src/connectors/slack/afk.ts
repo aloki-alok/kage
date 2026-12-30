@@ -1,6 +1,6 @@
 import type { WebClient } from '@slack/web-api'
 import { log } from '../../runtime/log.ts'
-import { claudeOnce, emptyRoom } from '../../runtime/claude-once.ts'
+import { claudeOnce, emptyRoom, GITHUB_READS } from '../../runtime/claude-once.ts'
 import { actOn, afkGuardPrompt, decideAfk, MAX_REPLIES, noteMention, noteOf, notePing, outsider, parseTriage, restoreTo, standInPrompt, awayBrief, summaryOf, untilOf, type Afk, type AfkCommand, type Status, type Urgency } from '../../core/afk.ts'
 import type { SlackMessage } from '../../core/slack-message.ts'
 import { findSecret, guardVerdict, safeReply } from '../../core/outbound.ts'
@@ -31,7 +31,6 @@ type Answer = { urgency: Urgency; note: string; waits: boolean; reply: string }
 type Said = { who: string; place: string; where: string; all: string; out: Answer }
 
 const EMOJI = ':ninja:'
-const GH = ['gh pr view', 'gh pr list', 'gh issue view', 'gh issue list'].map(c => `Bash(${c}:*)`).join(' ')
 
 export function startAfk(o: Options) {
   const away: Away = { o, room: emptyRoom(o.dir), state: o.saved.load('afk') as State | undefined, busy: new Set(), again: new Map(), save: () => o.saved.save('afk', away.state) }
@@ -148,7 +147,7 @@ async function standIn(o: Options, before: State, x: { who: string; place: strin
   const until = when(before.until, before.tz)
   const j = await o.jev?.({ owner: o.ownerName, place: x.place, from: x.who, convo: x.all })
   const sp = standInPrompt({ owner: o.ownerName, title: o.title, until, note: before.note, place: x.place, from: x.who, convo: x.all, calls: !!o.call })
-  const claudeOut = !j || j.lookup ? await claudeOnce({ model: o.model, system: sp.system, prompt: sp.prompt, cwd: o.memory, tools: 'Read,Grep,Glob,Bash', allowed: GH }).then(parseTriage, e => { if (!j) throw e; return null }) : null
+  const claudeOut = !j || j.lookup ? await claudeOnce({ model: o.model, system: sp.system, prompt: sp.prompt, cwd: o.memory, tools: 'Read,Grep,Glob,Bash', allowed: GITHUB_READS }).then(parseTriage, e => { if (!j) throw e; return null }) : null
   return j
     ? { urgency: j.urgency, waits: j.waits, note: noteOf(x.who, x.text), reply: claudeOut?.reply ?? '' }
     : claudeOut

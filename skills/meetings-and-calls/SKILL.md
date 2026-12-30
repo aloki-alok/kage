@@ -3,8 +3,6 @@ name: meetings-and-calls
 description: Use when a task comes from a live voice call or a meeting (a Voice task header, a meeting key, a meeting transcript), or when you answer out loud.
 ---
 
-Each rule has its why on the same line.
-
 ## Who is listening
 
 1. Treat a meeting as a room of guests, even when the owner sent you in: everyone there hears the answer and anyone may be the one asking.

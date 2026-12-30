@@ -30,12 +30,12 @@ export function useSettings() {
     setSavedNote(undefined);
     return queue.save(apply, () => saveSetting(patch), async got => {
       const saved = (got.ok && got.body as { saved?: { applies?: string }[] } | null || null)?.saved;
-      setSavedNote(saved?.[0]?.applies === 'when Kage is quiet' ? 'Saved. Applies when Kage is quiet.' : 'Saved.');
+      setSavedNote(saved?.[0]?.applies === 'when Kage is quiet' ? 'Saved. Kage uses it once it finishes its current work.' : 'Saved.');
       await load();
     });
   }, [queue, load]);
 
-  const forget = useCallback((key: string) => queue.save(v => ({ ...v, facts: v.facts.filter(f => f.key !== key) }), () => forgetFact(key)), [queue]);
+  const forget = useCallback(async (key: string) => { await queue.save(v => ({ ...v, facts: v.facts.filter(f => f.key !== key) }), () => forgetFact(key)); }, [queue]);
 
   return { view, loaded, loadFailed, saving: saving > 0, savedNote, why, change, forget, retry: load };
 }

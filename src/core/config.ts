@@ -1,4 +1,4 @@
-import { TALK_FOLDER, TALK_HOST, TALK_LANGUAGE, TALK_VOICES } from './talk-options.ts'
+import { TALK_FOLDER, TALK_HOST, TALK_LANGUAGE, TALK_VOICES, RETIRED_VOICES } from './talk-options.ts'
 import { z } from 'zod'
 import { validName } from './gate.ts'
 import { appEntry, validUserId, type Entry } from './registry.ts'
@@ -26,17 +26,17 @@ const teammatesFrom = (p: Parts): Teammate[] | undefined => {
   const all = [...(p.user ?? []).map(user => ({ user, ...(p.trusted?.includes(user) && { trusted: true as const }) })), ...(p.email ?? []).map(email => ({ email }))]
   return all.length ? all : undefined
 }
-const withoutTalkSpeed = (talk: unknown) => {
+const withoutOldTalk = (talk: unknown) => {
   if (typeof talk !== 'object' || talk === null || Array.isArray(talk)) return talk
-  const { speed: _speed, fastModel: _fastModel, ...kept } = talk as Record<string, unknown>
-  return kept
+  const { speed: _speed, fastModel: _fastModel, voice, ...kept } = talk as Record<string, unknown>
+  return { ...kept, ...voice !== undefined && !RETIRED_VOICES.includes(voice) && { voice } }
 }
 
 export const Config = z.strictObject({
   version: z.literal(1),
   name: z.string().optional(),
-  owner: z.strictObject({ channel: z.enum(['slack', 'whatsapp', 'app']).optional() }).optional(),
-  harness: z.strictObject({ runtime: text, route: text, cwd: text, memory: text, ownerMemory: text, maxSessions: count, idleMinutes: count, jobModel: text, jobFreshEvery: count, jobCarry: count, jobCarryChars: count, rotateTokens: count, compactTokens: count, commandOutputChars: count, jobLaneDefault: yes, leanSessions: yes, jobCatchUpHours: count, jobCatchUpStaggerSeconds: count, sandbox: z.union([z.boolean(), z.literal('teammates')]).optional(), pluginsOff: strings }).optional(),
+  owner: z.strictObject({ channel: z.enum(['slack', 'whatsapp', 'app']).optional(), notices: z.enum(['calm', 'all']).optional() }).optional(),
+  harness: z.strictObject({ runtime: text, route: text, cwd: text, memory: text, ownerMemory: text, maxSessions: count, idleMinutes: count, jobModel: text, jobFreshEvery: count, jobQuietTokens: count, jobCarry: count, jobCarryChars: count, rotateTokens: count, compactTokens: count, commandOutputChars: count, jobLaneDefault: yes, leanSessions: yes, jobCatchUpHours: count, jobCatchUpStaggerSeconds: count, sandbox: z.union([z.boolean(), z.literal('teammates')]).optional(), pluginsOff: strings }).optional(),
   people: z.strictObject({
     teammates: z.array(teammate).optional(),
     agents: z.array(z.strictObject({ app: z.string(), owner: z.string().optional(), tag: z.string().optional() }).refine(a => appEntry(agentLine(a)) !== undefined)).optional(),
@@ -62,7 +62,7 @@ export const Config = z.strictObject({
   telemetry: z.strictObject({ on: yes, endpoint: text }).optional(),
   screen: z.strictObject({ shotLongSide: count, lookElements: count }).optional(),
   app: z.strictObject({ port: count, notifications: yes }).optional(),
-  talk: z.preprocess(withoutTalkSpeed, z.strictObject({ on: yes, voice: z.enum(TALK_VOICES).optional(), host: z.string().regex(TALK_HOST).nullable().optional(), folder: z.string().regex(TALK_FOLDER).optional(), language: z.string().regex(TALK_LANGUAGE).optional(), model: text, perHour: count, keepWarm: count })).optional(),
+  talk: z.preprocess(withoutOldTalk, z.strictObject({ on: yes, voice: z.enum(TALK_VOICES).optional(), host: z.string().regex(TALK_HOST).nullable().optional(), folder: z.string().regex(TALK_FOLDER).optional(), language: z.string().regex(TALK_LANGUAGE).optional(), model: text, perHour: count, keepWarm: count })).optional(),
   top: z.strictObject({ threadCostBar: money }).optional(), trust: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional(), steps: z.enum(['off', 'shadow', 'on']).optional() }).optional(),
   slack: z.strictObject({ transport: z.enum(['auto', 'socket', 'http']).optional(), publicUrl: z.string().regex(/^https:\/\/\S+$/).nullable().optional() }).optional(),
   tunnel: z.strictObject({ provider: z.enum(['tailscale', 'off']).optional(), targets: strings }).optional(),
@@ -140,8 +140,8 @@ export const KEYS: Row[] = [
   R('KAGE_TRIPWIRES_MAX_POSTS', 'tripwires.maxPosts', int), R('KAGE_TRIPWIRES_CATCH_UP_MAX', 'tripwires.catchUpMax', int), R('KAGE_TRIPWIRES_SEEN_MAX', 'tripwires.seenMax', int),
   R('KAGE_TRIPWIRES_HOOK_PORT', 'tripwires.hookPort', int), R('KAGE_TRIPWIRES_HOOK_HOST', 'tripwires.hookHost'), R('KAGE_TRIPWIRES_HOOK_PER_HOUR', 'tripwires.hookPerHour', int),
   R('KAGE_TRIPWIRES_SWAP_AFTER', 'tripwires.swapAfter', int), R('KAGE_TRIPWIRES_SHADOW_WINDOW_MIN', 'tripwires.shadowWindowMin', int), R('KAGE_TRIPWIRES_SWAP_UNDO_DAYS', 'tripwires.swapUndoDays', int), R('KAGE_WAITING_EXPIRE_HOURS', 'waiting.expireHours', int),
-  R('KAGE_OWNER_MEMORY', 'harness.ownerMemory'), R('KAGE_MAX_SESSIONS', 'harness.maxSessions', int), R('KAGE_IDLE_MINUTES', 'harness.idleMinutes', int), R('KAGE_JOB_MODEL', 'harness.jobModel'), R('KAGE_JOB_FRESH_EVERY', 'harness.jobFreshEvery', int), R('KAGE_JOB_CARRY', 'harness.jobCarry', int), R('KAGE_JOB_CARRY_CHARS', 'harness.jobCarryChars', int), R('KAGE_ROTATE_TOKENS', 'harness.rotateTokens', int), R('KAGE_COMPACT_TOKENS', 'harness.compactTokens', int), R('KAGE_COMMAND_OUTPUT_CHARS', 'harness.commandOutputChars', int), R('KAGE_JOB_LANE_DEFAULT', 'harness.jobLaneDefault', onoff), R('KAGE_LEAN_SESSIONS', 'harness.leanSessions', onoff), R('KAGE_JOB_CATCH_UP_HOURS', 'harness.jobCatchUpHours', int), R('KAGE_JOB_CATCH_UP_STAGGER_SECONDS', 'harness.jobCatchUpStaggerSeconds', int), R('KAGE_SANDBOX', 'harness.sandbox', sandboxCodec), R('KAGE_PLUGINS_OFF', 'harness.pluginsOff', list),
-  R('KAGE_OWNER_CHANNEL', 'owner.channel'), teammatePart('KAGE_TEAMMATES', 'user', people), teammatePart('KAGE_TRUSTED_PEOPLE', 'trusted', people), teammatePart('KAGE_TEAMMATE_EMAILS', 'email', emails), R('KAGE_TRUSTED_APPS', 'people.agents', agents),
+  R('KAGE_OWNER_MEMORY', 'harness.ownerMemory'), R('KAGE_MAX_SESSIONS', 'harness.maxSessions', int), R('KAGE_IDLE_MINUTES', 'harness.idleMinutes', int), R('KAGE_JOB_MODEL', 'harness.jobModel'), R('KAGE_JOB_FRESH_EVERY', 'harness.jobFreshEvery', int), R('KAGE_JOB_QUIET_TOKENS', 'harness.jobQuietTokens', int), R('KAGE_JOB_CARRY', 'harness.jobCarry', int), R('KAGE_JOB_CARRY_CHARS', 'harness.jobCarryChars', int), R('KAGE_ROTATE_TOKENS', 'harness.rotateTokens', int), R('KAGE_COMPACT_TOKENS', 'harness.compactTokens', int), R('KAGE_COMMAND_OUTPUT_CHARS', 'harness.commandOutputChars', int), R('KAGE_JOB_LANE_DEFAULT', 'harness.jobLaneDefault', onoff), R('KAGE_LEAN_SESSIONS', 'harness.leanSessions', onoff), R('KAGE_JOB_CATCH_UP_HOURS', 'harness.jobCatchUpHours', int), R('KAGE_JOB_CATCH_UP_STAGGER_SECONDS', 'harness.jobCatchUpStaggerSeconds', int), R('KAGE_SANDBOX', 'harness.sandbox', sandboxCodec), R('KAGE_PLUGINS_OFF', 'harness.pluginsOff', list),
+  R('KAGE_OWNER_CHANNEL', 'owner.channel'), R('KAGE_OWNER_NOTICES', 'owner.notices'), teammatePart('KAGE_TEAMMATES', 'user', people), teammatePart('KAGE_TRUSTED_PEOPLE', 'trusted', people), teammatePart('KAGE_TEAMMATE_EMAILS', 'email', emails), R('KAGE_TRUSTED_APPS', 'people.agents', agents),
   R('KAGE_DREAM_MIN_CHATS', 'dream.minChats', int), R('KAGE_DREAM_MIN_CONFIDENCE', 'dream.minConfidence', num), R('KAGE_DREAM_MAX_NEW', 'dream.maxNew', int), R('KAGE_DREAM_MAX_OUTDATED', 'dream.maxOutdated', int),
   R('KAGE_REPORT_ENABLED', 'report.enabled', onoff), R('KAGE_REPORT_PER_DAY', 'report.perDay', int), R('KAGE_REPORT_REPO', 'report.repo'), R('KAGE_REPORT_REDACT', 'report.redact', list), R('KAGE_REPORT_FAILURE_REPEATS', 'report.failureRepeats', int),
   R('KAGE_MAX_KAGELETS', 'kagelets.max', int), R('KAGE_KAGELET_OWNERS_MAX', 'kagelets.ownersMax', int), R('KAGE_KAGELET_NEEDS_PER_DAY', 'kagelets.needsPerDay', int), R('KAGE_KAGELET_ASK_RUNS_PER_HOUR', 'kagelets.askRunsPerHour', int), R('KAGE_KAGELET_NOTES_KEPT', 'kagelets.notesKept', int), R('KAGE_KAGELET_NOTE_CHARS', 'kagelets.noteChars', int), R('KAGE_KAGELET_MEASURE_MINUTES', 'kagelets.measureMinutes', int), R('KAGE_KAGELET_TREND_RUNS', 'kagelets.trendRuns', int), R('KAGE_KAGELET_TURN_STALL_MINUTES', 'kagelets.turnStallMinutes', int), R('KAGE_KAGELET_INCIDENTS_PER_HOUR', 'kagelets.incidentsPerHour', int), R('KAGE_KAGELET_RELEASE', 'kagelets.release'), R('KAGE_KAGELET_REVIEWS_PER_DAY', 'kagelets.reviewsPerDay', int), R('KAGE_KAGELET_REVIEW_MODEL', 'kagelets.reviewModel'), R('KAGE_KAGELET_REVIEW_MIN_VERDICTS', 'kagelets.reviewMinVerdicts', int), R('KAGE_KAGELET_REVIEW_MIN_AGREEMENT', 'kagelets.reviewMinAgreement', num), R('KAGE_KAGELET_REVIEW_EVIDENCE_DAYS', 'kagelets.reviewEvidenceDays', int), R('KAGE_KAGELET_DENY_HOLD_DAYS', 'kagelets.denyHoldDays', int), R('KAGE_KAGELET_DAILY_USD', 'kagelets.dailyUsd', num),
@@ -286,7 +286,7 @@ export function checkSettings(c: Config, s: Secrets, slack: 'required' | 'option
   return { name, teammates: partOf(c, 'user') ?? [], trusted: partOf(c, 'trusted') ?? [], emails: partOf(c, 'email') ?? [], apps: (c.people?.agents ?? []).map(agentLine) }
 }
 
-const SAFE = [/^talk\.(on|voice|language|perHour|keepWarm)$/, /^app\.notifications$/, /^kagelets\.(max|dailyUsd|totalDailyUsd|chainUsd|needsPerDay|askRunsPerHour|notesKept|noteChars|measureMinutes|trendRuns|turnStallMinutes|incidentsPerHour)$/, /^waiting\.expireHours$/, /^jobs\.dailyUsd$/, /^report\.perDay$/, /^top\.threadCostBar$/, /^afk\.(on|model)$/, /^harness\.(jobModel|jobFreshEvery|jobCarry|jobCarryChars|rotateTokens|compactTokens|jobLaneDefault|jobCatchUpHours|jobCatchUpStaggerSeconds)$/, /^jev\.(threshold|model|ackWords)$/, /^tripwires\.(timeoutSec|maxKb|failPing|patternMax|lineMax|maxPosts|catchUpMax|seenMax|hookPerHour|swapAfter|shadowWindowMin|swapUndoDays)$/,
+const SAFE = [/^talk\.(on|voice|language|perHour|keepWarm)$/, /^app\.notifications$/, /^kagelets\.(max|dailyUsd|totalDailyUsd|chainUsd|needsPerDay|askRunsPerHour|notesKept|noteChars|measureMinutes|trendRuns|turnStallMinutes|incidentsPerHour)$/, /^waiting\.expireHours$/, /^jobs\.dailyUsd$/, /^report\.perDay$/, /^top\.threadCostBar$/, /^afk\.(on|model)$/, /^harness\.(jobModel|jobFreshEvery|jobQuietTokens|jobCarry|jobCarryChars|rotateTokens|compactTokens|jobLaneDefault|jobCatchUpHours|jobCatchUpStaggerSeconds)$/, /^jev\.(threshold|model|ackWords)$/, /^tripwires\.(timeoutSec|maxKb|failPing|patternMax|lineMax|maxPosts|catchUpMax|seenMax|hookPerHour|swapAfter|shadowWindowMin|swapUndoDays)$/,
   /^connectors\.(voice|siri|github|meeting|browser|whatsapp|sms)\.(port|max|perHour|hookPort)$/, /^connectors\.siri\.waitSeconds$/, /^connectors\.sms\.perMinute$/, /^connectors\.whatsapp\.(model|checkMinutes)$/]
 export function settingTier(key: string): 'safe' | 'power' | 'never' {
   const parts = key.split('.')

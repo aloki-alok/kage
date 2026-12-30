@@ -10,6 +10,8 @@ import styles from './landing.module.css';
 export const PASTE = 'Set up Kage for me: run curl -fsSL https://raw.githubusercontent.com/aloki-alok/kage/main/install.sh | bash and follow what it prints.';
 const SITE = 'https://aloki-alok.github.io/kage/';
 const DMG = 'https://github.com/aloki-alok/kage/releases/download/mac-app/Kage.dmg';
+const OPEN_ANYWAY = 'If your Mac stops it the first time, open System Settings, then Privacy & Security, and click Open Anyway.';
+const MAC_NEEDS = 'For Macs with an Apple chip and macOS 13 or later, about 250 MB.';
 const NEXT = 'It installs Kage and stops only for the clicks you have to make yourself.';
 
 export const copy = copyText;
@@ -49,7 +51,7 @@ export function DownloadMac() {
         <a className={styles.download} href={DMG} onClick={() => setStarted(true)}>Download for Mac</a>
         <CopyPrompt tone="ghost" />
       </div>
-      <p className={styles.after} role="status">{started ? 'Open the download, drag Kage to Applications, then open it. Kage sets itself up from there.' : 'For Macs with an Apple chip and macOS 13 or later, about 250 MB. On an Intel Mac or Linux, use the setup prompt.'}</p>
+      <p className={styles.after} role="status">{started ? `Open the download, drag Kage to Applications, then open it. ${OPEN_ANYWAY}` : `${MAC_NEEDS} On an Intel Mac or Linux, use the setup prompt.`}</p>
     </>
   );
 }
@@ -88,7 +90,7 @@ export function SetupMenu() {
     <span ref={at}>
       <Popover label="Set up Kage" above={at} trigger={<Button tone="primary" className={styles.go}>Set up Kage</Button>}>
         <div className={styles.menu}>
-          {phone ? <OnPhone /> : <>{onMac(navigator) && <><p className={styles.menuTitle}>Get the Mac app</p><a className={styles.download} href={DMG}>Download for Mac</a></>}<p className={styles.menuTitle}>{onMac(navigator) ? 'Or paste this into Claude Code' : 'Paste this into Claude Code'}</p><CommandChip command={PASTE} copy={copy} /><p>{NEXT}</p><p>You need a Mac or Linux computer, Node 22.18 or newer, and Claude Code logged in.</p></>}
+          {phone ? <OnPhone /> : <>{onMac(navigator) && <><p className={styles.menuTitle}>Get the Mac app</p><a className={styles.download} href={DMG}>Download for Mac</a><p>{MAC_NEEDS} {OPEN_ANYWAY}</p></>}<p className={styles.menuTitle}>{onMac(navigator) ? 'Or paste this into Claude Code' : 'Paste this into Claude Code'}</p><CommandChip command={PASTE} copy={copy} /><p>{NEXT}</p><p>The prompt needs a Mac or Linux computer, Node 22.18 or newer, and Claude Code logged in.</p></>}
         </div>
       </Popover>
     </span>

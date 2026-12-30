@@ -25,7 +25,7 @@ function setup(config: Config = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-perm-'))
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\n---\nDeploy staging.\n`)
   const ledgers = openLedgers(dir), store = openStore(':memory:')
-  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+  const kag = hubKagelets({ hide: (s: string) => s, dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
@@ -45,7 +45,7 @@ test('a standing yes to a step stops clearing it as soon as it is removed', asyn
   assert.deepEqual(s.hub.list().map(p => p.id), [`trust:${id}`])
   const gate = async (run: string) => {
     const g = hubSteps({ mode: () => 'on', lines: () => s.store.trustLines(), home: s.dir, ledgers: s.ledgers })
-    g.started(`K:${run}`, run, 'make report', WHO)
+    g.started(`K:${run}`, run, "cat > notes.md <<'EOF'\nhello\nEOF", WHO)
     return g.allow(`K:${run}`)
   }
   const asked = await gate('first')

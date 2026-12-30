@@ -75,7 +75,7 @@ test('a connection without the owner key is refused every owner command, and not
     assert.equal(r?.type, type, `${type} with the key: no answer`)
     assert.doesNotMatch(r.refused ?? '', /owner key/, `${type} with the key was refused`)
   }
-  assert.deepEqual([...h.acted].sort(), ['away', 'board', 'callcode', 'connectors', 'end', 'health', 'job', 'jobs', 'kagelet', 'profile', 'quiesce', 'relay', 'reload', 'say', 'settings', 'settings-save', 'stop A', 'tell', 'threads', 'trust', 'waiting', 'whatsapp-link'])
+  assert.deepEqual([...h.acted].sort(), ['away', 'board', 'board', 'callcode', 'connectors', 'end', 'health', 'job', 'jobs', 'kagelet', 'profile', 'quiesce', 'relay', 'reload', 'say', 'settings', 'settings-save', 'stop A', 'tell', 'threads', 'trust', 'waiting', 'whatsapp-link'])
   assert.deepEqual(h.d.status(0).held, ['H'])
 })
 
@@ -110,7 +110,7 @@ test("an owner thread's read token answers kage status and the board, and is ref
     }
     else assert.match(r.refused ?? '', /owner key/, `${type} took the read token`)
   }
-  assert.deepEqual([...h.acted].sort(), ['board', 'connectors', 'health', 'jobs', 'threads', 'waiting'])
+  assert.deepEqual([...h.acted].sort(), ['board', 'board', 'connectors', 'health', 'jobs', 'threads', 'waiting'])
   assert.match((await h.ask({ type: 'board', readToken: linkToken(KEY, 'A') })).refused ?? '', /owner's threads/)
 })
 

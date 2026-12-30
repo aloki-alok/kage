@@ -10,8 +10,10 @@ export function DownState({ title, line, chip, checking, onRetry }: DownStatePro
   return (
     <section className={styles.down} aria-label={title}>
       <div className={styles.icon}><KageAvatar size={64} /></div>
-      <h2 className={styles.title}>{title}</h2>
-      <p className={styles.line}>{line}</p>
+      <div className={styles.said} role="alert">
+        <h2 className={styles.title}>{title}</h2>
+        <p className={styles.line}>{line}</p>
+      </div>
       {chip && <div className={styles.chip}>{chip}</div>}
       <p className={styles.wait} role="status"><Spinner cell={2} />Checking again…</p>
       <Button size="small" busy={checking} onClick={onRetry}>Try again</Button>

@@ -6,7 +6,7 @@ import { currentLink, ensureCore, intact, linkedVersion, versionOf } from './cor
 import { firstInstall, orphaned, serviceFiles, settingsReadable, whose, type Computer, type Installed } from './core-owner.ts'
 import { serviceRun, type Env } from './service-run.ts'
 import { oneAtATime } from './open-lock.ts'
-import { files } from './config-files.ts'
+import { files, NEW_INSTALL } from './config-files.ts'
 
 export type Prepare = Computer & { waitMs: number; locked: () => Promise<boolean>; say: (step: string) => void }
 type Prepared = { kind: 'terminal'; ifStuck?: string } | { kind: 'core'; dir: string }
@@ -19,7 +19,7 @@ function firstSettings(envFile: string) {
   mkdirSync(f.dir, { recursive: true, mode: 0o700 })
   const fresh = `${f.config}.${process.pid}.new`
   rmSync(fresh, { force: true })
-  writeFileSync(fresh, `${JSON.stringify({ version: 1 }, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
+  writeFileSync(fresh, `${JSON.stringify(NEW_INSTALL, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
   try { linkSync(fresh, f.config) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e } finally { rmSync(fresh) }
 }
 

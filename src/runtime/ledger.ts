@@ -2,8 +2,9 @@ import { hubFiles } from './config-files.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { openDb } from './sqlite.ts'
 import { log } from './log.ts'
-import { lastTotals, trailEvent, trailLine, tsvRow, turnCost, type Tokens } from '../core/ledgers.ts'
-import { eventRow, whoOf, type EventKind, type KageEvent } from '../core/events.ts'
+import { costRows, ESTIMATED, lastTotals, trailEvent, trailLine, tsvRow, turnCost, type Tokens } from '../core/ledgers.ts'
+import { priceBook } from '../core/price-book.ts'
+import { eventRow, whoOf, type EventKind, type KageEvent, type TurnFacts } from '../core/events.ts'
 import { COST_FLAG } from '../core/kagelets/kagelet.ts'
 import { postedEvent } from '../core/post-kinds.ts'
 
@@ -30,6 +31,7 @@ function rowEvent(name: LedgerName, cells: string[], event: (e: Parameters<typeo
     const [who = '', status = '', why = '', tools = 'db_read'] = cells
     event({ kind: ['read', 'granted', 'standing'].includes(status) ? 'grant' : status === 'revoked' ? 'revoke' : 'refusal', who, trace: '', detail: `${tools}${['read', 'standing', 'revoked'].includes(status) ? ` ${status}` : ''}: ${why}` })
   }
+  if (name === 'card-verdicts') event({ kind: 'card', who: 'hub', trace: '', detail: `answered ${cells[4] ?? ''}` })
   if (name === 'reports' && cells[0]?.startsWith(COST_FLAG)) event({ kind: 'cost-flag', who: cells[0].slice(COST_FLAG.length), trace: '', detail: cells[1] ?? '' })
 }
 
@@ -96,9 +98,17 @@ export const eventsOn = (db: DatabaseSync, day: string) =>
   db.prepare('select at, kind, who, trace, chain, detail, transcript from events where at >= ? and at < ? order by id')
     .all(day, `${day}\uffff`).map(r => ({ ...r }) as KageEvent)
 
+type Result = TurnFacts & { estimated?: boolean }
+const endDetail = (cost: string, r: Result | undefined, rest: string) => [
+  `${cost}, ${rest}`,
+  ...r ? [`outcome=${r.outcome}`, `start=${r.start}`, ...r.compactions ? [`compactions=${r.compactions}`] : [], ...r.estimated ? [`cost=${ESTIMATED}`] : []] : [],
+].join(' ')
+
+const SILENT_MS = 90_000
+type Started = { waits?: boolean; scheduled?: boolean; job?: string; resumed?: boolean; rerun?: string; handoff?: { chain: string; hops: number } }
 export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock = Date.now) {
-  const open = new Map<string, { trace: string; chain: string; hops: number; reported: boolean; refused: boolean }>()
-  const times = new Map<string, { at: number; posted?: number }>()
+  const open = new Map<string, { trace: string; chain: string; hops: number; reported: boolean; refused: boolean }>(), results = new Map<string, Result>()
+  const times = new Map<string, { at: number; posted?: number; waits?: boolean }>()
   const emit = (key: string, kind: EventKind, detail: string, transcript = ''): void => {
     if (!open.has(key) && (kind === 'tool' || kind === 'refusal' || kind === 'report')) start(key, 'next turn')
     const r = open.get(key)
@@ -109,7 +119,9 @@ export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock 
   const end = (key: string, detail: string, transcript = '') => {
     const r = open.get(key), t = times.get(key) ?? { at: clock() }
     if (!r) return
-    emit(key, 'run.end', `${detail}, ${r.reported ? 'reported' : 'no report'}, ms=${clock() - t.at}${t.posted != null ? ` first_post_ms=${t.posted}` : ''}`, transcript)
+    const took = `${r.reported ? 'reported' : 'no report'}, ms=${clock() - t.at}${t.posted != null ? ` first_post_ms=${t.posted}` : ''}`
+    emit(key, 'run.end', endDetail(detail, results.get(key), took), transcript)
+    results.delete(key)
     open.delete(key)
     times.delete(key)
   }
@@ -121,19 +133,37 @@ export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock 
     emit(key, 'run.start', detail)
   }
   const posted = (key: string) => { const t = times.get(key); if (t && t.posted == null) t.posted = clock() - t.at }
-  return { start, emit, end, posted, of: (key: string) => open.get(key) }
+  const result = (key: string, r: Result) => { if (open.has(key)) results.set(key, r) }
+  const started = (key: string, task: Started, sender: string, busy: boolean) => {
+    const what = task.scheduled ? `scheduled ${task.job ?? ''}` : `task from the ${sender}`
+    const fresh = !!task.scheduled && !busy, opens = fresh || !open.has(key)
+    start(key, task.resumed ? `${what} rerun=${task.rerun ?? 'restart'}` : what, { fresh, ...task.handoff && { chain: task.handoff.chain, hops: task.handoff.hops } })
+    if (opens && task.waits) times.get(key)!.waits = true
+  }
+  const silent = (key: string) => {
+    const t = times.get(key)
+    if (!t?.waits || t.posted != null || clock() - t.at < SILENT_MS) return false
+    t.waits = false
+    return true
+  }
+  return { start, started, emit, end, posted, silent, result, of: (key: string) => open.get(key) }
 }
 
 export function costRecorder(l: Pick<Ledgers, 'add' | 'text'>) {
-  const totals = lastTotals(l.text('costs'))
+  const past = l.text('costs'), totals = lastTotals(past), book = priceBook(costRows(past))
   const sessions = new Map<string, string | undefined>()
-  return (key: string, total: number, resumed: boolean, tokens?: Tokens, session?: string) => {
-    const startedNew = !resumed && session !== undefined && sessions.get(key) !== session
-    const usd = turnCost(startedNew ? undefined : totals.get(key), total, resumed)
-    if (usd === undefined) return undefined
+  return (key: string, total: number, resumed: boolean, tokens?: Tokens, session?: string, guessed?: () => void) => {
+    const known = sessions.get(key), another = session !== undefined && known !== session
+    const startedNew = !resumed && another
+    const cost = turnCost(startedNew ? undefined : totals.get(key), total, resumed, resumed && another && known !== undefined)
+    if (cost === undefined) return undefined
+    const estimated = cost === null, usd = cost ?? book.estimate(key, tokens, total)
     totals.set(key, total)
     sessions.set(key, session)
-    l.add('costs', [key, String(usd), String(total), ...tokens ? [tokens.input, tokens.cacheWrite, tokens.cacheRead, tokens.output, tokens.who, ...tokens.model ? [tokens.model] : []].map(String) : []])
+    book.note({ key, usd, tokens, estimated })
+    const counts = tokens ? [tokens.input, tokens.cacheWrite, tokens.cacheRead, tokens.output, tokens.who].map(String) : estimated ? ['', '', '', '', ''] : []
+    l.add('costs', [key, String(usd), String(total), ...counts, ...estimated ? [tokens?.model ?? '', ESTIMATED] : tokens?.model ? [tokens.model] : []])
+    if (estimated) guessed?.()
     return usd
   }
 }

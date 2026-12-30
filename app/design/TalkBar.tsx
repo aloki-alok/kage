@@ -14,24 +14,8 @@ const SENTENCES = /(?<=[.!?]) /;
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
   phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; live?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
-  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onType?: (() => void) | undefined; onShrink?: (() => void) | undefined;
+  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onShrink?: (() => void) | undefined;
 };
-
-function useShadow(level: () => number) {
-  const shadow = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let len = 0.35, frame = 0;
-    const draw = () => {
-      len += (0.35 + level() * 0.9 - len) * 0.22;
-      shadow.current?.style.setProperty('--len', len.toFixed(3));
-      frame = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [level]);
-  return shadow;
-}
 
 export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now);
@@ -67,14 +51,13 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-const keepTyping = (event: PointerEvent) => event.preventDefault();
+const keepTyping = (event: PointerEvent) => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) event.preventDefault(); };
 
-export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType, onShrink }: TalkBarProps) {
-  const called = useName(), shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
+export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onShrink }: TalkBarProps) {
+  const called = useName(), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
   const [more, setMore] = useState(false), shown = !compact || more;
   const mark = <>
-    <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
-    <TalkWave level={level} />
+    <span className={styles.wave} title={wordmark}><TalkWave level={level} count={compact ? 110 : 22} /></span>
     {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted, called)}</span>) : since !== undefined && <Clock since={since} />}
     {onShrink && <span className={styles.shrink}><IconButton small label="Minimize the call" data-resize onClick={onShrink}><Icon name="down" size={16} /></IconButton></span>}
   </>;
@@ -84,10 +67,8 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
       {place && <button type="button" className={styles.place} title={`Go back to ${place}`} onClick={onBack}>In {place}</button>}
     </div>
   );
-  const settings = <>
-    <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>
-    <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>
-  </>;
+  const voice = <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>;
+  const words = <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>;
   const call = <>
     <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
     <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="call" size={18} /></span></IconButton>
@@ -95,8 +76,8 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
   return (
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
-      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{onType && <button type="button" className={styles.type} onClick={onType}>Type</button>}{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
-      {compact && more && <div className={styles.more}>{state}{settings}</div>}
+      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{voice}{call}</div> : <>{state}<div className={styles.tools}>{voice}{words}{call}</div></>}
+      {compact && more && <div className={styles.more}>{live !== undefined || place ? state : <span className={styles.state} />}{words}</div>}
       {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}
     </section>

@@ -84,3 +84,11 @@ test('a second try of a notice writes no app note and reports no new post', asyn
   await ownerChannel({ pick: () => 'app', slack: async (_text, noted) => { said.push(['slack', noted]); return true }, app: { holds: () => true, keep: () => { said.push('app note'); return true } } }).say('x', false, false)
   assert.deepEqual(said, [['slack', false], ['slack', false]])
 })
+
+test('a line the hub keeps quiet reaches no channel, even with the app open, and the caller counts it as told', async () => {
+  const sent: string[] = [], quiet: string[] = []
+  const owner = ownerChannel({ pick: () => 'app', slack: async t => { sent.push(t); return true }, app: { holds: () => true, keep: t => { sent.push(t); return true } }, quiet: t => t === 'back up' && !!quiet.push(t) })
+  assert.equal(await owner.say('back up'), true)
+  await owner.say('act on this')
+  assert.deepEqual({ sent, quiet }, { sent: ['act on this'], quiet: ['back up'] })
+})

@@ -26,7 +26,7 @@ export function useSideLayout(view: string) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && matchMedia(NARROW).matches && !document.querySelector('[role=dialog]')) return setHidden(true);
+      if (event.key === 'Escape' && !event.defaultPrevented && matchMedia(NARROW).matches && !document.querySelector('[role=dialog]')) return setHidden(true);
       if (!sideKey(event, mac)) return;
       event.preventDefault();
       if (document.querySelector('[data-arriving]')) return show(true);

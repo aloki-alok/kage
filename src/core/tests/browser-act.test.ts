@@ -110,3 +110,12 @@ test('the review cases: more steps that cannot be undone ask, nav labels do not,
     assert.ok(majorAct(click, el(n)), JSON.stringify(n))
   assert.ok(majorAct(click, el('Save'), { typed: ['Repository to delete = kage'] }))
 })
+
+test("a click that shuts someone out, weakens a login, breaks a key or makes something public asks; its everyday look-alikes do not", () => {
+  const click = { action: 'click', ref: 1 } as const
+  const el = (name: string) => ({ ref: 1, role: 'button', name })
+  for (const n of ['Disable account', 'Disable user', 'Suspend user', 'Suspend this account', 'Block user', 'Ban member', 'Block @asha', 'Disable two-factor authentication', 'Turn off 2-Step Verification', 'Turn off two-step verification', 'Disable 2FA', 'Disable API key', 'Roll key', 'Rotate secret', 'Rotate API key', 'Regenerate token', 'Regenerate client secret', 'Make public', 'Make this repository public', 'Unpublish', 'Sign out all devices', 'Sign out of all other sessions', 'Log out everywhere', 'Archive repository', 'Archive this repository', 'Disable MFA', 'Turn off multi-factor authentication', 'Disable SSO', 'Suspend workspace', 'Disable branch protection', 'Set to public', 'Change to public', 'Publish to web', 'End all sessions', 'Roll key…', 'Unpublish site', 'Unpublish page', 'Disable account…', 'Suspend user…', 'Block user?', 'Block user Asha', 'Make public…', 'Change to public…', 'Disable 2FA for user', 'Rotate secret...', 'Make public for everyone', 'Log out of all sessions'])
+    assert.ok(majorAct(click, el(n)), n)
+  for (const n of ['Disable notifications', 'Turn off dark mode', 'Block quote', 'Code block', 'Archive', 'Send', 'Publish', 'Unsubscribe', 'Sign out', 'Log out', 'Public', 'Make a copy', 'Key', 'API keys', 'Keyboard', 'Rotate image', 'Rotate', 'Bank account', 'Suspended users', 'Blocked accounts', 'User', 'Disconnect', 'Confirm', 'Roll back view', 'Enable two-factor authentication', 'Make public profile preview', 'Make a copy of public template', 'Make room for public transport', 'Disable key repeat', 'Disable keyboard shortcuts', 'Disable user tracking', 'Block account settings', 'Rotate key frames', 'Unpublish date', 'Log out all tabs', 'Archive this project', 'Publish to web settings', 'Block @mentions', 'Block user settings', 'Disable user notifications'])
+    assert.equal(majorAct(click, el(n)), undefined, n)
+})

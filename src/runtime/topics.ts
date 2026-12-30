@@ -4,20 +4,20 @@ import { chatEntries } from '../core/chat.ts'
 
 export function topicReader(project: string) {
   const topics = new Map<string, { topic?: string; at: number }>()
-  function firstAsk(id: string): string | undefined {
+  function firstAsk(id: string, hide: (s: string) => string): string | undefined {
     let fd: number | undefined
     try {
       fd = openSync(`${project}/${id}.jsonl`, 'r')
       const buf = Buffer.alloc(65_536), head = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
       const line = head.split('\n').find(l => l.includes('"type":"user"') && !l.includes('"isCompactSummary":true'))
       const c = line && (JSON.parse(line) as { message?: { content?: string | { type: string; text?: string }[] } }).message?.content
-      return topicOf(typeof c === 'string' ? c : c?.find(x => x.type === 'text')?.text ?? '')
+      return topicOf(hide(typeof c === 'string' ? c : c?.find(x => x.type === 'text')?.text ?? ''))
     } catch { return undefined } finally { if (fd !== undefined) closeSync(fd) }
   }
-  return (id: string, now = Date.now()) => {
+  return (id: string, now = Date.now(), hide: (s: string) => string = identity) => {
     const seen = topics.get(id)
     if (seen?.topic || (seen && now - seen.at < 10_000)) return seen.topic
-    const topic = firstAsk(id)
+    const topic = firstAsk(id, hide)
     topics.set(id, { topic, at: now })
     return topic
   }
@@ -25,7 +25,7 @@ export function topicReader(project: string) {
 
 const identity = (s: string) => s
 const PREVIEW_MOST = 90
-function previewCut(line: string) {
+export function previewCut(line: string) {
   const kept = line.slice(0, PREVIEW_MOST)
   const half = /(?<![\w:]):[a-z0-9_+-]*$/.exec(kept)
   return half && /^[a-z0-9_+-]*:/.test(line.slice(PREVIEW_MOST)) ? kept.slice(0, half.index).trimEnd() : kept
@@ -66,10 +66,10 @@ export function previewReader(project: string) {
     const refused = new Set(entries.flatMap(e => e.kind === 'result' && e.failed ? [e.of] : []))
     const last = entries.findLast(e => e.kind === 'reply' && !refused.has(e.id ?? '') || e.kind === 'note')
     if (!last || !('text' in last)) return undefined
-    const preview = previewCut(last.text.split('\n')[0]!.trim())
+    const line = last.text.split('\n')[0]!.trim() && last.text.trimStart()
     const closing = entries.findLast(e => e.kind !== 'result')
     const replyAt = last.kind === 'reply' || last === closing ? last.at : 0
-    return preview ? { preview, replyAt } : undefined
+    return line ? { line, replyAt } : undefined
   })
 }
 

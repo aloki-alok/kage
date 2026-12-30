@@ -1,3 +1,4 @@
+import { RETIRED_VOICES, TALK_VOICES } from '../core/talk-options.ts'
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,6 +11,7 @@ export const envFilePath = () => process.env.KAGE_ENV || `${process.env.HOME}/.c
 export const files = (envFile: string) => ({ dir: dirname(envFile), config: join(dirname(envFile), 'config.json'), secrets: join(dirname(envFile), 'secrets.json'), legacy: envFile })
 export const SLACK_API = process.env.KAGE_SLACK_API || 'https://slack.com/api'
 export const hubFiles = (dir: string) => ({ db: join(dir, 'kage.db'), sock: join(dir, 'router.sock'), log: join(dir, 'hub.log') })
+export const NEW_INSTALL: Config = { version: 1, askOtherAgents: false, afk: { on: false }, telemetry: { on: false } }
 export const hasSettings = (envFile: string) => existsSync(files(envFile).config) || existsSync(envFile)
 
 const why = (file: string, e: unknown) => {
@@ -42,7 +44,7 @@ function checked<T>(schema: { parse: (x: unknown) => T }, name: string, value: u
   try { return schema.parse(value) } catch (e) { throw fail(name, e) }
 }
 
-function write(file: string, data: unknown) {
+export function writePrivate(file: string, data: unknown) {
   const tmp = `${file}.new`
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   rmSync(tmp, { force: true })
@@ -57,8 +59,8 @@ export function importLegacy(envFile: string, now = new Date()): string | undefi
   if (!existsSync(f.legacy)) return undefined
   if (!existsSync(f.config)) {
     const { config, secrets } = fromEnv(parseEnv(readFileSync(f.legacy, 'utf8')))
-    write(f.secrets, secrets)
-    write(f.config, config)
+    writePrivate(f.secrets, secrets)
+    writePrivate(f.config, config)
   }
   const to = `${f.legacy}.imported-${stamp(now)}`
   renameSync(f.legacy, to)
@@ -70,7 +72,7 @@ export function syncWaha(envFile: string): boolean {
   const s = existsSync(f.secrets) ? parse(SecretsFile, f.secrets) : {}
   const onDisk = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : undefined
   if (!s.waha) {
-    if (onDisk) write(f.secrets, checked(SecretsFile, 'secrets.json', { ...s, waha: onDisk }))
+    if (onDisk) writePrivate(f.secrets, checked(SecretsFile, 'secrets.json', { ...s, waha: onDisk }))
     return false
   }
   if (JSON.stringify(onDisk) === JSON.stringify(s.waha)) return false
@@ -108,7 +110,7 @@ export function secretOutput(command: string): string | undefined {
 export function readSettings(envFile: string): { config: Config; secrets: Secrets; failed: () => SecretCommand[] } {
   const f = files(envFile)
   if (!existsSync(f.config)) {
-    if (!existsSync(f.legacy) && existsSync(f.secrets)) { const early = parse(SecretsFile, f.secrets); if (!early.slack) return { config: { version: 1 }, secrets: lazySecrets(early, secretOutput), failed: () => failedSecrets(early, secretOutput) } }
+    if (!existsSync(f.legacy) && existsSync(f.secrets)) { const early = parse(SecretsFile, f.secrets); if (!early.slack) return { config: NEW_INSTALL, secrets: lazySecrets(early, secretOutput), failed: () => failedSecrets(early, secretOutput) } }
     if (!existsSync(f.legacy)) throw new Error(`No settings at ${f.dir}. Run kage setup first.`)
     return { ...fromEnv(parseEnv(readFileSync(f.legacy, 'utf8'))), failed: () => [] }
   }
@@ -121,13 +123,13 @@ export function updateConfig(envFile: string, change: (c: Config) => Config) {
   sessionRefusal()
   importLegacy(envFile)
   const f = files(envFile)
-  write(f.config, checked(Config, 'config.json', change(existsSync(f.config) ? parse(Config, f.config) : { version: 1 })))
+  writePrivate(f.config, checked(Config, 'config.json', change(existsSync(f.config) ? parse(Config, f.config) : NEW_INSTALL)))
 }
 export function updateSecrets(envFile: string, change: (s: SecretsFile) => SecretsFile) {
   sessionRefusal()
   importLegacy(envFile)
   const f = files(envFile)
-  write(f.secrets, checked(SecretsFile, 'secrets.json', change(existsSync(f.secrets) ? parse(SecretsFile, f.secrets) : {})))
+  writePrivate(f.secrets, checked(SecretsFile, 'secrets.json', change(existsSync(f.secrets) ? parse(SecretsFile, f.secrets) : {})))
 }
 
 export function withKey(config: Config, key: string, value: unknown): Config {
@@ -142,6 +144,7 @@ export function withKey(config: Config, key: string, value: unknown): Config {
 
 export function setKey(envFile: string, key: string, value: unknown) {
   if (settingTier(key) === 'never') throw new Error(`${key} cannot be set this way`)
+  if (key === 'talk.voice' && RETIRED_VOICES.includes(value)) throw new Error(`Kage no longer has the voice ${String(value)}. Pick one of ${TALK_VOICES.join(', ')}.`)
   const done = checked(Config, 'config.json', withKey(readSettings(envFile).config, key, value))
   const bad = badValue(done)
   if (bad) throw new Error(bad)

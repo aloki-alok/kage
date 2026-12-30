@@ -70,7 +70,14 @@ export function startTalk(key: string, show: Show) {
     screen.change({ muted: on, trouble: undefined });
   }
 
-  const act = (what: TalkAct) => (what === 'hangup' ? end() : what === 'mute' ? mute(true) : speakFaster(what === 'talk-faster'));
+  const acts: Record<TalkAct, () => void> = {
+    hangup: () => end(),
+    mute: () => mute(true),
+    quiet: () => screen.change({ note: 'Quiet until you speak' }),
+    'talk-faster': () => speakFaster(true),
+    'talk-slower': () => speakFaster(false),
+  };
+  const act = (what: TalkAct) => acts[what]();
 
   async function openMic() {
     await panelPainted();

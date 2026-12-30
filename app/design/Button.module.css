@@ -7,29 +7,29 @@
 }
 .button[data-tone=default], .button[data-tone=primary] { background: var(--text); color: var(--bg); }
 .button[data-tone=secondary] { background: var(--well); color: var(--text); }
-.button[data-tone=outline], .button[data-tone=plain] { background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+.button[data-tone=outline], .button[data-tone=plain] { background: var(--fill); color: var(--text); }
 .button[data-tone=ghost], .button[data-tone=quiet] { background: transparent; color: var(--text-2); }
 .button[data-tone=destructive] { background: var(--danger); color: var(--on-danger); }
 .button[data-tone=inverse] { background: color-mix(in oklab, var(--bg) 14%, transparent); color: var(--bg); }
 
 .button[data-size=sm], .button[data-size=small] { height: 32px; padding: 0 var(--s-3); }
-.button[data-size=large] { height: 44px; padding: 0 var(--s-5); }
+.button[data-size=large] { height: 44px; padding: 0 var(--s-4); }
 .button[data-size=icon] { width: var(--ctl-h); padding: 0; }
 
-.button:active:not(:disabled) { transform: scale(0.96); transition: transform var(--press); }
+.button:active:not(:disabled, [aria-disabled=true]) { transform: scale(0.96); transition: transform var(--press); }
 .button:disabled { opacity: 0.5; cursor: not-allowed; }
 .button[data-busy] { opacity: 0.7; cursor: progress; }
 .button svg { flex: none; }
 
 @media (hover: hover) and (pointer: fine) {
-  .button[data-tone=default]:hover:not(:disabled), .button[data-tone=primary]:hover:not(:disabled) { background: var(--primary-hover); }
-  .button[data-tone=secondary]:hover:not(:disabled) { background: color-mix(in oklab, var(--well) 80%, var(--text)); }
-  .button[data-tone=outline]:hover:not(:disabled), .button[data-tone=plain]:hover:not(:disabled) { background: var(--fill); }
-  .button[data-tone=ghost]:hover:not(:disabled), .button[data-tone=quiet]:hover:not(:disabled) { background: var(--fill); color: var(--text); }
-  .button[data-tone=destructive]:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); }
-  .button[data-tone=inverse]:hover:not(:disabled) { background: color-mix(in oklab, var(--bg) 24%, transparent); }
-  .icon:hover:not(:disabled) { background: var(--fill-strong); color: var(--text); }
-  .icon[data-tone=destructive]:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); color: var(--on-danger); }
+  .button[data-tone=default]:hover:not(:disabled, [aria-disabled=true]), .button[data-tone=primary]:hover:not(:disabled, [aria-disabled=true]) { background: var(--primary-hover); }
+  .button[data-tone=secondary]:hover:not(:disabled, [aria-disabled=true]) { background: color-mix(in oklab, var(--well) 80%, var(--text)); }
+  .button[data-tone=outline]:hover:not(:disabled, [aria-disabled=true]), .button[data-tone=plain]:hover:not(:disabled, [aria-disabled=true]) { background: var(--fill-strong); }
+  .button[data-tone=ghost]:hover:not(:disabled, [aria-disabled=true]), .button[data-tone=quiet]:hover:not(:disabled, [aria-disabled=true]) { background: var(--fill); color: var(--text); }
+  .button[data-tone=destructive]:hover:not(:disabled, [aria-disabled=true]) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); }
+  .button[data-tone=inverse]:hover:not(:disabled, [aria-disabled=true]) { background: color-mix(in oklab, var(--bg) 24%, transparent); }
+  .icon:hover:not(:disabled, [aria-disabled=true]) { background: var(--fill-strong); color: var(--text); }
+  .icon[data-tone=destructive]:hover:not(:disabled, [aria-disabled=true]) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); color: var(--on-danger); }
 }
 
 .button:focus-visible, .icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -53,7 +53,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .button, .icon { transition: background-color 150ms, color 150ms; }
-  .button:active:not(:disabled), .icon:active:not(:disabled) { transform: none; }
+  .button:active:not(:disabled, [aria-disabled=true]), .icon:active:not(:disabled) { transform: none; }
 }
 
 @media (pointer: coarse) {

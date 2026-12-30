@@ -6,6 +6,7 @@ import { act, cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage
 import { firstUnseen } from '../unseen.ts'
 import { readUpload } from '../upload.ts'
 import { seenMark } from '../sidebar.ts'
+import { NO_ANSWER } from '../words.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -67,6 +68,7 @@ test('a page joins the log it follows, and a page from another session starts th
   const log: ChatLog = { session: 's1', next: 10, from: 4, entries: [asked('one')] }
   assert.deepEqual(joinPage(log, { session: 's1', next: 20, from: 10, entries: [asked('two')] }), { session: 's1', next: 20, from: 4, entries: [asked('one'), asked('two')] })
   assert.equal(joinPage(log, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), undefined)
+  assert.equal(joinPage(log, { session: 's1', next: 90, from: 60, entries: [asked('far')] }), undefined, 'a page that skips ahead would leave a hole')
   assert.deepEqual(joinPage(undefined, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), { session: 's2', next: 5, from: 0, entries: [asked('new')] })
 })
 
@@ -369,3 +371,13 @@ test('a hub that was too slow to answer is never called not running, and the sam
     assert.match(got.ok ? '' : got.why, /may already have gone through/)
   } finally { globalThis.fetch = real }
 })
+
+test('a start that gets no answer in time does not say the app stopped', async t => {
+  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => new Promise((_done, fail) => signal.addEventListener('abort', () => fail(signal.reason))));
+  const late = new AbortController();
+  setTimeout(() => late.abort(new DOMException('too late', 'TimeoutError')), 5);
+  assert.deepEqual(await act('start', { text: 'hello' }, late.signal), { ok: false, why: NO_ANSWER, unreached: true });
+  t.mock.method(globalThis, 'fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  const gone = await act('start', { text: 'hello' });
+  assert.ok(!gone.ok && gone.unreached && gone.why !== NO_ANSWER);
+});

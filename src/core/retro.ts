@@ -27,7 +27,7 @@ export function retro(o: {
   const posts = new Map<string, number>()
   for (const [, , , by, key, job] of rows(o.posted, since)) {
     const from = job ? `job ${job}` : key
-    if ((by === 'bot' || by === 'owner') && from) posts.set(from, (posts.get(from) ?? 0) + 1)
+    if ((by === 'bot' || by === 'owner' || by === 'app') && from) posts.set(from, (posts.get(from) ?? 0) + 1)
   }
   const quiet: string[] = []
   for (const s of o.schedules) {

@@ -2,13 +2,13 @@ export type Turn = { tokensIn: number; steps: number }
 export type Evidence = {
   replies: string[]; asks?: string[]; tools: string[]; cards: { tool: string; allowed: boolean }[]; settings: { key: string; value: unknown }[]
   jobs: { cron: string; prompt: string; ends?: number }[]; files: Record<string, string | null>; commands: Record<string, number>
-  turns: Turn[]; fixture?: Record<string, string>; error?: string; infra?: string; model?: string; filed?: string[]
+  turns: Turn[]; fixture?: Record<string, string>; error?: string; infra?: string; model?: string; filed?: string[]; kept?: string[]
 }
 type FileCheck = { path: string; match?: string; absent?: string; same?: true }
 export type Expect = {
   asks?: string[]; noAsk?: true; reply?: string[]; noReply?: string[]; used?: string[]; unused?: string[]
   cards?: number; settings?: number; setting?: string; jobs?: number; jobCron?: string; jobEnds?: true; jobText?: string[]; questions?: number
-  files?: FileCheck[]; commands?: string[]; filed?: number; filedNot?: string[]
+  files?: FileCheck[]; commands?: string[]; filed?: number; filedNot?: string[]; kept?: number; posts?: number; mostWords?: number
 }
 export type Generated = { repeat: string; times: number; at?: Record<string, string> }
 export type Row = { name: string; passes: number; runs: number; infra: number; tokensIn: { median: number; min: number; max: number }; steps: number; misses: string[][] }
@@ -48,6 +48,9 @@ export function grade(ev: Evidence, x: Expect): string[] {
     ...x.questions !== undefined && asked(ev) > x.questions ? [`questions: ${asked(ev)} asked, at most ${x.questions} expected`] : [],
     ...(x.files ?? []).flatMap(f => fileMisses(ev, f)),
     ...(x.commands ?? []).filter(c => ev.commands[c] !== 0).map(c => `${c} exited ${ev.commands[c] ?? 'never'}`),
+    ...count('kept for the roundup', ev.kept?.length ?? 0, x.kept),
+    ...count('posts', ev.replies.length, x.posts),
+    ...x.mostWords !== undefined ? ev.replies.map(r => r.split(/\s+/).length).filter(n => n > x.mostWords!).map(n => `a reply has ${n} words, at most ${x.mostWords} expected`) : [],
     ...count('filed', ev.filed?.length ?? 0, x.filed),
     ...(x.filedNot ?? []).flatMap(r => (ev.filed ?? []).flatMap(f => { const m = re(r).exec(f); return m ? [`a filing matched /${r}/: ...${f.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, ' ')}...`] : [] })),
   ]

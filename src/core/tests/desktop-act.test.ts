@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { desktopVerdict, onScreen, parseDesktopAct, parseDesktopSteps, type DesktopAct, type Under } from '../desktop-act.ts'
+import { desktopVerdict, onScreen, parseDesktopAct, parseDesktopSteps, shellLines, typedAfter, type DesktopAct, type Under } from '../desktop-act.ts'
 
 const at = (label: string, o: Partial<Under> = {}): Under => ({ app: 'Finder', role: 'AXButton', label, ...o })
 const click = (x = 10, y = 10): DesktopAct => ({ action: 'click', x, y, button: 'left', count: 1 })
@@ -136,4 +136,61 @@ test('a point on the picture maps to screen points, on a Retina and a plain disp
   assert.deepEqual(onScreen({ action: 'drag', x: 0, y: 0, path: [[640, 360], [100, 50]] }, plain), { action: 'drag', x: 0, y: 0, path: [[960, 540], [150, 75]] })
   assert.deepEqual(onScreen({ action: 'type', text: 'hi' }, retina), { action: 'type', text: 'hi' })
   assert.deepEqual(onScreen(click(100, 100), { width: 1000, height: 500, pointsWide: 2000, pointsHigh: 1500 }), click(200, 300))
+})
+
+test('Rex is a terminal: a one-way line asks, a line Kage did not type asks, and typing takes one line at a time', () => {
+  const rex = at('', { app: 'Rex', role: 'AXTextArea' })
+  assert.ok('ask' in desktopVerdict(key('return'), rex, 'git push --force origin main'))
+  assert.ok('ask' in desktopVerdict(key('return'), rex, undefined))
+  assert.ok('blocked' in desktopVerdict(key('return'), rex, 'sudo shutdown -h now'))
+  assert.ok('blocked' in desktopVerdict({ action: 'type', text: 'ls\npwd' }, rex, ''))
+  assert.deepEqual(desktopVerdict(key('return'), rex, 'ls'), { run: true })
+})
+
+test('in a code editor, which has a terminal inside, a line that reads as a one-way command asks; everyday editing runs', () => {
+  for (const app of ['Code', 'Visual Studio Code - Insiders', 'Cursor', 'Zed Preview', 'PyCharm']) {
+    const editor = at('', { app, role: 'AXTextArea' })
+    assert.ok('ask' in desktopVerdict(key('return'), editor, 'git push --force origin main'), app)
+    for (const line of ['sudo shutdown -h now', 'rm -rf ~', 'diskutil eraseDisk APFS X disk2', 'pmset sleepnow', `osascript -e 'tell app "System Events" to shut down'`]) assert.ok('ask' in desktopVerdict(key('return'), editor, line), line)
+    assert.ok('ask' in desktopVerdict({ action: 'type', text: 'ls\nrm -rf build\n' }, editor, ''), app)
+    assert.ok('ask' in desktopVerdict({ action: 'type', text: 'ce origin main\n' }, editor, 'git push --for'), app)
+    for (const [act, line] of [[key('return'), 'const total = sum(rows)'], [key('return'), '// reboot the box, then shutdown'], [key('return'), undefined], [{ action: 'type', text: 'function add(a, b) {\n  return a + b\n}\n' }, ''], [{ action: 'type', text: 'rm -rf build' }, '']] as const)
+      assert.deepEqual(desktopVerdict(act, editor, line), { run: true }, `${app} ${line}`)
+  }
+})
+
+test('the lines an act sends to a shell are known, so the same refusals as a shell command can read them', () => {
+  const rex = at('', { app: 'Rex' }), editor = at('', { app: 'Cursor' })
+  assert.deepEqual(shellLines(key('return'), rex, ' cat notes '), ['cat notes'])
+  assert.deepEqual(shellLines({ action: 'type', text: 'one\ntwo\nthr' }, editor, 'zero '), ['zero one', 'two'])
+  assert.deepEqual(shellLines(key('return'), at('Message', { app: 'Messages' }), 'cat notes'), [])
+  assert.deepEqual(shellLines(key('tab'), rex, 'cat notes'), [])
+  assert.deepEqual(shellLines(key('return'), rex, undefined), [])
+})
+
+test('what Kage typed on a line is followed: a terminal forgets it when anything else happens, an editor keeps what Kage typed', () => {
+  const type = (text: string): DesktopAct => ({ action: 'type', text })
+  assert.equal(typedAfter(type('ls'), 'Terminal', undefined), undefined)
+  assert.equal(typedAfter(type('s'), 'Terminal', 'l'), 'ls')
+  assert.equal(typedAfter(key('up'), 'Terminal', 'ls'), undefined)
+  assert.equal(typedAfter(type('rm -rf build'), 'Cursor', undefined), 'rm -rf build')
+  for (const between of [key('cmd+s'), click(), { action: 'scroll', x: 1, y: 1, dy: 3, dx: 0 }, { action: 'move', x: 1, y: 1 }] as DesktopAct[]) {
+    const kept = typedAfter(type('rm -rf build'), 'Cursor', typedAfter(between, 'Cursor', 'const a = 1'))
+    assert.ok('ask' in desktopVerdict(key('return'), at('', { app: 'Cursor' }), kept), between.action)
+    assert.ok('ask' in desktopVerdict(key('return'), at('', { app: 'Cursor' }), typedAfter(between, 'Cursor', 'rm -rf build')), between.action)
+    assert.ok('ask' in desktopVerdict(key('return'), at('', { app: 'Cursor' }), typedAfter(type('build'), 'Cursor', typedAfter(between, 'Cursor', 'rm -rf '))), between.action)
+    assert.equal(typedAfter(between, 'Terminal', 'ls'), undefined)
+  }
+  assert.equal(typedAfter(type('one\ntwo'), 'Cursor', ''), 'two')
+  for (const app of ['Terminal', 'Cursor']) for (const k of ['return', 'ctrl+c']) assert.equal(typedAfter(key(k), app, 'ls'), '')
+})
+
+test('the card names every risky line it would run, not only the first', () => {
+  const v = desktopVerdict({ action: 'type', text: 'ls\nrm -rf build\ngit push --force origin main\n' }, at('', { app: 'Cursor' }), '')
+  assert.deepEqual(v, { ask: 'it runs `rm -rf build` and `git push --force origin main` in Cursor' })
+})
+
+test('a click in an app that shuts someone out or makes something public asks, as it does in the browser', () => {
+  for (const label of ['Disable account', 'Make public']) assert.ok('ask' in desktopVerdict(click(), at(label, { app: 'Google Chrome' }), ''), label)
+  assert.deepEqual(desktopVerdict(click(), at('Disable notifications', { app: 'Slack' }), ''), { run: true })
 })

@@ -1,6 +1,8 @@
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' }), DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
+export const clockTime = (at: Date) => at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
 export function ageLabel(at: number, now: number): string {
   const ago = now - at;
   if (ago < MIN) return 'now';

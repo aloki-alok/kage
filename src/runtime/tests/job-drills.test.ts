@@ -20,6 +20,18 @@ const history = (posts: ChannelPost[]): ChannelHistory => ({
   fetch: async (_c, oldest) => ({ posts: posts.filter(p => Number(p.ts) > Number(oldest)), truncated: false }),
 })
 const at = (s: string) => new Date(s).getTime()
+const catchUps = (events: string[]) => events.filter(e => e.includes('catchup channel=CTEST9')).length
+const caughtUp = async (events: string[], times: number) => {
+  for (const until = Date.now() + 10_000; catchUps(events) < times;) {
+    assert.ok(Date.now() < until, `no catch-up ${times} in ${events.join(' | ')}`)
+    await new Promise(r => setImmediate(r))
+  }
+}
+const catchUp = async (h: Awaited<ReturnType<typeof hub>>, posts: ChannelHistory) => {
+  const before = catchUps(h.events)
+  h.j.channelCatchUp(posts)
+  await caughtUp(h.events, before + 1)
+}
 
 const open: { close(): void }[] = []
 after(() => open.forEach(h => h.close()))
@@ -31,12 +43,12 @@ async function hub(o: { store?: ReturnType<typeof openStore>; hookPerHour?: numb
   const lines: string[] = []
   const ledgers = openLedgers(mkdtempSync(`${tmpdir()}/kage-drill-`), undefined, l => lines.push(l))
   const events: string[] = []
-  const sch = scheduler({
+  const sch = scheduler({ hide: (s: string) => s,
     store, failed: () => {}, deliver: (key, task) => { if (brk.on) throw new Error('boom'); sent.push([key, task]); return 'sent' }, ready: () => 'ready', trusted: () => false,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: '/nowhere' },
     now: () => 0, soon: () => {},
   })
-  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), has: (s: string) => store.has(s) }
+  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), failed: () => {}, has: (s: string) => store.has(s) }
   const pings: string[] = []
   const port = o.hookPort ?? await freePort()
   const j = startJobEvents({
@@ -57,8 +69,7 @@ describe('event job drills', () => {
       const h = await hub({ posts })
       h.j.add('CTEST1:5.5', channelJob, 0)
       const unreadable: ChannelHistory = { newest: async () => '9.9', fetch: async () => { throw new Error('channel_not_found') } }
-      for (let i = 0; i < 2; i++) { h.j.channelGap(); await h.j.channelCatchUp(unreadable) }
-      await new Promise(r => setTimeout(r, 10))
+      for (let i = 0; i < 2; i++) { h.j.channelGap(); await catchUp(h, unreadable) }
       assert.deepEqual(h.pings.map(p => p.replace(/ .*/, '')), [posts ? 'I' : 'owner:'])
     }
   })
@@ -67,12 +78,12 @@ describe('event job drills', () => {
     const h = await hub()
     assert.equal(h.j.add('CTEST1:5.5', channelJob, 0), undefined)
     h.j.channelGap()
-    await h.j.channelCatchUp(history([post('1.1')]))
+    await catchUp(h, history([post('1.1')]))
     h.j.channelPost(post('2.2'))
     h.j.channelGap()
     h.j.channelCatchUp(history([post('1.1'), post('2.2'), post('3.3'), post('4.4')]))
     h.j.channelPost(post('4.4'))
-    await new Promise(r => setTimeout(r, 20))
+    await caughtUp(h.events, 2)
     h.tick('2026-11-03T10:00:00')
     assert.equal(h.sent.length, 1)
     const body = h.sent[0]![1].content
@@ -85,10 +96,9 @@ describe('event job drills', () => {
   test('a hub restart: watches come back from the store, a gap opens, and the catch-up wakes the job for posts missed while down', async () => {
     const first = await hub()
     first.j.add('CTEST1:5.5', channelJob, 0)
-    await first.j.channelCatchUp(history([post('1.1')]))
+    await catchUp(first, history([post('1.1')]))
     const second = await hub({ store: first.store })
-    second.j.channelCatchUp(history([post('1.1'), post('2.2')]))
-    await new Promise(r => setTimeout(r, 20))
+    await catchUp(second, history([post('1.1'), post('2.2')]))
     second.tick('2026-11-03T10:00:00')
     assert.equal(second.sent.length, 1)
     assert.match(second.sent[0]![1].content, /> alert 2\.2/)
@@ -135,7 +145,7 @@ describe('event job drills', () => {
     const h = await hub()
     h.j.add('CTEST1:5.5', channelJob, 0)
     h.j.add('CTEST1:5.5', hookJob, 0)
-    await h.j.channelCatchUp(history([post('1.1')]))
+    await catchUp(h, history([post('1.1')]))
     h.j.remove('CTEST1:5.5', 'c1')
     h.j.remove('CTEST1:5.5', 'h1')
     h.j.channelPost(post('2.2'))
@@ -153,7 +163,7 @@ describe('event job drills', () => {
   test('a post taken before a restart is held with the job and wakes it once after the restart', async () => {
     const first = await hub()
     first.j.add('CTEST1:5.5', channelJob, 0)
-    await first.j.channelCatchUp(history([post('1.1')]))
+    await catchUp(first, history([post('1.1')]))
     first.j.channelPost(post('2.2'))
     const second = await hub({ store: first.store })
     second.tick('2026-11-03T10:00:00')
@@ -169,7 +179,7 @@ describe('event job drills', () => {
   test('a throw in the tick keeps the posts, writes a row, and the next tick delivers them', async () => {
     const h = await hub()
     h.j.add('CTEST1:5.5', channelJob, 0)
-    await h.j.channelCatchUp(history([post('1.1')]))
+    await catchUp(h, history([post('1.1')]))
     h.j.channelPost(post('2.2'))
     h.brk.on = true
     h.tick('2026-11-03T10:00:00')

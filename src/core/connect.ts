@@ -1,10 +1,10 @@
 import type { Config, Secrets } from './config.ts'
 import type { Line } from './doctor.ts'
 import { smsProvider } from './sms.ts'
+import { CONNECTOR_NAMES, CONNECTORS, PORTS, type ConnectorName } from './connector-table.ts'
 
-export const PORTS = { voice: 8787, github: 8789, meeting: 8790, browser: 8791, sms: 8793, siri: 8794 } as const
-
-export type ConnectorName = 'github' | 'browser' | 'email' | 'voice' | 'siri' | 'whatsapp' | 'meeting' | 'sms' | 'slack' | 'google'
+export { PORTS }
+export type { ConnectorName }
 type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'trouble'; reason: string } | { state: 'waiting'; reason: string } | { state: 'unset'; missing: string[]; partial: boolean }
 type Trouble = Partial<Record<ConnectorName, string>>
 
@@ -65,18 +65,16 @@ const smsKeys = (sms: NonNullable<Config['connectors']>['sms'], secrets: Secrets
   ? [['connectors.sms.accountSid', sms?.accountSid], ['twilioAuthToken', secrets.twilioAuthToken]]
   : [['connectors.sms.telnyxPublicKey', sms?.telnyxPublicKey], ['telnyxApiKey', secrets.telnyxApiKey]]
 
-const WALKED: ConnectorName[] = ['github', 'browser']
-const SIGNED_IN: ConnectorName[] = ['slack', 'google']
-const DOCS: Record<ConnectorName, string> = { github: 'Voice and calls', browser: 'Voice and calls', email: 'Email', voice: 'Voice and calls', siri: 'Ask Kage from Siri', whatsapp: 'WhatsApp', meeting: 'Voice and calls', sms: 'SMS', slack: 'Slack and identity', google: 'Connect Google, GitHub and Slack from the app' }
 const and = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   if (s.state === 'on') return ''
   if (s.state === 'trouble' || s.state === 'waiting') return s.reason
   if (s.state === 'off') return `run kage connector on ${name} to turn it back on`
-  if (SIGNED_IN.includes(name)) return `connect it from the Kage app, or in docs/settings.md, "${DOCS[name]}"`
-  if (WALKED.includes(name)) return `run kage connector on ${name}`
-  return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${DOCS[name]}")`
+  const { setup, docs } = CONNECTORS[name]
+  if (setup === 'signed-in') return `connect it from the Kage app, or in docs/settings.md, "${docs}"`
+  if (setup === 'walked') return `run kage connector on ${name}`
+  return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${docs}")`
 }
 
 type KeyField = { key: string; label: string }
@@ -119,16 +117,10 @@ export function connectorRows(states: ReturnType<typeof connectorStates>, secret
 export const connectLines = (states: Record<ConnectorName, ConnectorState>) =>
   connectorRows(states).map(({ name, state, step }) => `${state.padEnd(7)}${name.padEnd(10)}${step}`.trimEnd())
 
-export const OFF_NOTES: Partial<Record<ConnectorName, string>> = {
-  browser: 'The extension stays in Chrome until you remove it at chrome://extensions.',
-  email: 'The SES receiving rule and the SQS queue stay in AWS until you delete them there.',
-  voice: 'Its public route stays open until you run kage tunnel on.',
-  siri: 'Its tailnet route stays open until you run kage tunnel on. Your Shortcut keeps the token until you delete it.',
-  whatsapp: 'The WAHA bridge keeps running in Docker until you stop its container.',
-  sms: "The number keeps its webhook at your provider until you change it there.",
-  google: 'The grant stays in your Google account until you remove it at myaccount.google.com/permissions.',
-  github: 'The sign-in stays in your GitHub settings until you revoke it at github.com/settings/applications.',
-}
+export const OFF_NOTES: Partial<Record<ConnectorName, string>> = Object.fromEntries(CONNECTOR_NAMES.flatMap(name => {
+  const { offNote } = CONNECTORS[name]
+  return offNote ? [[name, offNote]] : []
+}))
 
 export const halfSetLines = (states: Record<ConnectorName, ConnectorState>): Line[] =>
   Object.entries(states).flatMap(([name, s]) => s.state === 'unset' && s.partial ? [{ kind: 'fail' as const, text: `${name} is half set up: ${connectorStep(name as ConnectorName, s)}`, app: { say: `${name} is half set up. Finish it in Connectors.` } }] : [])

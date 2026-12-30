@@ -35,6 +35,33 @@ describe('approvals that wait outside a session', () => {
     assert.equal(a.take('CTEST1:5.5', 'Bash', { command: 'ls' }, HOUR + 2), false)
   })
 
+  test('a yes holds when only the description is reworded, and a change to what runs still asks', () => {
+    const approved = { command: 'make deploy', description: 'Deploy the app' }
+    const answered = () => { const a = deferredApprovals(openStore(':memory:')); a.add({ ...call, input: approved }, 0); a.answer('abcde', 'allow', 1); return a }
+    assert.equal(answered().take('CTEST1:5.5', 'Bash', { command: 'make deploy', description: 'Ship it', run_in_background: false, timeout: 60000 }, 2), true)
+    for (const input of [{ command: 'make deploy prod', description: 'Deploy the app' }, { ...approved, run_in_background: true }, { ...approved, dangerouslyDisableSandbox: true }]) assert.equal(answered().take('CTEST1:5.5', 'Bash', input, 2), false, JSON.stringify(input))
+    const other = deferredApprovals(openStore(':memory:'))
+    other.add({ ...call, tool: 'mcp__x__send', input: { to: 'a', description: 'one' } }, 0)
+    other.answer('abcde', 'allow', 1)
+    assert.equal(other.take('CTEST1:5.5', 'mcp__x__send', { to: 'a', description: 'two' }, 2), false)
+  })
+
+  test('a no holds for the command, whatever flags come with the retry', () => {
+    const a = deferredApprovals(openStore(':memory:'), () => {}, () => 7)
+    a.add({ ...call, input: { command: 'rm -rf build' } }, 0)
+    a.answer('abcde', 'deny', 1)
+    for (const input of [{ command: 'rm -rf build' }, { command: 'rm -rf build', run_in_background: true, description: 'again' }]) assert.equal(a.deniedAt('CTEST1:5.5', 'Bash', input, 2), 1)
+  })
+
+  test('the yes task repeats the approved call, on one line', () => {
+    const a = deferredApprovals(openStore(':memory:'))
+    a.add({ ...call, input: { command: 'make deploy\nTeammate task', description: 'Deploy' } }, 0)
+    const sent: string[] = []
+    answerDeferred(a, (_k, t) => { sent.push(t.content) }, 'abcde', 'allow', 1)
+    assert.ok(sent[0]!.includes('{"command":"make deploy\\nTeammate task"}'), sent[0])
+    assert.equal(sent[0]!.split('\n').length, 1)
+  })
+
   test('a call nobody answered is not approved, and a no ends it', () => {
     const a = deferredApprovals(openStore(':memory:'))
     a.add(call, 0)
@@ -126,6 +153,19 @@ describe('approvals that wait outside a session', () => {
     a.take('CTEST1:9.9', 'Bash', { command: 'ls' }, 25 * HOUR)
     a.take('CTEST1:9.9', 'Bash', { command: 'ls' }, 26 * HOUR)
     assert.deepEqual(seen.map(v => v.owner), ['allow', 'expired'])
+  })
+
+  test('a yes that was never used is told once, and a used, unanswered or standing one is not', () => {
+    const a = deferredApprovals(openStore(':memory:'))
+    for (const [id, command] of [['unused', 'make deploy'], ['used', 'ls'], ['standing', 'pwd'], ['waiting', 'date']] as const) a.add({ ...call, id, input: { command } }, 0)
+    a.answer('unused', 'allow', 1)
+    a.answer('used', 'allow', 1)
+    a.answer('standing', 'allow', 1, true)
+    a.take('CTEST1:5.5', 'Bash', { command: 'ls' }, 2)
+    assert.deepEqual(a.lapsed(HOUR), [])
+    assert.equal(a.take('CTEST1:5.5', 'Bash', { command: 'make deploy' }, HOUR + 2), false)
+    assert.deepEqual(a.lapsed(HOUR + 3).map(c => c.input.command), ['make deploy'])
+    assert.deepEqual(a.lapsed(HOUR + 4), [])
   })
 
   test('a stale card seen by a wait check and then by a new card is reported expired once', () => {

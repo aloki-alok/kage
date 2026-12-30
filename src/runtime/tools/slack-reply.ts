@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
 import { appWaitingRow, askThread, openWaiting, optionsOf, ownerMayBeAsked, silenceLine } from '../../core/ledgers.ts'
+import { emailBody } from '../../core/email.ts'
+import { briefRefusal, readBrief, withBrief } from '../../core/ask-brief.ts'
 import { findSecret, layoutRefusal, secretRefusal } from '../../core/outbound.ts'
 import { oneLine } from '../../core/text.ts'
 import { savedReply } from '../../core/reply-patterns.ts'
@@ -8,8 +10,11 @@ import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import { pullLink } from '../../core/handled.ts'
 import { isLearnable, savedLine } from '../../core/trust.ts'
 import { trustVerdict, typedAsk } from './trust-ask.ts'
+import { ABOUTS } from '../../core/roundup.ts'
+import { keptForRoundup, ownerReplyTooLong } from './owner-reply.ts'
+import { isOffSlack, type OffSlack } from '../../core/conversations.ts'
 
-type ReplyArgs = { on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string }
+type ReplyArgs = { about?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string; brief?: unknown }
 
 const MARKS = { ack: '', question: 'scroll', answer: 'dagger_knife', done: 'crossed_swords' } as const
 const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once about this in this thread and they replied, so their messages since are the answer, or you asked three things here today. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting. For that step, say that nothing is done yet and ask for their yes in the reply itself: what it does, how much, on what, the cost and who pays. Tag the owner if the thread is not theirs.'
@@ -33,9 +38,14 @@ export function replyTool(c: ToolContext): KageTool {
       draft: s.optional().describe('With waiting_on "owner" on a teammate\'s question that needs the owner: the answer you would post in this thread for the owner, written as Kage, if they agree. The owner can post it with one word from their inbox. Plain text, with no mention, tag or masked link. Never a promise of a price, a date, a deploy or a decision.'),
       draft_like: s.optional().describe("With draft: the owner's words from owner-replies.md in your memory that the draft copies. The owner sees them under the draft."),
       options: z.array(z.string()).max(4).optional().describe('With waiting and waiting_on "owner": 2 to 4 short answers the owner can pick in the Kage app instead of typing. Each is one line under 80 characters, written as the words the owner would send. List the same answers in the message text for Slack readers.'),
+      brief: z.object({ about: s, now: s, pick: s }).partial().optional().describe('Needed with waiting and waiting_on "owner". Three plain lines, at most 240 characters each, for an owner who has just woken up and forgot this work. about: what the thing is and who it affects, from zero, with no PR number, job id, path or name only this thread uses. now: what happened and what is proven. pick: what you would do, why, and what happens if they wait.'),
       waits_on_pr: s.optional().describe('With waiting and waiting_on "owner", when the ask is done once one GitHub pull request is merged ("Merge the login fix?"): its full link. Kage then closes the ask by itself after the merge. Leave it out when the owner must still answer something after the merge.'),
       stops_job: s.optional().describe('With waiting and waiting_on "owner", when you ask whether to stop one scheduled job of this thread: its id. If the owner never answers, Kage pauses that job and tells them how to bring it back.'),
       on_issue: z.boolean().optional().describe('Only while a GitHub tag waits in this thread. true on the one reply that answers it: Kage also posts that reply on the public issue. false on any other reply that finishes something: it stays in Slack.'),
+      ...c.o.calm?.on() && {
+        about: z.enum(ABOUTS).optional().describe('Needed on every post of a scheduled run in the owner\'s DM. customers_hurt: something is broken for customers now, also when you phoned somebody about it. needs_owner: the owner must do something now. asked_for: this very post is what they asked to get at this time (a lesson, a reminder). These three post at once. news: something changed and nobody has to act now, such as a daily report with a change in it, a number that moved, or trouble you can fix yourself. all_fine: a check that passed or a report with nothing to act on. These two wait for the daily roundup.'),
+        detail: z.boolean().optional().describe('In the owner\'s DM: true only when the owner\'s own message asked for the detail, a list, a draft or a document. Without it a reply there is about 40 words, and one over 60 is not sent.'),
+      },
       wide: z.boolean().optional().describe('true only for a log or code where wrapped lines are fine. Never for a table.'),
       tag_agent: z.boolean().optional().describe('On a task another agent posted: true only when that agent must read this post (the answer to its ask, or a question to it). An agent hears only posts that tag it, so acks, progress and thanks stay untagged.'),
       kind: s.optional().describe('With waiting and waiting_on owner, when a teammate\'s task needs the owner\'s yes: what kind of step it is (prod-read, site-read, repo-read, or one that always asks: ssm-relay, money, delete, send-outside, prod-deploy, prod-write, prod-shell, secret, product, owner-shell). With reach. Once the owner said yes to this kind and reach for that teammate, Kage does not ask again.'),
@@ -49,12 +59,18 @@ export function replyTool(c: ToolContext): KageTool {
       const toDm = a.private === true || a.channel === c.o.botDm()
       const noStop = stopRefusal(c, a)
       if (noStop) return { isError: true, text: noStop }
+      const noBrief = staysOnList(a) ? briefRefusal(a.brief) : undefined
+      if (noBrief) return { isError: true, text: noBrief }
       if (a.stops_job) sayWhatSilenceDoes(a)
       if (toDm && origin === 'mac') return appReply(c, a)
-      if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return keepPlainAsk(c, a, key)
+      if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return keptForRoundup(c, a) ?? keepPlainAsk(c, a, key)
       if (!a.private && !c.taskChannels.has(a.channel)) return { isError: true, text: 'refused: no task came from that channel; use private=true' }
       const refusal = replyRefusal(c, a, key, dmLinkHeld)
       if (refusal) return { isError: true, text: refusal }
+      const kept = toDm ? keptForRoundup(c, a) : undefined
+      if (kept) return kept
+      const long = toDm ? ownerReplyTooLong(c, a) : undefined
+      if (long) return { isError: true, text: long }
       return await offSlackReply(c, a, key) ?? await slackReply(c, a, key)
     },
   }
@@ -104,7 +120,7 @@ function issueRefusal(c: ToolContext, a: ReplyArgs) {
   return undefined
 }
 
-const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
+const OFF_SLACK_REPLIES: Record<OffSlack, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
   mac: (c, a) => appReply(c, a),
   voice(c, a) {
     if (a.private) return { isError: true, text: 'refused: a voice call has no private reply' }
@@ -126,6 +142,7 @@ const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: stri
   },
   email(c, a) {
     if (a.private) return undefined
+    if (!emailBody(a.text, '').trim()) return { isError: true, text: 'refused: the mail would be empty. Write the reply in the text' }
     if (c.o.send({ type: 'mail', text: a.text }) === false) return { isError: true, text: HUB_DOWN }
     return { text: 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it' }
   },
@@ -137,18 +154,24 @@ const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: stri
 }
 
 function offSlackReply(c: ToolContext, a: ReplyArgs, key: string) {
-  return Object.hasOwn(OFF_SLACK_REPLIES, a.channel) ? OFF_SLACK_REPLIES[a.channel]!(c, a, key) : undefined
+  return isOffSlack(a.channel) ? OFF_SLACK_REPLIES[a.channel]!(c, a, key) : undefined
 }
 
 function appReply(c: ToolContext, a: ReplyArgs): Result {
   const chat = c.o.turn?.().findLast(t => t.meta.channel === 'mac')?.meta.thread_ts ?? (a.channel === 'mac' ? a.thread_ts : undefined)
   const ask = ownerAsk(a)
+  if (chat) countAppPost(c, `mac:${chat}`)
   if (!chat || !ask) return { text: IN_APP }
   const key = askThread({ channel: 'mac', thread_ts: chat }, c.o.botDm())
   if (alreadyWaiting(c, key, ask)) return { text: IN_APP }
   for (const old of openWaiting(c.ledger('waiting')).filter(i => i.thread === key && i.app)) c.append('waiting', appWaitingRow('expired', key, old.what))
-  c.append('waiting', withPull(appWaitingRow('open', key, ask, offeredOptions(a)), a))
+  c.append('waiting', askRow(appWaitingRow('open', key, ask, offeredOptions(a)), a))
   return { text: IN_APP }
+}
+
+function countAppPost(c: ToolContext, key: string) {
+  const job = c.job()
+  c.append('posted', ['mac', String(Date.now() / 1000), 'app', key, ...job ? [job] : []])
 }
 
 const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?.trim() : undefined
@@ -158,10 +181,12 @@ function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
   if (!ask) {
     if (!c.o.tellOwner) return { isError: true, text: HUB_DOWN }
     c.o.tellOwner(a.text)
+    countAppPost(c, key)
     return { text: IN_APP }
   }
   if (!alreadyWaiting(c, key, ask) && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
-  if (!alreadyWaiting(c, key, ask)) c.append('waiting', withPull(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
+  if (!alreadyWaiting(c, key, ask)) c.append('waiting', askRow(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
+  countAppPost(c, key)
   return { text: IN_APP }
 }
 
@@ -171,6 +196,9 @@ function withOptions(cells: string[], offered: string[] | undefined): string[] {
   if (!offered) return cells
   return [...cells, ...Array<string>(Math.max(0, 10 - cells.length)).fill(''), JSON.stringify(offered)]
 }
+
+const staysOnList = (a: ReplyArgs) => Boolean(ownerAsk(a)) && (a.channel === 'mac' || a.private === true || !isOffSlack(a.channel))
+const askRow = (cells: string[], a: ReplyArgs) => withBrief(withPull(cells, a), readBrief(a.brief))
 
 const PULL_CELL = 12
 function withPull(cells: string[], a: ReplyArgs): string[] {
@@ -216,7 +244,7 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if (a.on_issue) c.o.send({ type: 'ghtag', text: a.text })
   if (ask && on === 'owner' && !alreadyWaiting(c, key, ask)) {
     const cells = ['open', key, c.links.get(key) ?? '', ask, ...typed ? [typed.kind, typed.reach, typed.who, verdict.would] : draft ? ['', '', '', ''] : [], ...draft ? [draft] : [], ...like ? [like] : []]
-    c.append('waiting', withPull(withOptions(cells, offeredOptions(a)), a))
+    c.append('waiting', askRow(withOptions(cells, offeredOptions(a)), a))
   }
   const unnamed = draft && a.draft_like && !like ? '. draft_like dropped: those are not words of a saved owner reply' : ''
   return { text: `sent via ${via} (${at}; pass these to edit_message or delete_message)${unnamed}` }

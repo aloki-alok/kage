@@ -260,3 +260,7 @@ test('every file on a message reaches the chat, up to the most a person can atta
   await askHub(t, 'tell', { tell: (_key, _text, _where, saved) => { got.push(saved ?? []); return { ok: true } } }, { ownerKey: KEY, key: 'dm', text: 'look', files: files.join(',') })
   assert.deepEqual(got, [files])
 })
+
+test('the health answer carries a usage limit pause, so the app can say it in the open chat', async t => {
+  assert.deepEqual(await askHub(t, 'health', { paused: () => ({ until: 9_000, held: 2 }) }), { type: 'health', lines: [], rows: [], paused: { until: 9_000, held: 2 } })
+})

@@ -25,6 +25,10 @@ export function ignoreRepeat<E extends { repeat: boolean, preventDefault: () => 
   }
 }
 
+export function unlessBusy<E extends { preventDefault: () => void }>(busy: boolean, handle: ((event: E) => void) | undefined): ((event: E) => void) | undefined {
+  return busy ? event => event.preventDefault() : handle
+}
+
 export function capAttachments<T>(have: readonly T[], incoming: readonly T[]): { files: T[], dropped: number, notice: string | undefined } {
   const room = Math.max(0, MAX_ATTACHMENTS - have.length)
   const taken = incoming.slice(0, room)
@@ -34,9 +38,13 @@ export function capAttachments<T>(have: readonly T[], incoming: readonly T[]): {
   return { files: [...have, ...taken], dropped, notice }
 }
 
-export function refuseOversized<T extends { name: string; size: number }>(files: readonly T[], most: number): { files: T[], notice: string | undefined } {
-  const over = files.filter(f => f.size > most)
-  const limit = `${Math.round(most / 1024 / 1024)} MB`
-  const notice = !over.length ? undefined : over.length === 1 ? `${over[0]!.name} is over the ${limit} limit, so it was not attached.` : `${over.length} files are over the ${limit} limit, so they were not attached.`
-  return { files: files.filter(f => f.size <= most), notice }
+function refusal(files: readonly { name: string }[], fault: string): string | undefined {
+  if (!files.length) return undefined
+  return files.length === 1 ? `${files[0]!.name} is ${fault}, so it was not attached.` : `${files.length} files are ${fault}, so they were not attached.`
+}
+
+export function refuseUnsendable<T extends { name: string; size: number }>(files: readonly T[], most: number): { files: T[], notice: string | undefined } {
+  const over = refusal(files.filter(f => f.size > most), `over the ${Math.round(most / 1024 / 1024)} MB limit`)
+  const empty = refusal(files.filter(f => f.size === 0), 'empty')
+  return { files: files.filter(f => f.size > 0 && f.size <= most), notice: [over, empty].filter(Boolean).join(' ') || undefined }
 }
