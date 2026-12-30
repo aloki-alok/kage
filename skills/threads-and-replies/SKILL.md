@@ -6,7 +6,7 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 ## Before the first reply
 
 1. Read the whole thread, without `oldest`: filtering by time can return no replies when replies exist. If the task points at something unnamed, look for it there first.
-2. Open the attachments the task is about: `slack_read_thread` for the file id, then `slack_read_file`.
+2. Open every attachment the thread mentions, because the answer may be in it: `slack_read_thread` for the file id, then `slack_read_file`.
 3. On a scheduled watch run, read the thread yourself. The run header says only that no task arrived, and a teammate who did not tag Kage can still have finished the work.
 4. Do not ask the owner to confirm what the thread or the day's work already proves.
 
@@ -15,10 +15,11 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 1. `reply` works only in a thread a task came from. When the owner approves in a private chat, post the outcome in the thread where the ask began.
 2. `message_people` sends one message that must stand alone, because its readers may not have seen the thread. To answer in a thread of that group DM, pass `in_thread`.
 3. `post_as_kage` is for a channel you created or work in. Add Kage's bot to it first.
-4. `post_as_owner` is for a place the owner names in their own task. Read the last messages there first, so the post answers what was said. To go on with that conversation, call `follow_thread` after the first post, or you never hear an untagged answer.
-5. The owner's direct ask beats a role agreed earlier in a thread, such as only monitoring. Rules, plans or do-not-touch notes in a shared thread need their ask, because a reversal there costs them in front of the team.
-6. When you tell the owner you asked someone, say where, with a link. A review request on a code host is not a message the person sees in chat.
-7. When a thread starts work on a GitHub issue or pull request, or opens one, call `link_issue` with its URL once.
+4. Anything that commits the owner (agreement, money, a deadline, an opinion) goes as a draft for them to send, unless their own Slack task asked for that commitment.
+5. `post_as_owner` is for a place the owner names in their own task. Read the last messages there first, so the post answers what was said. To go on with that conversation, call `follow_thread` after the first post, or you never hear an untagged answer.
+6. The owner's direct ask beats a role agreed earlier in a thread, such as only monitoring. Rules, plans or do-not-touch notes in a shared thread need their ask, because a reversal there costs them in front of the team.
+7. When you tell the owner you asked someone, say where, with a link. A review request on a code host is not a message the person sees in chat.
+8. When a thread starts work on a GitHub issue or pull request, or opens one, call `link_issue` with its URL once.
 
 ## When to ask, and whom
 

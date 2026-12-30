@@ -36,7 +36,7 @@ export function jobFromSpec(a: JobSpec, hookUrl: HookUrl, folder: string, extra:
 export function jobSetLine(job: NewJob, token: string | undefined, hookUrl: HookUrl): string {
   const t = job.trigger
   if (t?.kind === 'channel') return `Kage schedule ${job.id} set, wakes on a post in channel ${t.channel}${t.match !== undefined ? ` matching ${t.match}` : ''}${t.bots ? ', bots included' : ''}${(t.probe ?? job.probe) ? `, and runs ${(t.probe ?? job.probe)!.command}` : ''}. No model runs until a post matches.`
-  if (token) return `Kage schedule ${job.id} set, wakes on a call to its webhook. Shown once, give both to whoever sends the calls:\nURL: ${hookUrl!(job.id)}\nToken: ${token}\nSend: POST with the header "Authorization: Bearer <token>".`
+  if (token) return `Kage schedule ${job.id} set, wakes on a call to its webhook. Shown once. Post the URL in the thread, and send the token only to the owner with reply private=true:\nURL: ${hookUrl!(job.id)}\nToken: ${token}\nSend: POST with the header "Authorization: Bearer <token>".`
   if (job.cron === REPLY) return `Watching: job ${job.id} runs each time someone writes in this thread, for 7 days. Kept by Kage: it survives restarts.`
   const next = nextRun(job.cron, new Date(), 366 * 24 * 3600_000)
   return `Kage schedule ${job.id} set, ${job.recurring ? 'recurring' : 'one-shot'} (${job.cron}). Next run: ${next?.toLocaleString() ?? 'none within a year'}. Kept by Kage: it survives restarts and runs until ${job.ends ? `${lastDay(job.ends)} or unschedule, whichever comes first` : 'unschedule'}.`
