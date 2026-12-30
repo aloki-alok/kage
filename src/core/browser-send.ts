@@ -8,12 +8,13 @@ export type Draft = { field: string; text: string }
 const WORDS = String.raw`(send|resend|post|repost|publish|tweet|retweet|reply(?! all\b)|comment|schedule (send|post|tweet)|submit (reply|comment|review|answer|post|new issue)|add (a |single )?(comment|reply)|share (now|post)|(close|reopen) with comment|start a review|create (issue|pull request))`
 const STARTS = new RegExp(`^${WORDS}(?![\\p{L}\\p{N}_-])`, 'iu')
 const WHOLE = new RegExp(`^${WORDS}( (now|all|reply|message|email|comment|post|invite))?( \\([^)]*\\))?$`, 'iu')
-const ASKS_FOR_A_CODE = /^send (me )?(a |an |the )?(otp|code|sms|(magic|login|sign[- ]?in|reset) link|(verification|security|login) (code|email|link))( (via|by) (sms|whatsapp|email))?$/i
+const ASKS_FOR_A_CODE = /^send (me )?(a |an |the )?(otp|code|(magic|login|sign[- ]?in|reset) link|(verification|security|login) (code|email|link))( (via|by) (sms|whatsapp|email))?$/i
 const OPENS_A_BOX = /^(reply|comment|add (a )?(comment|reply))$/i
 const SEARCH_LIKE = /^(search|find|filter|look ?up|address|url|go to|jump to|to\b|cc\b|bcc\b|recipients?|username|email address|sign in)/i
 const FORM_FIELD = /^(enter )?(your )?(email|e-mail|phone( number)?|mobile( number)?|(full |first |last |user )?name|code|city|subject|title|rename|quick (open|search)|type to search|new folder name|where to\??)\s*[*:?]?$/i
 const PRESSABLE = /^(button|link|menuitem|element)$/
 const TEXT_BOX = /^(textbox|combobox|element)$/
+const VALUE_CUT = 500
 export const FIELDS = /^(textbox|combobox|searchbox|element)$/
 
 const namesOf = (name: string) => {
@@ -22,7 +23,8 @@ const namesOf = (name: string) => {
 }
 const labelOf = (name: string, value?: string) => {
   const own = namesOf(name)
-  return own.length > 1 ? own[1]! : own[0] === value ? '' : own[0]!
+  const isItsText = own[0] === value || (!!value && value.length >= VALUE_CUT && own[0]!.startsWith(plainName(value)))
+  return own.length > 1 ? own[1]! : isItsText ? '' : own[0]!
 }
 const isMessageBox = (name: string, value?: string) => {
   const label = labelOf(name, value)

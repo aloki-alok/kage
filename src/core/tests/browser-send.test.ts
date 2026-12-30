@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sendAct } from '../browser-send.ts'
+import { isSecret, onlyOpensABox, sendAct } from '../browser-send.ts'
 
 const click = { action: 'click', ref: 1 } as const
 const enter = { action: 'press', key: 'Enter' } as const
@@ -63,4 +63,26 @@ test('Enter in a sign-in or plain form field is not a send, and a message box st
   for (const n of ['Message #password-resets', 'Reply to Title', 'Message Subject Matter Experts', 'Add a code review comment', 'Write an email', 'Email Sam a message'])
     assert.equal(sendAct(enter, el(n, 'textbox'), typed), true, n)
   assert.equal(sendAct(click, el('Submit'), [{ field: 'Email', text: 'a@b.example' }]), false)
+})
+
+test('texting a message is a send, asking for a code by text is not', () => {
+  for (const n of ['Send SMS', 'Send an SMS']) assert.equal(sendAct(click, el(n)), true, n)
+  assert.equal(sendAct(click, el('Send code via SMS')), false)
+})
+
+test('a long message in a box with no label is not read as the name of the box', () => {
+  for (const start of ['To all of you, ', 'Your password policy, ', 'Search teams, ']) {
+    const body = start + 'x'.repeat(600)
+    const box = { ...el(body, 'textbox', body.slice(0, 500)), ref: 2 }
+    assert.equal(onlyOpensABox(el('Reply'), [], [box]), false, start)
+    assert.equal(sendAct(enter, box), true, start)
+    assert.equal(isSecret(box), false, start)
+  }
+  assert.equal(isSecret(el('Password', 'textbox', 'P')), true)
+})
+
+test('a password or recovery phrase is secret in the common languages too', () => {
+  for (const n of ['Recovery phrase', 'Seed phrase', 'Contraseña', 'Mot de passe', 'Passwort', 'Senha', 'पासवर्ड', 'パスワード', '密码'])
+    assert.equal(isSecret(el(n, 'textbox', 'x')), true, n)
+  for (const n of ['Phrase of the day', 'Nombre', 'Message']) assert.equal(isSecret(el(n, 'textbox', 'x')), false, n)
 })
