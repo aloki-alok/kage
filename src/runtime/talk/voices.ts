@@ -95,12 +95,12 @@ function whyChanged(was: string, voice: string, pick: VoicePick) {
 
 export function voiceTold(log: TalkNote) {
   let last = '', host: string | undefined
-  return (voice: string, pick: VoicePick, changed: Note = unheard) => {
+  return (voice: string, pick: VoicePick, changed: Note | undefined) => {
     const was = host === pick.host ? last : '', same = voice === last
     last = voice
     host = pick.host
     if (!same) log('voice', { voice })
     const why = voice === was ? undefined : whyChanged(was, voice, pick)
-    if (why) changed(why)
+    if (why) changed?.(why)
   }
 }
