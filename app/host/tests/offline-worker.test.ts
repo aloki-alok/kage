@@ -83,11 +83,13 @@ test('a page that is not Kage, such as a hotel sign-in, is never kept', async ()
   assert.deepEqual([...files.keys()], []);
 });
 
-test('a tap on a notification brings the open page forward on its chat, or opens Kage when no page is open', async () => {
+test('a tap on a notification opens its chat, on the page that is open or on a new one', async () => {
   const did: unknown[] = [], opened: string[] = [];
   const page = { focus: async () => { did.push('focus'); }, postMessage: (m: { openChat?: string }) => { did.push(m.openChat); } };
   await worker(serving('a'), [page], opened).tap('mac:test');
   assert.deepEqual([did, opened], [['focus', 'mac:test'], []]);
-  await worker(serving('a'), [], opened).tap('mac:test');
-  assert.deepEqual(opened, ['/']);
+  await worker(serving('a'), [], opened).tap('C0TEST1:1.1&x=y');
+  assert.equal(new URL(opened[0]!, HOME).searchParams.get('tapped'), 'C0TEST1:1.1&x=y');
+  await worker(serving('a'), [], opened).tap();
+  assert.equal(opened[1], '/');
 });

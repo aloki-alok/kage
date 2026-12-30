@@ -102,3 +102,18 @@ test('where the page has a service worker, the notification goes through it, bec
   try { assert.equal(await testNotify(), true); } finally { if (had) Object.defineProperty(globalThis, 'navigator', had); }
   assert.deepEqual(shown, [['Test from Kage', { body: 'Kage tells you like this when it needs you.', tag: 'kage', silent: true, data: { open: undefined } }]]);
 });
+
+test('a page opened by a tapped notification names its chat until that chat is open, and a reload does not open it again', async () => {
+  const { notificationChat } = await import('../alerts.ts');
+  const page = { href: 'https://mac.example/?tapped=C0TEST1%3A1.1&open=chat%3Adm' };
+  Object.assign(globalThis, {
+    window: {}, location: page,
+    history: { state: { kagePhone: 1 }, replaceState: (state: unknown, _: string, path: string) => { assert.deepEqual(state, { kagePhone: 1 }); page.href = `https://mac.example${path}`; } },
+  });
+  assert.equal(await notificationChat(), 'C0TEST1:1.1');
+  assert.equal(page.href, 'https://mac.example/?open=chat%3Adm');
+  assert.equal(await notificationChat(), 'C0TEST1:1.1');
+  assert.equal(await notificationChat('mac:other'), 'C0TEST1:1.1');
+  assert.equal(await notificationChat('C0TEST1:1.1'), undefined);
+  assert.equal(await notificationChat(), undefined);
+});
