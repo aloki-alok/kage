@@ -1,4 +1,4 @@
-import { TALK_FOLDER, TALK_HOST, TALK_LANGUAGE, TALK_VOICES } from './talk-options.ts'
+import { TALK_FOLDER, TALK_HOST, TALK_LANGUAGE, TALK_VOICES, RETIRED_VOICES } from './talk-options.ts'
 import { z } from 'zod'
 import { validName } from './gate.ts'
 import { appEntry, validUserId, type Entry } from './registry.ts'
@@ -26,10 +26,10 @@ const teammatesFrom = (p: Parts): Teammate[] | undefined => {
   const all = [...(p.user ?? []).map(user => ({ user, ...(p.trusted?.includes(user) && { trusted: true as const }) })), ...(p.email ?? []).map(email => ({ email }))]
   return all.length ? all : undefined
 }
-const withoutTalkSpeed = (talk: unknown) => {
+const withoutOldTalk = (talk: unknown) => {
   if (typeof talk !== 'object' || talk === null || Array.isArray(talk)) return talk
-  const { speed: _speed, fastModel: _fastModel, ...kept } = talk as Record<string, unknown>
-  return kept
+  const { speed: _speed, fastModel: _fastModel, voice, ...kept } = talk as Record<string, unknown>
+  return { ...kept, ...voice !== undefined && !RETIRED_VOICES.includes(voice) && { voice } }
 }
 
 export const Config = z.strictObject({
@@ -62,7 +62,7 @@ export const Config = z.strictObject({
   telemetry: z.strictObject({ on: yes, endpoint: text }).optional(),
   screen: z.strictObject({ shotLongSide: count, lookElements: count }).optional(),
   app: z.strictObject({ port: count, notifications: yes }).optional(),
-  talk: z.preprocess(withoutTalkSpeed, z.strictObject({ on: yes, voice: z.enum(TALK_VOICES).optional(), host: z.string().regex(TALK_HOST).nullable().optional(), folder: z.string().regex(TALK_FOLDER).optional(), language: z.string().regex(TALK_LANGUAGE).optional(), model: text, perHour: count, keepWarm: count })).optional(),
+  talk: z.preprocess(withoutOldTalk, z.strictObject({ on: yes, voice: z.enum(TALK_VOICES).optional(), host: z.string().regex(TALK_HOST).nullable().optional(), folder: z.string().regex(TALK_FOLDER).optional(), language: z.string().regex(TALK_LANGUAGE).optional(), model: text, perHour: count, keepWarm: count })).optional(),
   top: z.strictObject({ threadCostBar: money }).optional(), trust: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional(), steps: z.enum(['off', 'shadow', 'on']).optional() }).optional(),
   slack: z.strictObject({ transport: z.enum(['auto', 'socket', 'http']).optional(), publicUrl: z.string().regex(/^https:\/\/\S+$/).nullable().optional() }).optional(),
   tunnel: z.strictObject({ provider: z.enum(['tailscale', 'off']).optional(), targets: strings }).optional(),

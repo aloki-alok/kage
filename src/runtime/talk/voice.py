@@ -7,7 +7,7 @@ import torch
 from faster_qwen3_tts import FasterQwen3TTS
 
 PORT = 8801
-SPEAKERS = {"aiden", "ryan", "eric", "dylan", "uncle_fu", "vivian", "serena", "sohee", "ono_anna"}
+SPEAKERS = {"aiden", "ryan", "eric", "uncle_fu", "vivian", "serena", "ono_anna"}
 LANGUAGES = {"English", "Chinese", "German", "Italian", "Portuguese", "Spanish", "Japanese", "Korean", "French", "Russian"}
 MAX_TEXT = 1200
 

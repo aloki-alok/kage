@@ -15,8 +15,8 @@ export type TalkSettings = SettingsView['talk'];
 export type ChangeTalk = (patch: SettingsPatch, next: Partial<TalkSettings>) => void;
 export const talkChanger = (change: SettingsState['change']): ChangeTalk => (patch, next) => void change(patch, v => ({ ...v, talk: { ...v.talk, ...next } }));
 
-const NAMES: Record<TalkVoice, string> = { mac: 'Mac', aiden: 'Aiden', ryan: 'Ryan', eric: 'Eric', dylan: 'Dylan', uncle_fu: 'Uncle Fu', vivian: 'Vivian', serena: 'Serena', sohee: 'Sohee', ono_anna: 'Ono Anna' };
-const SOUND: Record<Exclude<TalkVoice, 'mac'>, string> = { aiden: 'Sunny American man', ryan: 'Lively man with rhythm, English', eric: 'Lively man from Chengdu', dylan: 'Young man from Beijing', uncle_fu: 'Seasoned, mellow Chinese man', vivian: 'Bright young Chinese woman', serena: 'Warm, gentle Chinese woman', sohee: 'Warm Korean woman', ono_anna: 'Playful Japanese woman' };
+const NAMES: Record<TalkVoice, string> = { mac: 'Mac', aiden: 'Aiden', ryan: 'Ryan', eric: 'Eric', uncle_fu: 'Uncle Fu', vivian: 'Vivian', serena: 'Serena', ono_anna: 'Ono Anna' };
+const SOUND: Record<Exclude<TalkVoice, 'mac'>, string> = { aiden: 'Sunny American man', ryan: 'Lively man with rhythm, English', eric: 'Lively man from Chengdu', uncle_fu: 'Seasoned, mellow Chinese man', vivian: 'Bright young Chinese woman', serena: 'Warm, gentle Chinese woman', ono_anna: 'Playful Japanese woman' };
 const madeOn = (host: string) => host ? `made on ${host}` : 'needs a voice computer';
 const fromOf = (voice: TalkVoice, host: string) => voice === 'mac' ? `Supertonic, a small voice model that runs on ${there('this Mac')}, or Apple's voice when it cannot.` : `${SOUND[voice]}. Qwen3-TTS by Alibaba, ${madeOn(host)}.`;
 const voicesOn = (host: string) => TALK_VOICES.map(value => ({ value, label: NAMES[value], from: fromOf(value, host) }));
