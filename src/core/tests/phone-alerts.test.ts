@@ -107,12 +107,19 @@ test('work that ended while nobody looked, such as with phones off, is old news'
   assert.deepEqual(after(24 * 3600, { threads: [chat('quiet', { replyAt: 90 })] }), [])
 })
 
-test('a turn that leaves work running in the background, or a session that was closed, has not finished', () => {
+test('an answer reaches the phone while other work still runs, and so does the word that comes when that work ends', () => {
+  const after = watch(), told = ['Kage finished a task -> mac:1']
+  after(10, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(after(60, { threads: [chat('watching', { replyAt: 60 })] }), told)
+  assert.deepEqual(after(60, { threads: [chat('watching', { replyAt: 60 })] }), [])
+  assert.deepEqual(after(10, { threads: [chat('working', { replyAt: 60 })] }), [])
+  assert.deepEqual(after(10, { threads: [chat('quiet', { replyAt: 150 })] }), told)
+})
+
+test('a turn that only started background work, or a session that was closed, says nothing', () => {
   const after = watch()
   after(10, { threads: [chat('working', { replyAt: 5 })] })
-  assert.deepEqual(after(60, { threads: [chat('watching', { replyAt: 60 })] }), [])
-  assert.deepEqual(after(60, { threads: [chat('quiet', { replyAt: 120 })] }), ['Kage finished a task -> mac:1'])
-  after(10, { threads: [chat('working', { replyAt: 120 })] })
+  assert.deepEqual(after(60, { threads: [chat('watching', { replyAt: 5 })] }), [])
   assert.deepEqual(after(60, { threads: [chat('closed', { replyAt: 180 })] }), [])
 })
 

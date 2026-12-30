@@ -259,3 +259,28 @@ test('a real alert never follows a redirect, and never waits without end', async
   assert.equal(asked[0]!.redirect, 'error')
   assert.ok(asked[0]!.signal)
 })
+
+test('an alert that waits to go out again survives one look that missed its card', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  s.answers['one'] = 503
+  await s.later(10)
+  await s.later(30)
+  s.answers['one'] = 201
+  s.hub.cards = []
+  await s.later(10)
+  s.hub.cards = [card]
+  await s.later(10)
+  await s.later(30)
+  assert.equal(s.sent.length, 2)
+})
+
+test('a phone can be removed while its address cannot be read', t => {
+  const s = setup(t), file = join(s.dir, 'phone-alerts.json')
+  s.push.join('p1', address('one'))
+  chmodSync(file, 0)
+  assert.doesNotThrow(() => s.make().leave('p1'))
+  chmodSync(file, 0o600)
+})
