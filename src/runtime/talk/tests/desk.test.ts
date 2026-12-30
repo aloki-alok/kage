@@ -105,17 +105,17 @@ test('a result found just before Kage stops answering is still told once it answ
   assert.deepEqual((await desk.news(soon()))?.texts, ['THE RESULT'])
 })
 
-test('another session that finishes or needs an answer is told once, and one that only starts work is not', async () => {
+test('another session is told once when it needs an answer, and stays unsaid when it only starts or ends work', async () => {
   const h = hub({ dm: { session: 's1', entries: [] } })
   h.state.states = { 'mac:a': 'working', 'mac:b': 'closed' }
   const desk = await openDesk(h.ask, 'dm', 1, 1)
   h.state.states = { 'mac:a': 'closed', 'mac:b': 'working' }
-  const got = await desk.news(soon())
-  assert.equal(got?.moved?.length, 1)
-  assert.match(got!.moved![0]!, /mac:a.*idle/)
   assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
   h.state.states = { 'mac:a': 'closed', 'mac:b': 'asking' }
-  assert.match((await desk.news(soon()))!.moved![0]!, /mac:b.*waiting for their answer/)
+  const got = await desk.news(soon())
+  assert.equal(got?.moved?.length, 1)
+  assert.match(got!.moved![0]!, /mac:b.*waiting for their answer/)
+  assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
 })
 
 test('a chat the talk already follows is never told twice', async () => {
@@ -126,15 +126,15 @@ test('a chat the talk already follows is never told twice', async () => {
   assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
 })
 
-test('the talk opens with what waits for the owner, and a list that fails to load does not stop it', async () => {
+test('the talk opens knowing what waits for the owner and how long ago each was asked, and a list that fails to load does not stop it', async () => {
   const h = hub({ dm: { session: 's1', entries: [] } })
   h.state.cards = [{ id: 'c', key: 'mac:x', title: 'Delete the branch', at: 5 }]
   const ask = async (question: object) => {
     const { type } = question as { type: string }
     if (type === 'connectors') throw new Error('not now')
-    return type === 'waiting' ? { rows: [{ thread: 'C1:1', what: 'Merge it?', place: '#eng', when: '' }] } as never : h.ask(question)
+    return type === 'waiting' ? { rows: [{ thread: 'C1:1', what: 'Merge it?', place: '#eng', when: new Date(Date.now() - 3 * 86_400_000 - 60_000).toISOString() }, { thread: 'C1:2', what: 'Undated?', place: '#eng', when: '' }] } as never : h.ask(question)
   }
-  assert.deepEqual((await openDesk(ask, 'dm', 1)).open, { waiting: ['Merge it? (in #eng)'], cards: ['Delete the branch'], reaches: [] })
+  assert.deepEqual((await openDesk(ask, 'dm', 1)).open, { waiting: ['Merge it? (in #eng, asked 3d ago)', 'Undated? (in #eng)'], cards: ['Delete the branch'], reaches: [] })
 })
 
 test('a task for a session that is open in a terminal says it has to wait', async () => {

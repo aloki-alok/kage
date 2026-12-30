@@ -140,6 +140,7 @@ test('the talk opens knowing what waits for the owner and what Kage can reach, a
   assert.match(said, /Merge the billing fix/)
   assert.match(said, /never a request/)
   assert.match(said, /gmail, slack/)
+  assert.match(said, /Do not bring any of it up yourself/)
   assert.doesNotMatch(said, /<task>/)
   assert.doesNotMatch(greeting([], { waiting: [], cards: [], reaches: [] }), /waits for them|can reach/)
 })

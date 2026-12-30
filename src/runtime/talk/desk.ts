@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isSlackThreadKey } from '../../core/conversations.ts'
 import type { AppCard, ChatEntry } from '../../core/app-contract.ts'
+import { ago } from '../../core/board.ts'
 import { finished, sessionLine, spokenTask, talkSessions, type SessionLine, type SessionRow, type TalkOpen } from '../../core/talk.ts'
 
 export type AskHub = <T>(question: object) => Promise<T & { refused?: string }>
@@ -17,7 +18,6 @@ export type Desk = {
 
 const endedWait = (e: Error) => { if (e.name !== 'AbortError') throw e }
 const BUSY = new Set(['asking', 'working', 'starting', 'queued', 'held'])
-const RUNNING = new Set(['working', 'starting', 'queued', 'asking'])
 const SESSIONS_EVERY_MS = 15_000
 const PROGRESS = { firstMs: 8_000, againMs: 40_000 }
 const STEPS_TOLD = 3
@@ -102,12 +102,18 @@ function watched(ask: AskHub, key: string, o: { since: number; session?: string;
   }
 }
 
+type Waits = { what: string; place?: string; when?: string }
+function waitingLine({ what, place, when }: Waits): string {
+  const asked = Date.parse(when ?? ''), facts = [place && `in ${place}`, !Number.isNaN(asked) && `asked ${ago(Date.now() - asked)} ago`].filter(Boolean)
+  return facts.length ? `${what} (${facts.join(', ')})` : what
+}
+
 async function whatIsOpen(ask: AskHub): Promise<TalkOpen> {
   const rows = async <T>(type: string) => (await ask<{ rows?: T[] }>({ type })).rows ?? []
-  const [waiting, cards, connectors] = await Promise.allSettled([rows<{ what: string; place?: string; when?: string }>('waiting'), rows<AppCard>('cards'), rows<{ name: string; state: string }>('connectors')])
+  const [waiting, cards, connectors] = await Promise.allSettled([rows<Waits>('waiting'), rows<AppCard>('cards'), rows<{ name: string; state: string }>('connectors')])
   const got = <T>(list: PromiseSettledResult<T[]>) => list.status === 'fulfilled' ? list.value : []
   return {
-    waiting: got(waiting).toSorted((a, b) => (b.when ?? '').localeCompare(a.when ?? '')).map(w => w.place ? `${w.what} (in ${w.place})` : w.what),
+    waiting: got(waiting).toSorted((a, b) => (b.when ?? '').localeCompare(a.when ?? '')).map(waitingLine),
     cards: got(cards).map(c => c.title),
     reaches: got(connectors).filter(c => c.state === 'on').map(c => c.name),
   }
@@ -124,7 +130,7 @@ async function openSessions(ask: AskHub, o: { here: () => string; everyMs: numbe
     list = talkSessions(rows, readAt)
     for (const s of list) {
       const now = rows.find(r => r.key === s.key)?.state ?? '', before = states.get(s.key)
-      if (before !== undefined && before !== now && (now === 'asking' || (RUNNING.has(before) && !BUSY.has(now)))) moved.set(s.key, sessionLine({ ...s, here: false }))
+      if (before !== undefined && before !== now && now === 'asking') moved.set(s.key, sessionLine({ ...s, here: false }))
       states.set(s.key, now)
     }
     for (const s of list) if (!numbers.has(s.key)) numbers.set(s.key, numbers.size + 1)

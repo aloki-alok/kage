@@ -13,10 +13,13 @@ Click a button on the bar, or say it.
 | To | Click | Or say |
 |---|---|---|
 | End the talk | The red button | "Hang up" or "goodbye" |
+| Make Kage stop talking, and keep it listening | | "Be quiet for a while" |
 | Turn your microphone off | The microphone | "Mute me" |
 | Turn it back on | The microphone | Only by click, because Kage cannot hear you |
 | Speak faster or slower | The two sliders, then **Speaking speed** | "Speak faster" or "speak slower" |
 | Read the whole talk | The speech bubble | |
+
+While Kage is quiet, it keeps working and holds its results. Speak to it, and it tells you what came in.
 
 The two sliders open a small panel on the call with the speaking speed and the voices. **All voice settings** there opens **Settings > Voice**, and the talk goes on. In Settings you also pick the language and turn the sound effects off. Press play on a voice to hear it. The first talk in a new language downloads it from Apple, which can take a few minutes. `~/.config/kage/app.log` keeps one line of totals for each talk.
 

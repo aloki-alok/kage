@@ -12,7 +12,7 @@ export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<s
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string | undefined; turn: Turn }
 
-const LEAVING_WAIT_MS = 1_000
+const SILENT_WAIT_MS = 1_000
 const OPEN_AS_SAID = 'Open what I just asked for, on my computer.'
 const unlogged: TalkNote = () => {}
 const shownToCaller = () => undefined
@@ -60,10 +60,11 @@ function handing(o: Parts, over: AbortSignal, on: On) {
   return { state, hand, open }
 }
 
-type Taking = Pick<ReturnType<typeof handing>, 'hand' | 'open'> & Pick<Desk, 'learn'> & { note: TalkNote; turns: ReturnType<typeof cutTurns>; call: { leaving: boolean } }
+type Taking = Pick<ReturnType<typeof handing>, 'hand' | 'open'> & Pick<Desk, 'learn'> & { note: TalkNote; turns: ReturnType<typeof cutTurns>; call: { leaving: boolean; quiet: boolean } }
 function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
   function act(turn: Turn, what: TalkAct, tell: Tell) {
     turn.bye = call.leaving = what === 'hangup'
+    call.quiet = what === 'quiet'
     tell({ act: what })
   }
 
@@ -72,8 +73,17 @@ function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
     void learn(word).catch((e: Error) => note('not learned', { word, why: e.message }))
   }
 
-  return async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
-    if ('ignored' in part) { turns.ignored(turn); return tell(part) }
+  function answered(heard: string | undefined) {
+    turns.answers()
+    if (heard !== undefined) call.quiet = false
+  }
+
+  async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
+    if ('ignored' in part) {
+      turns.ignored(turn)
+      tell(part)
+      return call.quiet ? tell({ act: 'quiet' }) : undefined
+    }
     if (heard === undefined) return
     turns.answers()
     if ('act' in part) return act(turn, part.act, tell)
@@ -81,14 +91,15 @@ function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
     turn.acted = true
     return 'open' in part ? open(part.open, heard, tell) : hand(part, heard, tell)
   }
+  return { take, answered }
 }
 
 const tokens = (brain: Brain) => { const { read, wrote } = brain.used(); return read + wrote }
 
 function talker(o: Parts, over: AbortSignal, on: On) {
   let current: { stop: AbortController; done: Promise<void> } | undefined, replying: Promise<void> | undefined
-  const { state, hand, open } = handing(o, over, on), turns = cutTurns(), call = { leaving: false }
-  const take = tagTaker({ turns, hand, open, call, learn: o.desk.learn, note: on.note }), known = new Map<number, string>()
+  const { state, hand, open } = handing(o, over, on), turns = cutTurns(), call = { leaving: false, quiet: false }
+  const { take, answered } = tagTaker({ turns, hand, open, call, learn: o.desk.learn, note: on.note }), known = new Map<number, string>()
 
   async function answer(ask: Ask) {
     const { prompt, lines: sessions = [], tell, signal, turn } = ask
@@ -99,7 +110,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
       empty = false
       for (const s of sessions) known.set(s.n, s.text)
       if (!('say' in part)) { await take(part, ask); continue }
-      turns.answers()
+      answered(ask.heard)
       tell({ say: part.say, n: turn.said.push(part.say) - 1 })
       const error = await aloud(o.speak, { text: part.say, tell, signal })
       if (error && !toldError) { toldError = true; tell({ error }) }
@@ -133,7 +144,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
 
   return {
     busy: () => replying ?? current?.done,
-    leaving: () => call.leaving,
+    silent: () => call.leaving || call.quiet,
     unanswered: turns.unanswered,
     tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
     async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
@@ -183,10 +194,10 @@ export function talkLine(o: Parts, note = unlogged) {
       await talk.reply({ heard, cut, lines: o.desk.sessions(), tell, signal })
     },
     async news(tell: Tell, signal: AbortSignal, waitMs = 25_000) {
-      if (talk.leaving()) await sleep(Math.min(waitMs, LEAVING_WAIT_MS))
+      if (talk.silent()) await sleep(Math.min(waitMs, SILENT_WAIT_MS))
       if (!await box.arrived(AbortSignal.any([signal, over.signal]), waitMs)) return
       for (let wait = talk.busy() ?? hearing; wait && !signal.aborted; wait = talk.busy() ?? hearing) await wait
-      if (signal.aborted || over.signal.aborted || talk.leaving()) return
+      if (signal.aborted || over.signal.aborted || talk.silent()) return
       const got = box.take()
       if (!got) return
       note('news', got)

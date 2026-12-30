@@ -5,7 +5,7 @@ Status: Accepted
 ## Decision
 
 1. A talk is two parts. A quick talker, one Claude process with no tools, holds the conversation. Kage does the work in the chat that is open, in the same session as typed messages. When the owner names another open session, the task goes there. A Slack thread is never posted to: its work goes to its private chat. (`src/runtime/talk/brain.ts`, `src/runtime/talk/desk.ts`)
-2. Only a turn the owner spoke can hand over a task, end the talk, mute it or change its speed. When Kage reads out a result, a task or a control inside that text is ignored. (`src/runtime/talk/line.ts` `news`)
+2. Only a turn the owner spoke can hand over a task, end the talk, mute it, make Kage quiet or change its speed. When Kage reads out a result, a task or a control inside that text is ignored. (`src/runtime/talk/line.ts` `news`)
 3. An approval is answered on screen, never by voice. The talk says that a card is waiting.
 4. The talk runs in the app's own server, behind its signed session and its same-origin check, and it asks the hub the same questions the typed chat asks. (`src/runtime/app-bridge.ts`)
 5. Speech becomes text on the Mac. The voice is the Mac's own, or runs on a computer the owner reaches over ssh. No paid voice service is used.
@@ -13,6 +13,7 @@ Status: Accepted
 7. A task with no answer after 8 seconds tells which steps are finished. The chat's session can be busy long after the step the owner waits for.
 8. Each talk is written to a file only the owner can read, with the words, the tasks and the times. It is kept 30 days and never sent anywhere. (`src/runtime/talk/log.ts`)
 9. Words that are not for Kage get no answer. The talker judges this from the words, so a second person or a television stays unanswered, and anything that could be a request is answered. The talk remembers only the last answer such words cut off, for 30 seconds. A request that started nothing is asked again once in its exact words, and anything else is only finished aloud and starts nothing. Newer words from the owner always win. (`src/runtime/talk/cut-turns.ts`)
+10. Asked to be quiet, Kage keeps listening and holds every result until the owner speaks to it again. Words that are not for Kage do not end the quiet. Another session is mentioned unasked only when it needs an answer. (`src/runtime/talk/line.ts`, `src/runtime/talk/desk.ts`)
 
 ## Why
 
