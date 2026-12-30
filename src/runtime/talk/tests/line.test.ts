@@ -171,7 +171,7 @@ test('a yes to a question is heard when a result or other speech came in between
   const busy = setup({ mail: 'Shall I send it? ', finished: 'The build is green. ' }, { heard: 'check my mail', news: { texts: ['ok'], cards: [] } })
   await busy.line.turn(clip, '', busy.tell, quiet)
   Object.assign(busy.over, { full: true, heard: 'and the weather' })
-  await busy.line.turn(clip, '', busy.tell, quiet)
+  await assert.rejects(busy.line.turn(clip, '', busy.tell, quiet), /for one hour/)
   busy.over.full = false
   await busy.line.news(busy.tell, quiet)
   busy.over.heard = 'Yeah.'

@@ -4,7 +4,8 @@ type Kind = 'owner' | 'again' | 'news' | 'greeting'
 export type Turn = { kind: Kind; words?: string | undefined; asked: number; said: string[]; acted: boolean; bye: boolean; ended: boolean; failed: boolean; notes: string; openBefore: boolean; unanswered: boolean }
 
 const KEEP_MS = 30_000
-const leftAQuestion = (t: Turn | undefined) => !!t && (t.unanswered || t.said.some(asks))
+const stillOpen = (t: Turn) => t.unanswered || (t.failed && t.openBefore)
+const leftAQuestion = (t: Turn | undefined) => !!t && (stillOpen(t) || t.said.some(asks))
 const mayStart = (t: Turn): t is Turn & { words: string } => t.words !== undefined && !t.ended && !t.acted
 
 export function cutTurns(now = Date.now) {
@@ -26,7 +27,7 @@ export function cutTurns(now = Date.now) {
     begin,
     tellingNotAsking(cut: string): boolean {
       const said = last?.said ?? [], n = cut === '' ? NaN : Number(cut)
-      return said[n] !== undefined && !last!.unanswered && !said.slice(0, n + 1).some(asks)
+      return said[n] !== undefined && !stillOpen(last!) && !said.slice(0, n + 1).some(asks)
     },
     unanswered(words: string) { begin('owner', words).failed = true },
     heard(words: string, cut: string, taskNews: string): { prompt: string; notes: string } {
