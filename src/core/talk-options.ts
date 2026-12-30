@@ -1,5 +1,5 @@
-const HOST_VOICES = ['aiden', 'ryan', 'eric', 'uncle_fu', 'vivian', 'serena', 'ono_anna'] as const
-export const RETIRED_VOICES: readonly unknown[] = ['dylan', 'sohee']
+const HOST_VOICES = ['aiden', 'eric', 'vivian', 'serena'] as const
+export const RETIRED_VOICES: readonly unknown[] = ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna']
 export const TALK_VOICES = ['mac', ...HOST_VOICES] as const
 export type TalkVoice = (typeof TALK_VOICES)[number]
 export const TALK_LANGUAGE = /^[a-z]{2,3}([-_][A-Z]{2})?$/

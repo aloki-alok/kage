@@ -400,7 +400,7 @@ describe('a secrets.json from an older Kage', () => {
 })
 
 test('a saved voice that Kage no longer has falls back to the usual one, and a misspelled voice is still refused', () => {
-  for (const voice of ['dylan', 'sohee']) assert.deepEqual(Config.parse({ version: 1, talk: { voice, host: 'box' } }).talk, { host: 'box' })
+  for (const voice of ['dylan', 'sohee', 'ryan', 'uncle_fu', 'ono_anna']) assert.deepEqual(Config.parse({ version: 1, talk: { voice, host: 'box' } }).talk, { host: 'box' })
   assert.throws(() => Config.parse({ version: 1, talk: { voice: 'aidan' } }))
 })
 
