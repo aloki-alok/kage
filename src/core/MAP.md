@@ -40,6 +40,7 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `sessions.ts` | The dispatcher: one session per key, the slot limit, idle close, eviction, holds for `kage thread attach`. |
 | `secret-shapes.ts` | The one list of what a key, token or password looks like. `outbound.ts` refuses it in a post, `chat.ts` masks it in the app's chat reader, and `issue-report.ts` masks it in a report. |
 | `outbound.ts` | What may go out: no crowd pings, no secrets in a thread, Slack-sized parts, code blocks narrow enough for the thread panel, and a guard's SEND or HOLD on a message leaving as the owner. |
+| `take-turns.ts` | Runs work side by side up to a limit; the rest waits its turn. |
 | `tool-table.ts` | One row per Kage tool, with every rule that depends on its name: runs without a card, needs Slack, owner only, counts as a post, loads first, open to a kagelet, a caller, an agent or a guest. A new tool needs a row here and its answers in `src/runtime/tests/tool-answers.json`, or a check fails. |
 | `guards.ts` | Hook rules that need only the tool name and the sender: private sources, voice calls, agents' tasks (read and answer only), Slack posts only through Kage's tools. Where the two memory folders are. |
 | `ask-report.ts` | `kage trust asks`: the asks that reached the owner in 14 days, by teammate and kind, and how many came after a yes to the same thing. |

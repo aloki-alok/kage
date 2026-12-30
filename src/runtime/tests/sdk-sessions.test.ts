@@ -959,6 +959,7 @@ describe('Kage sessions on the Agent SDK', () => {
       const voice = await kageTools(t.sdk.runs[0]!), thread = await kageTools(t.sdk.runs[1]!), postless = await kageTools(draft.sdk.runs[0]!)
       assert.deepEqual(voice.filter(tool => tool._meta?.['anthropic/alwaysLoad'] === true).map(tool => tool.name), ['reply', 'slack_search', 'slack_read'])
       for (const name of ['slack_search', 'slack_read']) assert.equal(voice.find(tool => tool.name === name)?.annotations?.readOnlyHint, true)
+      assert.deepEqual(thread.filter(tool => tool.annotations?.readOnlyHint).map(tool => tool.name), ['slack_search', 'slack_read'])
       assert.deepEqual(thread.filter(tool => tool._meta?.['anthropic/alwaysLoad'] === true).map(tool => tool.name), ['reply'])
       assert.ok(!postless.some(tool => tool._meta?.['anthropic/alwaysLoad'] === true))
       assert.ok(['slack_search', 'slack_read'].every(name => thread.some(tool => tool.name === name)))

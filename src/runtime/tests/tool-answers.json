@@ -90,11 +90,11 @@
   {
     "tools": ["mcp__kage__db_read"],
     "answers": {
-      "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, named tools", "dream"],
-      "offered | refused: {voice call} | runs": ["voice"],
-      "offered | refused: {agent task} | runs": ["agent"],
-      "offered | refused: {guest task} | runs": ["guest"],
-      "offered | refused: {db_read not granted} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, all tools", "kagelet, handed work only"],
+      "offered, read only | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, named tools", "dream"],
+      "offered, read only | refused: {voice call} | runs": ["voice"],
+      "offered, read only | refused: {agent task} | runs": ["agent"],
+      "offered, read only | refused: {guest task} | runs": ["guest"],
+      "offered, read only | refused: {db_read not granted} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, all tools", "kagelet, handed work only"],
       "not offered | refused: {db_read not granted} | no card: {kagelet cannot approve}": ["kagelet's dream"],
       "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
       "{voice call}": ["pane, voice"],
@@ -452,7 +452,7 @@
   {
     "tools": ["mcp__kage__slack_read", "mcp__kage__slack_search"],
     "answers": {
-      "offered | let through | runs": ["owner", "owner's job", "dream"],
+      "offered, read only | let through | runs": ["owner", "owner's job", "dream"],
       "not offered | let through | runs": ["owner, no Slack", "trusted"],
       "offered, loaded first, read only | let through | runs": ["owner on a call"],
       "not offered | refused: {private data} | runs": ["teammate", "teammate's job"],

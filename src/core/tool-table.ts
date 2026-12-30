@@ -6,6 +6,7 @@ type ToolRule = {
   ownerOnly?: true
   posts?: true
   loadFirst?: 'where it may post' | 'on a call'
+  sideBySide?: true
   kagelet?: 'posts' | 'works'
   openTo?: readonly Extract<Sender, 'voice' | 'agent' | 'guest'>[]
   whereCarriedOn?: 'closed' | 'owner only'
@@ -23,8 +24,8 @@ const TOOLS = {
   post_as_kage: { card: true, needsSlack: true, posts: true },
   follow_thread: { card: false, needsSlack: true },
   take_over_chat: { card: false, posts: true },
-  slack_search: { card: false, needsSlack: true, ownerOnly: true, loadFirst: 'on a call' },
-  slack_read: { card: false, needsSlack: true, ownerOnly: true, loadFirst: 'on a call' },
+  slack_search: { card: false, needsSlack: true, ownerOnly: true, loadFirst: 'on a call', sideBySide: true },
+  slack_read: { card: false, needsSlack: true, ownerOnly: true, loadFirst: 'on a call', sideBySide: true },
   waiting: { card: true },
   mark_handled: { card: false },
   log_prod_write: { card: true },
@@ -67,7 +68,7 @@ const TOOLS = {
 
   app_look: { card: true },
   app_do: { card: true },
-  db_read: { card: false },
+  db_read: { card: false, sideBySide: true },
   phone: { card: false },
   sms_campaign: { card: true },
   meeting_join: { card: false },
