@@ -43,6 +43,7 @@ function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert[
 
 function stillOn(work: Work | undefined, thread: Thread, now: number): Work | undefined {
   if (BUSY.has(thread.state)) return work ?? { since: now, replyAt: thread.replyAt ?? 0 }
+  if (thread.failed && thread.state === 'watching') return undefined
   return work && COMES_BACK.has(thread.state) ? { ...work, replyAt: thread.replyAt ?? work.replyAt } : undefined
 }
 
