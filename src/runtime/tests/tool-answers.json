@@ -170,7 +170,7 @@
     }
   },
   {
-    "tools": ["mcp__kage__flag_knowledge", "mcp__kage__phone", "mcp__kage__report_issue"],
+    "tools": ["mcp__kage__flag_knowledge", "mcp__kage__phone", "mcp__kage__report_issue", "mcp__kage__thought"],
     "answers": {
       "offered | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job"],
       "offered | refused: {voice call} | runs": ["voice"],
