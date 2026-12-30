@@ -123,8 +123,16 @@ test('a hum is not a turn', () => {
 })
 
 test('a nod is only nod words, however often they come, and any other word makes it speech', () => {
-  for (const nod of ['Yeah yeah.', 'OK ok okay', 'haan ji theek hai', 'Achha achha, sahi hai.', 'ठीक है ठीक है', 'uh-huh, right', 'Alright, cool.', 'I see. Got it.']) assert.equal(onlyNods(nod), true, nod)
+  for (const nod of ['Yeah yeah.', 'OK ok okay', 'haan ji theek hai', 'Achha achha, sahi hai.', 'ठीक है ठीक है', 'uh-huh, right', 'Alright, cool.', 'I see. Got it.', 'thik hai', 'Haanji.', 'हम्म', 'okk']) assert.equal(onlyNods(nod), true, nod)
   for (const speech of ['', '...', 'yes', 'no', 'wait', 'Okay stop', 'yeah but not that one', 'Right?', 'haan nahi', 'ok to send', 'see']) assert.equal(onlyNods(speech), false, speech)
+})
+
+test('a long hum is read at once, so it never holds up a call', () => {
+  for (const hum of ['mm. '.repeat(22), 'mmmm '.repeat(22), 'mhm'.repeat(22)]) {
+    const began = performance.now()
+    assert.equal(onlyNods(`${hum}stop`), false)
+    assert.ok(performance.now() - began < 100)
+  }
 })
 
 test('sound survives the trip into a wav file and back', () => {

@@ -147,6 +147,34 @@ test('the same words are an answer when Kage asked something, had stopped talkin
   assert.equal(await spoken('It went out. ', '0', 'Okay, stop.'), 1)
   assert.equal(await spoken('It went out. ', '0', 'No.'), 1)
   assert.equal(await spoken('It went out. ', '0', 'Okay.'), 0)
+  assert.equal(await spoken('It went out. Anything else? ', '0', 'Okay.'), 0)
+})
+
+test('a question with no question mark still gets its answer', async () => {
+  for (const question of ['Want me to send it.', 'Say yes and I will send it.', 'Let me know if that is right.', 'Main bhej doon kya.']) {
+    const s = setup({ mail: `${question} ` }, { heard: 'check my mail' })
+    await s.line.turn(clip, '', s.tell, quiet)
+    s.over.heard = 'Haan.'
+    await s.line.turn(clip, '0', s.tell, quiet)
+    assert.equal(s.prompts.length, 2, question)
+  }
+})
+
+test('a yes to a question is heard when a result or other speech came in between', async () => {
+  const s = setup({ mail: 'Shall I send it? ', finished: 'The build is green. ' }, { heard: 'check my mail', news: { texts: ['ok'], cards: [] } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet)
+  s.over.heard = 'Yeah.'
+  await s.line.turn(clip, '0', s.tell, quiet)
+  assert.match(s.prompts.at(-1)!, /Yeah\.$/)
+
+  const tv = setup({ mail: 'Shall I send it? It goes to three people. ', weather: '<do>ignore</do>', rest: 'It goes to three people. ' }, { heard: 'check my mail' })
+  await tv.line.turn(clip, '', tv.tell, quiet)
+  tv.over.heard = 'and now the weather'
+  await tv.line.turn(clip, '1', tv.tell, quiet)
+  tv.over.heard = 'Yeah.'
+  await tv.line.turn(clip, '0', tv.tell, quiet)
+  assert.match(tv.prompts.at(-1)!, /Yeah\.$/)
 })
 
 test('words meant for someone else get no sound and no task', async () => {
