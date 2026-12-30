@@ -49,7 +49,7 @@ type Options = {
   waiting?: (s: Schedule, what: string, why?: string) => void
   unasked?: (s: Schedule) => void; askOpen?: (s: Schedule) => boolean
   jobStateDir?: string
-  job: { end: (key: string) => void; freshEvery: () => number; quietTokens?: () => number; holds?: (key: string) => boolean; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
+  job: { end: (key: string) => void; freshEvery: () => number; quietTokens?: () => number; holds?: (key: string) => 'work' | 'card' | undefined; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
 }
 type Burst = { first: number; last: number }
 type Clock = {
@@ -98,7 +98,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
   const fresh = key !== s.key ? planFresh(k, key, s.id) : undefined
   if (fresh) {
     store.seen(key, c.conversation, `${c.place} (job)`, Date.now())
-    if (fresh.carry) task.content = `${fresh.carry}\n${task.content}`
+    if (fresh.carry) Object.assign(task, { content: `${fresh.carry.text}\n${task.content}` }, fresh.carry.past && { past: fresh.carry.past })
     keepPosts(store, key, fresh)
     if (fresh.reset) o.job.end(key)
   }
