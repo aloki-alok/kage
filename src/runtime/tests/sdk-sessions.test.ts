@@ -957,6 +957,7 @@ describe('Kage sessions on the Agent SDK', () => {
     t.d.task('C0TEST1:5.5', t.task({ channel: 'C0TEST1' }), 0)
     try {
       const voice = await kageTools(t.sdk.runs[0]!), thread = await kageTools(t.sdk.runs[1]!), postless = await kageTools(draft.sdk.runs[0]!)
+      assert.deepEqual(t.sdk.runs.map(x => /owner voice call, slack_search and slack_read/.test(x.options.systemPrompt.append)), [true, false])
       assert.deepEqual(voice.filter(tool => tool._meta?.['anthropic/alwaysLoad'] === true).map(tool => tool.name), ['reply', 'slack_search', 'slack_read'])
       for (const name of ['slack_search', 'slack_read']) assert.equal(voice.find(tool => tool.name === name)?.annotations?.readOnlyHint, true)
       assert.deepEqual(thread.filter(tool => tool.annotations?.readOnlyHint).map(tool => tool.name), ['slack_search', 'slack_read'])
@@ -1028,7 +1029,9 @@ describe('Kage sessions on the Agent SDK', () => {
       assert.ok(o.mcpServers.kage)
       assert.ok(!(o.allowedTools ?? []).some((n: string) => n.startsWith('mcp__kage__')))
       assert.deepEqual(await o.canUseTool('mcp__kage__reply', { text: 'hi' }, { signal: new AbortController().signal }), { behavior: 'allow', updatedInput: { text: 'hi' } })
-      assert.deepEqual(o.systemPrompt, { type: 'preset', preset: 'claude_code' })
+      assert.deepEqual({ type: o.systemPrompt.type, preset: o.systemPrompt.preset }, { type: 'preset', preset: 'claude_code' })
+      assert.match(o.systemPrompt.append, /# Who is asking[\s\S]*# Doing the work[\s\S]*# Replying/, 'Claude Code cuts tool server instructions near 4,000 characters, so the rules ride in the system prompt')
+      assert.equal(t.servers.at(-1)!.instructions, undefined)
       assert.equal(o.env.KAGE_THREAD, undefined)
       assert.equal(o.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS, '1')
       assert.equal(o.cwd, '/home')
@@ -2448,7 +2451,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.match(one!, /owner: one[\s\S]*PROFILE-BLOCK/)
     assert.doesNotMatch(sam!, /PROFILE-BLOCK/)
     assert.match(two!, /owner: two[\s\S]*PROFILE-BLOCK/)
-    assert.doesNotMatch(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
+    assert.doesNotMatch(t.sdk.runs[0]!.options.systemPrompt.append, /PROFILE-BLOCK/)
     t.s.runner.stop('C1:5.5')
   })
 
