@@ -27,12 +27,16 @@ export type TalkEvent = { heard: string } | { news: true } | { say: string; n: n
 
 const SENTENCE_END = /[.!?।]["')\]]*\s+|[。！？]["'」』）]*\s*/
 const HUM = /^(m+h*m*|h+m+|mhm+|m+-?hm+|uh[ -]?huh|um+|uh+)$/i
+const NODS = String.raw`(?:m+h*m*|h+m+|mhm+|uh ?huh|ok(?:ay)?|yeah|yep|yup|ya|right|sure|cool|al ?right|got it|i see|haa?n|ji|acc?h+a+|th?ee?k hai|sahi(?: hai)?|हाँ|हां|जी|अच्छा|ठीक है|सही(?: है)?)`
+const ONLY_NODS = new RegExp(`^${NODS}(?: ${NODS})*$`, 'iu')
 const TAG = /<(task|do|open|learn)(?:\s+to=["']?(\d{1,3})["']?)?\s*>/
 const RECENT = 6
 const RECENT_CHARS = 400
 const NEWS_CHARS = 4000
 
 export const onlyHum = (heard: string) => HUM.test(heard.replace(/[.,!?…]/g, '').trim())
+export const onlyNods = (heard: string) => ONLY_NODS.test(heard.replaceAll('-', '').replace(/[.,!…।\s]+/g, ' ').trim())
+export const asks = (sentence: string) => /[?？]/.test(sentence)
 
 function* sentencesIn(text: string, whole: boolean): Generator<string, string> {
   let rest = text

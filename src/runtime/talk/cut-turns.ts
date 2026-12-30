@@ -1,4 +1,4 @@
-import { askAgain, cutNote, sayTheRest, TASK_CUT_NOTE } from '../../core/talk.ts'
+import { askAgain, asks, cutNote, sayTheRest, TASK_CUT_NOTE } from '../../core/talk.ts'
 
 type Kind = 'owner' | 'again' | 'news' | 'greeting'
 export type Turn = { kind: Kind; words?: string | undefined; asked: number; said: string[]; acted: boolean; bye: boolean; ended: boolean; failed: boolean; notes: string }
@@ -22,6 +22,10 @@ export function cutTurns(now = Date.now) {
 
   return {
     begin,
+    tellingNotAsking(cut: string): boolean {
+      const said = last?.said ?? [], n = cut === '' ? NaN : Number(cut)
+      return said[n] !== undefined && !said.slice(0, n + 1).some(asks)
+    },
     unanswered(words: string) { begin('owner', words).failed = true },
     heard(words: string, cut: string, taskNews: string): { prompt: string; notes: string } {
       const notes = `${kept}${taskNews}`, before = last
