@@ -86,9 +86,22 @@ export async function openNotificationSettings() {
   }
 }
 
+let tapped: string | undefined;
+
+function tappedInBrowser(opened?: string) {
+  const url = new URL(location.href), arrived = url.searchParams.get('tapped');
+  if (arrived) {
+    tapped = arrived;
+    url.searchParams.delete('tapped');
+    history.replaceState(history.state, '', `${url.pathname}${url.search}`);
+  }
+  if (opened !== undefined && opened === tapped) tapped = undefined;
+  return tapped;
+}
+
 export async function notificationChat(opened?: string) {
   const invoke = tauriInvoke();
-  if (!invoke) return;
+  if (!invoke) return tappedInBrowser(opened);
   try {
     const key = await invoke('notification_chat', { opened });
     if (typeof key === 'string') return key;
