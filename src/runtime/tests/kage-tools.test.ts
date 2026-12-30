@@ -1090,6 +1090,14 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: 'hi' })).text, 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it')
     assert.deepEqual(s.out, ['mail hi'])
   })
+  test('an email reply with no words in it is refused, so nobody gets a mail that is only the signature', async () => {
+    const s = setup()
+    s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
+    await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: '<@U0TEST1>' })
+    for (const text of ['', ' \n', '<@U0TEST1>', '``````'])
+      assert.deepEqual(await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text }), { isError: true, text: 'refused: the mail would be empty. Write the reply in the text' }, JSON.stringify(text))
+    assert.deepEqual(s.out, [])
+  })
   test('a pull request reply is handed to the hub as a GitHub comment, and a private one goes to the owner DM instead', async () => {
     const s = setup()
     s.t.onTask(s.task({ channel: 'github', thread_ts: 'gh:acme/app/7' }))
