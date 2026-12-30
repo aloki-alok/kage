@@ -40,8 +40,13 @@ pub fn is_chat_file(url: &Url) -> bool {
     url.path() == "/api/file"
 }
 
+fn name_of(url: &Url) -> String {
+    let file = url.query_pairs().find(|(key, _)| key == "ref").map(|(_, file)| file.into_owned()).unwrap_or_default();
+    file.rsplit('/').next().unwrap_or_default().to_owned()
+}
+
 fn save_script(url: &Url) -> String {
-    format!("Object.assign(document.createElement('a'), {{ href: {}, download: '' }}).click()", crate::quoted(url.as_str()))
+    format!("Object.assign(document.createElement('a'), {{ href: {}, download: {} }}).click()", crate::quoted(url.as_str()), crate::quoted(&name_of(url)))
 }
 
 pub fn save(window: &WebviewWindow, url: &Url) {

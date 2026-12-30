@@ -22,6 +22,7 @@ fn main() {
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
             let (page, own) = (app.handle().clone(), kage.clone());
+            app.manage(kage.clone());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kage")
                 .inner_size(1240.0, 820.0)
@@ -50,9 +51,13 @@ fn main() {
         .expect("Kage could not open its window");
 }
 
+fn is_open(kage: &KageOrigin) -> bool {
+    kage.lock().is_ok_and(|origin| origin.is_some())
+}
+
 fn hide_on_close(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
-        if window.app_handle().hide().is_ok() { api.prevent_close(); }
+        if is_open(&window.state::<KageOrigin>()) && window.app_handle().hide().is_ok() { api.prevent_close(); }
     }
 }
 
@@ -193,6 +198,12 @@ mod tests {
         assert!(!stays_in_kage(&url("https://127.0.0.1:8798/"), &kage));
         assert!(!stays_in_kage(&url("http://localhost:8798/"), &kage));
         assert!(!stays_in_kage(&url("https://example.com/"), &kage));
+    }
+
+    #[test]
+    fn closing_the_window_quits_until_kage_is_signed_in() {
+        assert!(!is_open(&KageOrigin::default()));
+        assert!(is_open(&signed_in_at("http://127.0.0.1:8798")));
     }
 
     fn make_checkout(root: PathBuf, usable: bool) -> PathBuf {
