@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -203,4 +203,9 @@ test('a long sentence with no early pause still starts with a short part, and lo
     assert.ok(parts.at(-1)!.length >= 15)
     assert.equal(parts.join(' '), text)
   }
+})
+
+test('digits and Chinese get more time to be said than the same number of letters', () => {
+  assert.ok(longestSpeech('98765 43210') > longestSpeech('hello there') + 4)
+  assert.ok(longestSpeech('\u4f60\u597d\u4f60\u597d\u4f60\u597d\u4f60\u597d') > longestSpeech('abcdabcd') + 2)
 })

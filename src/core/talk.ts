@@ -15,6 +15,10 @@ export function talkVoice(talk: TalkConfig): VoicePick {
   return { ...locale, host: talk.host, folder: talk.folder ?? TALK_DEFAULTS.folder, speaker: talk.voice ?? 'aiden', language }
 }
 
+const SLOWEST = { settle: 2.5, letter: 1 / 8, digit: 0.6, character: 0.45 }
+const slowest = (c: string) => /\p{Nd}/u.test(c) ? SLOWEST.digit : /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(c) ? SLOWEST.character : SLOWEST.letter
+export const longestSpeech = (text: string) => [...text].reduce((seconds, c) => seconds + slowest(c), SLOWEST.settle)
+
 export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct } | { ignored: true } | { learn: string }
 export type TalkStep = 'start' | 'turn' | 'news' | 'end' | 'check' | 'sample' | 'mark' | 'voices' | 'teach' | 'forget' | 'only-me' | 'whose'
 export type VoiceStep = Extract<TalkStep, 'voices' | 'teach' | 'forget' | 'only-me' | 'whose'>
