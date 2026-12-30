@@ -106,3 +106,15 @@ test('an alert that reaches a closed app is shown, one per chat, and tapping it 
   await tap(shown[0]!.data!.open);
   assert.deepEqual(opened, ['/?tapped=mac%3A1']);
 });
+
+test('an alert makes no sound while Kage is already open in front of you, and a quiet one never does', async () => {
+  const loud = { title: 'Kage needs your yes', body: 'x', open: 'mac:1', silent: false };
+  for (const [visibilityState, silent] of [['visible', true], ['hidden', false]] as const) {
+    const { push, shown } = worker(serving('new'), [{ visibilityState }]);
+    await push(loud);
+    assert.deepEqual([shown[0]!.silent, shown[0]!.renotify], [silent, !silent], visibilityState);
+  }
+  const { push, shown } = worker(serving('new'));
+  await push({ ...loud, silent: true });
+  assert.deepEqual([shown[0]!.silent, shown[0]!.renotify], [true, false]);
+});

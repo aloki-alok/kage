@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createECDH, randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { phonePush } from '../phone-push.ts'
@@ -146,4 +146,116 @@ test('nothing is written until a phone asks', t => {
   assert.equal(existsSync(join(s.dir, 'phone-alerts.json')), false)
   s.push.key()
   assert.match(readFileSync(join(s.dir, 'phone-alerts.json'), 'utf8'), /publicKey/)
+})
+
+test('a list Kage may not read right now is left alone, and works again after', async t => {
+  const s = setup(t), file = join(s.dir, 'phone-alerts.json')
+  s.push.join('p1', address('one'))
+  const before = readFileSync(file, 'utf8')
+  chmodSync(file, 0)
+  const again = s.make()
+  assert.throws(() => again.key())
+  chmodSync(file, 0o600)
+  assert.equal(readFileSync(file, 'utf8'), before)
+  assert.equal(again.key(), s.push.key())
+})
+
+test('a damaged list, or one from a newer Kage, is set aside and phones can join again', t => {
+  const s = setup(t), file = join(s.dir, 'phone-alerts.json')
+  for (const text of ['{"version":1,', JSON.stringify({ version: 2, keys: {}, phones: {} })]) {
+    writeFileSync(file, text, { mode: 0o600 })
+    assert.equal(s.make().join('p1', address('one')), true)
+    assert.equal(readFileSync(`${file}.unread`, 'utf8'), text)
+  }
+})
+
+test('an alert waits when Kage cannot say if notifications are on', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  await s.later(10)
+  const on = Object.getOwnPropertyDescriptor(s.hub, 'notifications')!
+  Object.defineProperty(s.hub, 'notifications', { get() { throw new Error('down') }, configurable: true })
+  await s.later(30)
+  Object.defineProperty(s.hub, 'notifications', on)
+  assert.deepEqual(s.sent, [])
+  await s.later(10)
+  assert.deepEqual(s.sent, ['one'])
+})
+
+test('a refused alert is not sent again, and a busy service is asked less and less often', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  s.answers['one'] = 403
+  await s.later(10)
+  for (let i = 0; i < 20; i++) await s.later(30)
+  assert.equal(s.sent.length, 1)
+  s.sent.length = 0
+  s.answers['one'] = 429
+  s.hub.cards = [card, { id: 'c2', key: 'mac:1' }]
+  await s.later(10)
+  for (let i = 0; i < 60; i++) await s.later(10)
+  assert.ok(s.sent.length >= 3 && s.sent.length <= 7, String(s.sent.length))
+})
+
+test('an alert that could not go out is dropped once its card is answered', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  s.answers['one'] = 503
+  await s.later(10)
+  await s.later(30)
+  assert.equal(s.sent.length, 1)
+  s.hub.cards = []
+  s.answers['one'] = 201
+  await s.later(60)
+  assert.equal(s.sent.length, 1)
+})
+
+test('a phone removed while its alert waits to go out again gets nothing', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  s.push.join('p2', address('two'))
+  await s.later(0)
+  s.hub.cards = [card]
+  s.answers['one'] = 503
+  await s.later(10)
+  await s.later(30)
+  s.listed.delete('p1')
+  await s.later(60)
+  assert.deepEqual(s.sent, ['one', 'two'])
+})
+
+test('a key that no phone could have made is refused', t => {
+  const s = setup(t), offTheCurve = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url')
+  assert.equal(s.push.join('p1', { ...address('one'), keys: { ...phoneKeys(), p256dh: offTheCurve } }), false)
+})
+
+test('two looks at the same time send an alert once', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  await s.later(10)
+  s.clock.now += 30_000
+  await Promise.all([s.push.look(), s.push.look()])
+  assert.deepEqual(s.sent, ['one'])
+})
+
+test('a real alert never follows a redirect, and never waits without end', async t => {
+  t.mock.method(console, 'error', () => {})
+  const asked: RequestInit[] = [], cards: object[] = [], clock = { now: 0 }
+  t.mock.method(globalThis, 'fetch', async (_: string, how: RequestInit) => { asked.push(how); return new Response(null, { status: 201 }) })
+  const push = phonePush({ dir: mkdtempSync(join(tmpdir(), 'kage-push-')), now: () => clock.now, listed: () => true, ask: async q => q === 'settings' ? { notifications: true } : { rows: q === 'cards' ? cards : [] } })
+  push.join('p1', address('one'))
+  await push.look()
+  cards.push(card)
+  for (const at of [10_000, 40_000]) { clock.now = at; await push.look() }
+  assert.equal(asked.length, 1)
+  assert.equal(asked[0]!.redirect, 'error')
+  assert.ok(asked[0]!.signal)
 })

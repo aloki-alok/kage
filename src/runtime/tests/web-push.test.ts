@@ -42,3 +42,11 @@ test('a request carries no readable words, and wakes a sleeping phone only for s
   assert.equal(loud.headers['topic'], quiet.headers['topic'])
   assert.doesNotMatch(JSON.stringify(loud.headers) + loud.body.toString('latin1'), /Kage needs|app:1/)
 })
+
+test('the service learns who sent an alert and not which chat it is about', () => {
+  const [one, two] = [newPushKeys(), newPushKeys()], to = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...RFC_8291.phone }
+  const ask = (keys: typeof one) => pushRequest(keys, to, { text: 'x', topic: 'mac:1', loud: true }, 0).headers
+  assert.notEqual(ask(one)['topic'], ask(two)['topic'])
+  const claims = JSON.parse(Buffer.from(ask(one)['authorization'].split('.')[1]!, 'base64url').toString())
+  assert.match(claims.sub, /^https:/)
+})

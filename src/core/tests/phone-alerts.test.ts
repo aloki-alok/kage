@@ -83,3 +83,38 @@ test('a message from the direct chat with Kage opens the main chat', () => {
   after(10, { waiting })
   assert.deepEqual(after(30, { waiting }), ['Kage has a question -> dm'])
 })
+
+test('a card that one look missed is not told twice', () => {
+  const after = watch(), cards = [{ id: 'c1', key: 'mac:1' }]
+  after(10, { cards })
+  assert.equal(after(30, { cards }).length, 1)
+  after(10, {})
+  after(10, { cards })
+  assert.deepEqual(after(30, { cards }), [])
+})
+
+test('work that ended while nobody looked, such as with phones off, is old news', () => {
+  const after = watch()
+  after(10, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(after(24 * 3600, { threads: [chat('quiet', { replyAt: 90 })] }), [])
+})
+
+test('a turn that leaves work running in the background, or a session that was closed, has not finished', () => {
+  const after = watch()
+  after(10, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(after(60, { threads: [chat('watching', { replyAt: 60 })] }), [])
+  assert.deepEqual(after(60, { threads: [chat('quiet', { replyAt: 120 })] }), ['Kage finished a task -> mac:1'])
+  after(10, { threads: [chat('working', { replyAt: 120 })] })
+  assert.deepEqual(after(60, { threads: [chat('closed', { replyAt: 180 })] }), [])
+})
+
+test('work that stopped to ask still counts from its start, and the question itself is not its result', () => {
+  const after = watch(), working = (replyAt: number) => ({ threads: [chat('working', { replyAt })] })
+  after(10, working(5))
+  after(25, { threads: [chat('asking', { replyAt: 30 })] })
+  after(10, working(30))
+  assert.deepEqual(after(10, { threads: [chat('quiet', { replyAt: 50 })] }), ['Kage finished a task -> mac:1'])
+  after(10, working(50))
+  after(40, { threads: [chat('asking', { replyAt: 95 })] })
+  assert.deepEqual(after(10, { threads: [chat('quiet', { replyAt: 95 })] }), [])
+})
