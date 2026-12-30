@@ -27,12 +27,12 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const ran: string[] = [], told: string[] = []
   const ended: string[] = []
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
-  const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
+  const fresh = { every: 20, quiet: 0, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
   const hold = { on: false }, link = { offline: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({ hide: (s: string) => s,
-    job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
+    job: { end: k => ended.push(k), freshEvery: () => fresh.every, quietTokens: () => fresh.quiet, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
     activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
     deliver: (key, task) => { if (key === breakOn) throw new Error('boom'); sent.push([key, task]); return fresh.failing ? 'failed' : result },
@@ -338,6 +338,40 @@ test('after harness.jobFreshEvery runs a lane starts a new session; 0 always res
   t.fresh.every = 0
   for (let i = 0; i < 30; i++) t.s.runNow('j1', at('2026-11-03T10:05:00') + i)
   assert.deepEqual(t.ended, [lane])
+})
+
+const HOUR = 3_600_000
+const usageRow = (tokens: number, at: string) => JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { usage: { input_tokens: 1, cache_read_input_tokens: tokens - 1 }, content: [{ type: 'text', text: 'checked up to PR-7' }] } }) + '\n'
+
+for (const [name, tokens, quiet, limit, starts] of [
+  ['a large one after a quiet hour starts new', 90_000, HOUR + 1, 80_000, true],
+  ['a large one within the hour resumes', 90_000, HOUR - 1, 80_000, false],
+  ['a small one after a quiet hour resumes', 79_999, HOUR + 1, 80_000, false],
+  ['0 always resumes', 900_000, 9 * HOUR, 0, false],
+] as const) test(`harness.jobQuietTokens and a lane's session: ${name}`, () => {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = limit
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(tokens, ran))
+  t.advance(at(ran) + quiet)
+  t.s.runNow('j1', at(ran) + quiet)
+  assert.deepEqual(t.ended, starts ? [lane] : [])
+  const said = t.sent.at(-1)![1].content
+  if (starts) assert.match(said, /started a new session[^]*> The last run ended with: checked up to PR-7\n/)
+  else assert.doesNotMatch(said, /started a new session/)
+})
+
+test('a busy lane is never moved to a new session, however long its last turn is ago', () => {
+  const t = setup(), ran = '2026-11-03T10:00:00'
+  t.fresh.quiet = 80_000
+  t.s.add('C1:5.5', job, at('2026-11-03T09:00:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  writeFileSync(join(t.project, 'a.jsonl'), usageRow(500_000, ran))
+  t.busy.add(lane)
+  t.advance(at(ran) + 5 * HOUR)
+  t.s.runNow('j1', at(ran) + 5 * HOUR)
+  assert.deepEqual(t.ended, [])
 })
 
 test('a fresh lane session with no transcript starts with where the job\'s last posts are, as quoted data, never another job\'s or the thread\'s', () => {
