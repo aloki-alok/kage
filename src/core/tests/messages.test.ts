@@ -13,6 +13,7 @@ const cases: Pinned[] = [
   [() => L.emailGivenUp(50, new Error('S3 timed out')), 'I could not read a mail after 50 tries (Error: S3 timed out), so I did nothing with it. Ask for it again if you expected one.', 'incident', 'now', false],
   [() => L.emailGivenUp(50, 'no DNS', 'sam@x.test, "Hi"'), 'I could not read a mail after 50 tries (no DNS), so I did nothing with it: sam@x.test, "Hi". Ask for it again if you expected one.', 'incident', 'now', false],
   [() => L.mailboxDown(5, new Error('offline')), 'I have not been able to read my mailbox for about 5 minutes (Error: offline), so mail to me gets no answer. I keep trying, and `kage status` shows when it works again.', 'incident', 'now', false],
+  [() => L.googleSignedOut('Sign in to Google again.'), 'I cannot read your Google mail or calendar. Sign in to Google again.', 'setup', 'now', false],
   [() => L.emailUntagged('sam@x.test, "Hi"', 'kage'), 'A mail came to me alone: sam@x.test, "Hi". It was written without @kage in its new text, so I did nothing and the sender does not know. To have me act, it needs @kage in the text.', 'notice', 'now', true],
   [() => L.whatsappHeld('15550001', 'secret', 'msg'), 'Held a WhatsApp message to 15550001 (secret). Send it yourself if it is fine:\nmsg', 'notice', 'now', false],
   [() => L.githubOverCap(30, 'repo#1'), 'GitHub sent more than 30 events this hour, so I am skipping them until the hour is up. Latest: repo#1.', 'notice', 'roundup', true],

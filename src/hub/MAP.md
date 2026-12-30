@@ -52,7 +52,7 @@ The hub: the long-running process that owns Slack, the dispatcher and the store.
 | `clocks.ts` | Every repeating job of the hub in one list, in the order they run: its name, its period and what it calls. `src/hub/router.ts` hands the list to `runJobs`. |
 | `thread-control.ts` | What happens to a thread: a task goes in, who may stop it, what a stop lets go, a delivery that fails or a run given up on, a closed thread, and the trust a task leaves behind. |
 | `owner-channel.ts` | How the hub tells its owner something: the app's kept notes, calm mode, the cards a restart restores, the WhatsApp copy and the channel each setting picks. |
-| `google-start.ts` | Builds the Google reader, the watch job and the saved trouble reason the connector list shows. |
+| `google-start.ts` | Builds the Google reader, the watch job and the saved trouble reason the connector list shows. Tells the owner once when Google takes the access back. |
 | `gmail-watch.ts` | The Gmail watch (`connectors.google.watch`): every 10 minutes inside the owner's working hours it reads new unread inbox mail, asks a small model which mail needs the owner, and posts a note for each. A saved cursor stops a restart from posting twice. |
 | `self-check.ts` | The hourly doctor run (`src/runtime/doctor-watch.ts`) wired to the owner DM, the event ledger and, on a hub whose gh login can push to the Kage repo (checked at each filing), `fileFound` for a check that did not run, inside `report.perDay`. |
 | `handoff.ts` | How a task reaches a session, live and after a restart: the usage-limit pause, the open turn and the inbox mark, and what runs again from the messages and turns the last run left. |

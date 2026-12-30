@@ -36,6 +36,7 @@ const MESSAGES = {
   emailReplyFailed: { kind: 'incident', line: (place: string, e: unknown) => `Email reply failed for ${place}: ${e}` },
   emailGivenUp: { kind: 'incident', line: (tries: number, e: unknown, mail?: string) => `I could not read a mail after ${tries} tries (${cut(e)}), so I did nothing with it${mail ? `: ${mail}` : ''}. Ask for it again if you expected one.` },
   mailboxDown: { kind: 'incident', line: (minutes: number, e: unknown) => `I have not been able to read my mailbox for about ${minutes} minutes (${cut(e)}), so mail to me gets no answer. I keep trying, and \`kage status\` shows when it works again.` },
+  googleSignedOut: { kind: 'setup', line: (why: string) => `I cannot read your Google mail or calendar. ${why}` },
   emailUntagged: { kind: 'notice', line: (mail: string, name: string) => `A mail came to me alone: ${mail}. It was written without @${name} in its new text, so I did nothing and the sender does not know. To have me act, it needs @${name} in the text.` },
   whatsappHeld: { kind: 'notice', waitsOnPerson: true, line: (to: string, reason: string, text: string) => `Held a WhatsApp message to ${to} (${reason}). Send it yourself if it is fine:\n${text}` },
   githubOverCap: { kind: 'notice', reach: 'roundup', line: (perHour: number, latest: string) => `GitHub sent more than ${perHour} events this hour, so I am skipping them until the hour is up. Latest: ${latest}.` },
