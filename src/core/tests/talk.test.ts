@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech, asks } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -234,4 +234,9 @@ test('each voice on the Mac speaks as itself, with or without a voice computer, 
   assert.equal(new Set(styles.map(s => JSON.stringify(s))).size, 8)
   assert.ok(styles.every(s => s.host === undefined))
   assert.deepEqual(talkVoice({ voice: 'mac-3', language: 'hi_IN' }), { locale: 'hi_IN', style: 2 })
+})
+
+test('in Hindi, "shall I" is a question and "I will" or "I am" is not', () => {
+  for (const said of ['भेज दूँ।', 'भेजूँ।', 'भेजूं।', 'क्लाइंट को बताऊँ।', 'यह उनसे कहूँ।', 'Bhejun.', 'Main karun.', 'Yes or no.']) assert.equal(asks(said), true, said)
+  for (const said of ['मैं अभी भेज दूँगा।', 'मैं चेक करूँगा।', 'मैं बता दूंगा।', 'काम करूंगी।', 'मैं ठीक हूँ।', 'हूं।', 'पूंजी बढ़ गई है।', 'The run ends at noon.']) assert.equal(asks(said), false, said)
 })
