@@ -7,9 +7,9 @@
 [![ci](https://img.shields.io/github/actions/workflow/status/aloki-alok/kage/ci.yml?branch=main&label=ci)](https://github.com/aloki-alok/kage/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](./LICENSE)
 
-Kage is your own Claude Code, reachable from Slack. Tag `@kage` in any thread and a Claude Code session on your machine does the work and answers there, with your setup and your access. You choose who else may tag it: teammates and their agents get a teammate's limits, and a voice caller or a Meet gets a guest's.
+**Kage is a self-hosted AI assistant that runs your own Claude Code from Slack.** Tag `@kage` in any thread, and a Claude Code session on your Mac or Linux computer does the work and answers there, with your setup and your access.
 
-Kage runs on your Mac or Linux computer, so your own tools, MCP servers and logins come along, and nothing is hosted for you. Slack is the main door. WhatsApp, email, phone calls, Google Meet, GitHub, SMS, Siri and your Chrome are other doors, and each one stays off until you turn it on.
+Your own tools, MCP servers, skills and logins come along, and nothing is hosted for you. You choose who else may tag it: teammates and their agents get a teammate's limits, and a phone caller or a Google Meet gets a guest's.
 
 **Learn more in the [docs](https://aloki-alok.github.io/kage/docs/).**
 
@@ -22,12 +22,33 @@ Kage runs on your Mac or Linux computer, so your own tools, MCP servers and logi
              3 callers still read the old name. Fix is on branch fix/order-amount.
 ```
 
-## Why people use it
+## What it can do
 
-- It answers in the thread where you were asked, so nobody pastes context into a terminal.
-- Only you can approve a risky action. Teammates get a teammate's limits, callers and Meet guests get a guest's.
-- Slack never has to reach your laptop. Kage opens the connection out to Slack.
-- An always-on check can watch something with no model call, and wake Claude only when the output changes.
+- **Work where you asked.** It reads the thread, your code and your logs, then answers there. Each thread keeps its own session, even after a restart.
+- **Wait for your yes.** A risky step shows up as a card in your DM, and you can answer from your phone. Only you can approve.
+- **Speak for you.** Ask it to post somewhere, or to carry on one conversation. Turn on [away mode](docs/concepts/afk-mode.md), and it covers your mentions.
+- **Run on a schedule.** "Check the deploy every 30 minutes" works. A check can watch a command with no model call and wake Claude only when the output changes. [Kagelets](docs/concepts/kagelets.md) are named jobs with their own tools.
+- **Remember.** It keeps [local memory](docs/concepts/memory-and-skills.md) of your corrections and promises, and sends a daily note of what waits on you.
+- **Use your browser, screen and mail.** It reads and clicks in [Chrome](docs/concepts/kage-in-chrome.md) once you add the extension. On a Mac, it can also [see and record your screen](docs/using-kage.md#let-it-see-and-record-your-screen-macos) and work your apps. With your own Google OAuth app, it [reads Gmail and Calendar](docs/settings.md#read-gmail-and-calendar-and-watch-for-mail-that-needs-you).
+
+## Where you can reach it
+
+Slack and the Kage app are the main places. The others need their own setup first.
+
+| Place | What you do there | What it needs |
+|---|---|---|
+| [Slack](docs/using-kage.md#use-it) | Tag `@kage` in a thread, or DM it | A Slack app you create during setup, and no public address |
+| [Kage app](docs/using-kage.md#use-it-without-slack) | Chat without Slack | The Mac app, or `kage app` in your browser |
+| [Voice talk](docs/talk.md) | Talk to it out loud | The app on macOS 26 or newer |
+| [Siri](docs/siri.md) | "Hey Siri, ask Kage" | Tailscale on your Mac and iPhone |
+| [WhatsApp](docs/concepts/whatsapp.md) | Tag it in a chat, or hand it a chat for an hour | An unofficial bridge in Docker. WhatsApp can ban the number |
+| [Email](docs/concepts/email.md) | Mail it. It always gets teammate limits | Your own Amazon SES address |
+| [Phone calls](docs/concepts/voice-and-calls.md) | Callers get an answer. A call Kage places to you can do more | Your own voice agent or dialer |
+| [Google Meet](meetbot/README.md) | It joins, answers to its name and sends notes | The meeting bot |
+| [GitHub](docs/using-kage.md#let-people-tag-kage-on-github) | Tag it on an issue or pull request | Your own GitHub App and Tailscale Funnel |
+| [SMS](docs/settings.md#sms) | Send text campaigns to US numbers after your yes | A Telnyx or Twilio account |
+
+A separate [Meta bot](metabot/README.md) can answer a business's Facebook Page and Instagram messages. It never reaches your Kage.
 
 ## Get started
 
