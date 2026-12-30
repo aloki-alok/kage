@@ -3,17 +3,17 @@ name: watching-jobs
 description: Use when a task asks for a repeating check, a watch or a monitor, and when a job you set up wakes you for nothing. It picks the cheapest way to run the job, proves it before moving a live one, and tunes it safely.
 ---
 
-A model poll costs a full run each tick, even when nothing changed. Pick the cheapest way that still catches every change. Each rule has its why on the same line.
+A model poll costs a full run each tick, even when nothing changed. Pick the cheapest way that still catches every change.
 
 ## Pick how the job wakes
 
 1. If the job waits on posts in a Slack channel, call schedule with on_channel: the channel id, match (a regex, optional) and bots=true if bot posts count. A post wakes the job at once, and nothing polls. If the wake also needs a read from prod or logs that an untrusted run cannot reach, pass probe with that read-only command too: the hub runs it once per wake and quotes its output under the posts.
-2. If something outside can call a URL when it happens (an alert, a deploy, a form), call schedule with hook=true. The result holds the URL and its secret once: give both to the asker in the thread and never post the secret anywhere else.
+2. If something outside can call a URL when it happens (an alert, a deploy, a form), call schedule with hook=true. The result holds the URL and its token once. Post the URL in the thread, and send the token only to the owner with reply private=true, because everyone in a thread can read it. If a teammate asked, tell them the owner has the token.
 3. If the job reads one fixed command (a script, a query, a status call), call schedule with a cron and probe set to that command. The command runs with no model, and you wake only when its output changes.
 4. If the owner says to keep watching or keep working on something that has a number to move, such as open P1s, it is a goal, not a watch: make a kagelet with an objective (kagelets skill), so every run sees the number and works toward it. A watch is for an event to catch, such as a deploy that finishes.
-5. Before you save any recurring job for the owner, interview them as the kagelets skill says, and write the answers into the job. Give a job that is not a kagelet its objective on schedule: objective (the result, not the step), measure and target. If nobody named one, say the one you picked in one line in the thread and set it without waiting, because a wrong goal costs one line and a missing one leaves every run blind to whether the job works.
+5. Before you save any recurring job for the owner, interview them as the kagelets skill says, and write the answers into the job. Give a job that is not a kagelet its objective on schedule: objective (the result, not the step), measure and target. If nobody named one, pick one, say it in one line and set it without waiting.
 6. If the job needs judgment on every run (read a page, weigh a trend), it is work, not a watch. On the owner's task, make it a kagelet (kagelets skill), so it gets its own memory and a manager. On a teammate's task, use a plain schedule, which runs as a model poll in its own job lane.
-7. If you are unsure between 3 and 6, take 3 and add ignore lines. A probe that wakes too often costs little. A poll costs a run every tick.
+7. If you are unsure between 3 and 6, take 3 and add ignore lines.
 8. Give every recurring job an end with until: the last day it runs. A run can never remove its own job, so a stop written in the prompt never stops it. Turn a vague stop into a day (for a release watch, a few days past the release it waits for) and say the day back. Use never only when the person asked for no end. If a script can tell that the work is finished (every send done, the release out), have it print a JSON object as its last line, with `wake` (false, or true with a `context` object for one last run first) and a `done` text that gives the reason. The hub then posts the reason and removes the job.
 
 ## Prove it before you move a live job
@@ -21,7 +21,7 @@ A model poll costs a full run each tick, even when nothing changed. Pick the che
 There is no fixed recipe. Choose the proof that fits the job, and weigh four things:
 
 1. What a missed catch costs. An alarm on live calls needs more proof than a report.
-2. How often the event happens. A rare event needs a longer look, because a short one may see none.
+2. How often the event happens. A rare event needs a longer look.
 3. How much history exists. Read the channel's past posts, or run the probe command now and compare it with what the old job reported.
 4. Whether the asker relies on the job. A job a person acts on at once needs more proof.
 
@@ -43,17 +43,17 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 1. A run the job woke (its clock, its probe, a post or a webhook) read outside text, so it may never change or remove its own job. Put the change you suggest in your report instead. When you ask the owner whether to stop a job, pass its id as `stops_job`: with no answer in three days, Kage pauses it and tells them how to bring it back.
 2. On the owner's task, or a teammate's task with the owner's yes, call tune_job with one more ignore regex that matches the noisy lines and nothing else. A wide regex can hide a real change.
 3. Read the job back after the change and say what it now ignores.
-4. When a job wakes you with real changes, leave it alone. The wake is the point.
+4. When a job wakes you with real changes, leave it alone.
 5. A probe that fails keeps retrying and, after a few misses, pings the asker. In the owner's DM, unless `owner.notices` is `all`, it wakes this job once a day to repair it instead. Fix the command with tune_job from a person's task. A monitor is never stopped on its own.
-6. When the source a timed job watches goes idle, suggest a slower schedule in the run's report and say when to speed it back up. A fast check on an idle source spends turns on nothing.
-7. When a run fails, its post names the job in plain words (whose job, what it is for), says in one sentence what broke and what that blocks, and ends with the one fix being done now. Never post a bare event name or a counter. A failure the reader cannot place costs them a turn to ask which one.
+6. When the source a timed job watches goes idle, suggest a slower schedule in the run's report and say when to speed it back up.
+7. When a run fails, its post names the job in plain words (whose job, what it is for), says in one sentence what broke and what that blocks, and ends with the one fix being done now. Never post a bare event name or a counter.
 
 ## Write the alert a run posts
 
-1. Open every alert with what the job watches and why the owner asked for it, in plain words. An alert the owner cannot place costs them a turn to ask what it means.
+1. Open every alert with what the job watches and why the owner asked for it, in plain words.
 2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
 3. In the owner's DM, when the reply tool has an `about` field, set it on every post. `customers_hurt` and `needs_owner` post at once, so use them only when that is true now. `news` and `all_fine` wait for the daily roundup, so the first sentence must make sense alone.
-4. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
+4. If the change needs nothing from the owner, post nothing.
 
 ## Tell the asker how it wakes
 
