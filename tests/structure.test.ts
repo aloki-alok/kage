@@ -139,9 +139,10 @@ const COMMENTS: Record<string, RegExp | 'prose'> = {
   json: /^\s*(\/\/|\/\*)/, svg: /<!--/,
   md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', mp3: 'prose', tiff: 'prose', woff2: 'prose', 'node-version': 'prose', lock: 'prose',
 }
+const OTHER_PEOPLES_CODE = 'docs/site/vendor/'
 const syntaxOf = (f: string, firstLine: string) => {
   const name = f.split('/').pop()!
-  if (name.startsWith('LICENSE')) return 'prose'
+  if (name.startsWith('LICENSE') || f.startsWith(OTHER_PEOPLES_CODE)) return 'prose'
   if (!name.includes('.')) return !firstLine.startsWith('#!') ? undefined : /\bnode\b/.test(firstLine) ? SLASHED : HASHED
   return COMMENTS[name.split('.').pop()!]
 }
