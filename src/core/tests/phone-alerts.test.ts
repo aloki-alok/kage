@@ -133,3 +133,12 @@ test('work that stopped to ask still counts from its start, and the question its
   after(40, { threads: [chat('asking', { replyAt: 95 })] })
   assert.deepEqual(after(10, { threads: [chat('quiet', { replyAt: 95 })] }), [])
 })
+
+test('a chat that stays as it is tells the phone at most once, in every state', () => {
+  for (const state of ['asking', 'working', 'starting', 'watching', 'queued', 'held', 'quiet', 'closed']) for (const failed of [true, false]) {
+    const after = watch(), same = { threads: [chat(state, { failed, replyAt: 90 })] }
+    after(10, { threads: [chat('working', { replyAt: 5 })] })
+    const told = Array.from({ length: 30 }, () => after(10, same)).flat()
+    assert.ok(told.length <= 1, `${state}, failed ${failed}: ${told.length}`)
+  }
+})
