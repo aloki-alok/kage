@@ -54,7 +54,7 @@ import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
-export type KageTool = { name: ToolName; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
+export type KageTool = { name: ToolName; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>, stopped?: AbortSignal) => Promise<Result> }
 export type SentForPeople = { foot: Signer; onlyOnOwnerAsk: boolean }
 export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString

@@ -21,7 +21,7 @@ export function dbReadTools(c: ToolContext): KageTool[] {
   return !o.dreaming && o.dbRoutes && Object.keys(o.dbRoutes.routes()).length ? [inTurns(routedRead(c, o.dbRoutes), inTurn)] : []
 }
 
-const inTurns = (tool: KageTool, inTurn: ReturnType<typeof takeTurns>): KageTool => ({ ...tool, run: args => inTurn(() => tool.run(args)) })
+const inTurns = (tool: KageTool, inTurn: ReturnType<typeof takeTurns>): KageTool => ({ ...tool, run: (args, stopped) => inTurn(async () => stopped?.aborted ? refusal('the step was stopped before this read began') : tool.run(args)) })
 
 function kageletRead(c: ToolContext, name: string, db: KageletRead): KageTool {
   return {
