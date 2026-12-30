@@ -11,7 +11,7 @@ import { settledPage } from './browser-settle.ts'
 type Browser = NonNullable<ToolContext['o']['browser']>
 type Kit = { c: ToolContext; browser: Browser; sends: ReturnType<typeof sendMemory>; pages: Map<string, KnownPage>; where: { channel: z.ZodString; thread_ts: z.ZodString } }
 type Seen = { url: string; el?: Element; focused?: Element }
-type Look = { now: Seen; look: () => Promise<Seen>; target: (v: Seen) => Element | undefined }
+type Look = { now: Seen; look: () => Promise<Seen>; reread: () => Promise<void>; target: (v: Seen) => Element | undefined }
 type Typed = Map<string, Draft[]>
 type ActSpec = { name: KageTool['name']; description: string; shape: Record<string, z.ZodTypeAny>; toAct: (a: Record<string, unknown>) => Record<string, unknown> }
 
@@ -147,11 +147,12 @@ async function actOnTab({ c, browser, sends, pages }: Kit, typedIn: Typed, act: 
   const typed = drafts.slice(-5).map(d => `${d.field} = "${d.text.slice(0, 80)}"`)
   const major = majorAct(act, target(now), { typed })
   const sending = !major && sendAct(act, target(now), drafts) ? { url: now.url, control: target(now), key: tabKey, drafts, snapshot: async () => before = await snapshot(tabId) } : undefined
-  if (act.action !== 'open' && !sending) before = await snapshot(tabId).catch(unreadPage)
+  const reread = async () => { before = act.action === 'open' ? undefined : await snapshot(tabId).catch(unreadPage) }
+  if (!sending) await reread()
   const why = major ?? (sending && !await sends.asked(sending) ? `"${target(now)?.name}" sends or posts, and your task did not clearly ask for that` : undefined)
   if (why && !c.o.approve) return { isError: true, text: `refused: ${why}, which needs the owner's yes, and this session cannot ask them` }
   if (why) {
-    const no = await ownerYes({ c, browser }, act, tabId, typed, { now, look, target })
+    const no = await ownerYes({ c, browser }, act, tabId, typed, { now, look, reread, target })
     if (no) return no
     if (sending) sends.went(sending)
   }
@@ -162,7 +163,7 @@ async function actOnTab({ c, browser, sends, pages }: Kit, typedIn: Typed, act: 
   else if (major || sending) typedIn.delete(tabKey)
   seen(c, step, `${hostOf(act.action === 'open' || act.action === 'navigate' ? act.url : now.url)} ok`)
   const done = `done${r?.tabId ? `: opened as tab ${r.tabId}` : ''}.`, shownTab = r?.tabId ?? tabId, shownKey = tabKeyOf(args, shownTab)
-  const after = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate' })
+  const after = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate', leaving: act.action === 'navigate' && act.url !== now.url ? now.url : undefined })
   if (!after) { pages.delete(shownKey); return { text: `${done} The page could not be read yet: take a new snapshot to see it.` } }
   const answer = actAnswer({ ...after, block: browser.block, known: pages.get(shownKey) })
   remember(pages, shownKey, answer.known)
@@ -181,7 +182,7 @@ function remember(pages: Map<string, KnownPage>, key: string, page: KnownPage | 
 
 const masked = async (look: () => Promise<Seen>) => (await look().catch(() => ({ el: { value: '(filled)' } }))).el?.value === '(filled)'
 
-async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, target }: Look): Promise<Result | undefined> {
+async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, reread, target }: Look): Promise<Result | undefined> {
   const step = TOOL_OF[act.action]
   const pictured = act.action === 'open' || await sendPicture({ c, browser }, act, tabId)
   const line = actCard(act, { url: now.url, el: target(now) }) + (typed.length ? `, after it typed ${typed.join('; ')}` : '') + (pictured ? '' : ' (no picture: the tab is not in front, so check it yourself before you say yes)')
@@ -191,6 +192,7 @@ async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, ta
   }
   if (act.action === 'open') return undefined
   const same = (a?: Element, b?: Element) => a?.role === b?.role && a?.name === b?.name
+  await reread()
   const after = await look()
   if (hostOf(after.url) !== hostOf(now.url) || blockedSite(after.url, browser.block) || !same(target(after), target(now))) {
     seen(c, step, 'refused: the page changed')

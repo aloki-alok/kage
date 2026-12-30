@@ -12,23 +12,24 @@ import { instantClock } from './instant-clock.ts'
 const rows: Element[] = Array.from({ length: 12 }, (_, i) => ({ ref: i + 1, role: 'button', name: `Open row ${i + 1}` }))
 const list: Snapshot = { title: 'Rows', url: 'https://rows.example.com/', elements: rows }
 const opened: Snapshot = { ...list, elements: [...rows, { ref: 13, role: 'button', name: 'Close row' }] }
+const ticked: Snapshot = { ...list, elements: [...rows, { ref: 14, role: 'button', name: '2 new' }] }
 
-function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?: number; label?: string } = {}) {
+function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?: number; label?: string; movesOnCard?: true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-browser-answer-')), turn: Task[] = []
-  let acted = false, looksAfter = 0
+  let acted = false, looksAfter = 0, carded = false
   const ops: string[] = []
   const browser = {
     block: ['bank.example.com'], clock: instantClock(),
     call: async (op: string, args: Record<string, unknown>) => {
       ops.push(op === 'snapshot' ? `snapshot ${args.tabId}` : op)
       if (op === 'describe') return { url: list.url, el: { ...rows[1], ...o.label && { name: o.label } } }
-      if (op === 'snapshot') { if (acted && o.unreadableAfter) throw new Error('the tab is gone'); return acted && ++looksAfter >= (o.changesAtLook ?? 0) ? o.after ?? opened : list }
+      if (op === 'snapshot') { if (acted && o.unreadableAfter) throw new Error('the tab is gone'); return acted && ++looksAfter >= (o.changesAtLook ?? 0) ? o.after ?? opened : carded && o.movesOnCard ? ticked : list }
       acted = true
       return op === 'open' ? { tabId: 9 } : {}
     },
   }
   const t = sessionTools({
-    title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser, approve: async () => true,
+    title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser, approve: async () => { carded = true; return true },
   })
   for (const ts of ['5.5', '6.6']) {
     const task = { type: 'task', content: 'Task from Sam: open row 2', fromOwner: true, meta: { channel: 'C1', thread_ts: ts, place: '#ops' }, origin: { channel: 'C1', ts } } as Task
@@ -76,6 +77,12 @@ describe('the answer to a browser step', () => {
     const run = setup({ label: 'Delete row 2' })
     await run('browser_click', { target: 2 })
     assert.equal(run.ops[run.ops.indexOf('click') - 1], 'describe')
+  })
+
+  test('a page that moved while the owner decided is not taken for the result', async () => {
+    const run = setup({ label: 'Delete row 2', movesOnCard: true, changesAtLook: 5 })
+    await run('browser_snapshot')
+    assert.match((await run('browser_click', { target: 2 })).text, /^\[13\] button "Close row"$/m)
   })
 
   test('a new tab answers with its id and its page', async () => {

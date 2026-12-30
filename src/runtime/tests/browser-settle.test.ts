@@ -5,11 +5,11 @@ import type { Snapshot } from '../../core/browser-act.ts'
 
 const page = (name: string, url = 'https://a.example/'): Snapshot => ({ title: 'A', url, elements: name ? [{ ref: 1, role: 'button', name }] : [] })
 
-function watch(o: { shows: (ms: number) => Snapshot | Error | 'hangs'; before?: Snapshot; loads?: boolean }) {
+function watch(o: { shows: (ms: number) => Snapshot | Error | 'hangs'; before?: Snapshot; loads?: boolean; leaving?: string }) {
   let ms = 0, looks = 0, hang = () => undefined as void
   const hung = new Promise<void>(done => { hang = done })
   const settled = settledPage({
-    before: o.before, loads: o.loads ?? false,
+    before: o.before, loads: o.loads ?? false, leaving: o.leaving,
     clock: { now: () => ms, wait: async n => { ms += n }, timeUp: async n => { await hung; ms = Math.max(ms, n) } },
     look: async () => {
       looks++
@@ -49,6 +49,11 @@ describe('waiting for a page after a step', () => {
 
   test('waits for a slow address up to the full load time, not the old page', async () => {
     const r = await watch({ before: page('Old'), loads: true, shows: ms => ms < 4_000 ? page('Old') : page('New', 'https://b.example/') })
+    assert.equal(r.p?.elements[0]?.name, 'New')
+  })
+
+  test('does not take the old address for the new page because something on it moved', async () => {
+    const r = await watch({ before: page('Old'), loads: true, leaving: 'https://a.example/', shows: ms => ms < 2_000 ? page(ms < 500 ? 'Old' : 'Old (1 new)') : page('New', 'https://b.example/') })
     assert.equal(r.p?.elements[0]?.name, 'New')
   })
 

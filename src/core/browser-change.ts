@@ -20,6 +20,11 @@ function changedLines(known: KnownPage, now: KnownPage): string[] {
   return [...now.controls.filter(line => !had.has(line)), ...gone.length ? [`gone: ${gone.join(', ')}`] : []]
 }
 
+function keptOrder(known: KnownPage, now: KnownPage): boolean {
+  const had = new Set(known.controls), has = new Set(now.controls)
+  return known.controls.filter(line => has.has(line)).join('\n') === now.controls.filter(line => had.has(line)).join('\n')
+}
+
 type Seen = { page: Snapshot; block: string[]; known?: KnownPage; moving?: boolean }
 export function actAnswer({ page, block, known, moving }: Seen): { text: string; known?: KnownPage } {
   const now = knownPage(page, block)
@@ -27,7 +32,7 @@ export function actAnswer({ page, block, known, moving }: Seen): { text: string;
   const changes = known?.address === now.address ? changedLines(known, now) : []
   const same = known?.address === now.address && known.controls.join('\n') === now.controls.join('\n')
   if (same) return { text: moving ? `${SAME} ${MOVING}` : SAME, known: now }
-  const onlyChanges = changes.length > 0 && sizeOf(changes) < LONG_SHARE * sizeOf(now.controls)
+  const onlyChanges = changes.length > 0 && !!known && keptOrder(known, now) && sizeOf(changes) < LONG_SHARE * sizeOf(now.controls)
   const [heading = ''] = elementsResult({ ...page, elements: [] }, block).split('\n')
   const { shown, missing } = wholeLines(onlyChanges ? changes : now.controls)
   return { known: now, text: [

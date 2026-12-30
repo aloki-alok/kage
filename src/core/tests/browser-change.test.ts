@@ -16,7 +16,7 @@ describe('what a browser step answers', () => {
   })
 
   test('lists only what changed on a page it has seen', () => {
-    const { text } = actAnswer({ page: page([...many.slice(1), { ref: 2, role: 'button', name: 'Mail number 2' }, button(21, 'Undo')]), block: [], known })
+    const { text } = actAnswer({ page: page([...many.slice(1), button(21, 'Undo')]), block: [], known })
     assert.match(text, /^\[21\] button "Undo"$/m)
     assert.match(text, /gone: \[1\]$/m)
     assert.doesNotMatch(text, /Mail number 5/)
@@ -62,6 +62,14 @@ describe('what a browser step answers', () => {
 
   test('lists the page again when the same controls stand in another order', () => {
     assert.match(actAnswer({ page: page([...many].reverse()), block: [], known }).text, /^\[20\] button "Mail number 20"\n\[19\]/m)
+  })
+
+  test('lists the page again when kept controls moved, even if another label changed too', () => {
+    assert.match(actAnswer({ page: page([button(21, 'Sorted by date'), ...[...many].reverse()]), block: [], known }).text, /^\[20\] button "Mail number 20"\n\[19\]/m)
+  })
+
+  test('lists all of another address, not only its difference from the last one', () => {
+    assert.match(actAnswer({ page: page([...many, button(21, 'Undo')], 'https://mail.example.com/sent'), block: [], known }).text, /Mail number 5/)
   })
 
   test('treats a new #part of the same address as the same page', () => {
