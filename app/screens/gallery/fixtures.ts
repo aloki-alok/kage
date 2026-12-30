@@ -14,7 +14,7 @@ export const name60 = 'Alexandria Montgomery-Okonkwo, platform and billing on-ca
 export const title60 = 'Check why the nightly invoice export skipped three customers';
 
 export function settingsState(view: SettingsView, loaded = { loaded: true, loadFailed: false }): SettingsState {
-  return { view, ...loaded, saving: false, savedNote: undefined, why: undefined, change: nothing, forget: nothing, retry: nothing };
+  return { view, ...loaded, saving: false, savedNote: undefined, why: undefined, change: async () => true, forget: nothing, retry: nothing };
 }
 
 const galleryOptions = optionRows({ config: { version: 1, connectors: { sms: { from: '+14155550100', perHour: 12 }, browser: { block: ['bank.example.com', '1password.com'] } } }, secrets: { voiceToken: 'x', slack: { bot: 'x', user: 'x', app: 'x' } } });

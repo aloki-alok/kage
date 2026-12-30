@@ -79,6 +79,7 @@ function onEvent(o: Room, s: State, turn: Turn, e: TalkEvent, speaking: boolean)
   if ('heard' in e) return heard(o, s, turn, e.heard);
   if ('gone' in e) return o.end(e.gone);
   if ('error' in e) return failed(o, s, turn, e.error);
+  if ('act' in e && e.act === 'quiet') return o.act('quiet');
   if ('note' in e) { if (e.stays) s.staying = { note: e.note, until: Date.now() + NOTE_STAYS_MS }; return screen.change({ note: e.note }); }
   if (!('news' in e)) return answered(o, s, turn, e);
   cue('news');

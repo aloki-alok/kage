@@ -50,4 +50,4 @@ Settings are in `~/.config/kage/config.json`. The tokens are in `~/.config/kage/
 
 ## Change the code
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code: how to check a change, the words the code uses, and where each file goes.
+Load the `kage-change-code` skill (`.claude/skills/kage-change-code/SKILL.md`), then read [CONTRIBUTING.md](CONTRIBUTING.md): how to check a change, the words the code uses, and where each folder's file list is.

@@ -3,7 +3,7 @@ name: kage-bugs-and-ideas
 description: Use when a Kage tool or connector fails in a way you cannot fix, when a person says Kage got something wrong, or when a person wishes Kage could do something it cannot. Covers when to offer a report to the Kage repo and how to file it with report_issue.
 ---
 
-A problem with Kage itself helps every install only when it reaches the Kage repo. Each rule has its why on the same line.
+A problem with Kage itself helps every install only when it reaches the Kage repo.
 
 ## When to offer
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
-import { voiceTold, voices } from '../voices.ts'
+import { neverQuiet, voiceTold, voices } from '../voices.ts'
 
 const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' })
 
@@ -212,9 +212,9 @@ test('a caller is told why the voice changed, once, and only when the voice comp
   assert.equal(says('mac', studio), undefined)
   assert.equal(says('aiden on studio', studio), 'studio is ready, so Aiden speaks')
   assert.equal(says('mac', studio), 'studio stopped, so the Mac speaks')
-  assert.equal(says('uncle_fu on studio', { ...studio, speaker: 'uncle_fu' as const }), 'studio is ready, so Uncle Fu speaks')
-  assert.equal(says('ono_anna on studio', { ...studio, speaker: 'ono_anna' as const }), undefined)
-  assert.deepEqual(logged, ['mac', 'aiden on studio', 'mac', 'uncle_fu on studio', 'ono_anna on studio'])
+  assert.equal(says('serena on studio', { ...studio, speaker: 'serena' as const }), 'studio is ready, so Serena speaks')
+  assert.equal(says('aiden on studio', studio), undefined)
+  assert.deepEqual(logged, ['mac', 'aiden on studio', 'mac', 'serena on studio', 'aiden on studio'])
 })
 
 test('a voice the owner picked in Settings during a call is never blamed on a computer', () => {
@@ -223,4 +223,14 @@ test('a voice the owner picked in Settings during a call is never blamed on a co
   assert.equal(says('mac', {}), undefined)
   assert.equal(says('aiden on studio', studio), undefined)
   assert.equal(says('mac', { ...studio, host: 'attic' }), 'attic is late, so the Mac speaks')
+})
+
+test('a voice that drags one word out for ten seconds is stopped, and ordinary speech is not', async () => {
+  const second = Buffer.alloc(24_000 * 2)
+  let made = 0
+  const drags: Voice = { async *speak() { for (made = 0; made < 10; made++) yield second }, alive: () => true, close: () => {} }
+  const secondsOf = async (text: string) => { let heard = 0; for await (const c of neverQuiet(drags, { text, signal: new AbortController().signal, pick: far })) heard += c.length / second.length; return heard }
+  assert.ok(await secondsOf('Okay.') <= 4)
+  assert.ok(made < 5)
+  assert.equal(await secondsOf('Customers holding numbers will stop seeing that list fail for a few minutes when a hold expires.'), 10)
 })

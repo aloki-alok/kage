@@ -4,7 +4,7 @@ import { log } from '../runtime/log.ts'
 import { MAX_FILE_BYTES, fileLines, type Saved } from '../core/slack-files.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { appCommitment, appPromiseRow, knownAppPromise } from '../core/promises.ts'
-import { openWaiting } from '../core/ledgers.ts'
+import { CONNECTOR_ASKS, openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
 import { MAIN_CHAT, isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
 import type { Delivery, Dispatcher } from '../core/sessions.ts'
@@ -28,7 +28,7 @@ type Options = {
   placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void
   failed: (m: ToSession) => void; dropRelay: (key: string) => void
   botDm: string; post: (text: string, at?: { channel: string; thread_ts: string; kind: Conversation['kind'] }) => Promise<{ channel: string; ts: string }>
-  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string; dir?: string
+  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string; dir?: string; hide: (s: string) => string
 }
 
 const TYPES: Record<string, string> = { txt: 'text/plain', md: 'text/markdown', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', json: 'application/json', csv: 'text/csv' }
@@ -93,7 +93,7 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   const question = openWaiting(o.ledgers.text('waiting')).find(w => w.thread === key)
   const parsed = question && isSlackThreadKey(key) ? parseSessionKey(key, o.botDm) : undefined
   if (!question || !parsed) return undefined
-  const place = placeFromQuestion(question.what) || o.placeOf(key)
+  const place = placeFromQuestion(o.hide(question.what)) || o.placeOf(key)
   o.store.seen(key, parsed.conversation, place, Date.now())
   return { conversation: parsed.conversation, place }
 }
@@ -106,7 +106,7 @@ function remember(o: Options, key: string, text: string) {
 
 function tell(o: Options, asked: string, text: string, where: TypedIn, { files, what, quote, onComputer }: More = {}): { ok: true; key?: string; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
-  const fromMain = where === 'card' && asked === `${o.botDm}:`, key = fromMain ? MAIN_CHAT : asked
+  const fromMain = where === 'card' && [`${o.botDm}:`, CONNECTOR_ASKS].includes(asked), key = fromMain ? MAIN_CHAT : asked
   const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
   const { connector, chat, thread } = c.conversation
@@ -145,7 +145,7 @@ function start(o: Options, said: string, quote?: string, onComputer?: true): { o
   if (!text) return { refused: 'empty message' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  return deliverMacChat(o, o.newId(), text.split('\n')[0]!.slice(0, 60), typedIn('app', text, quote), quote === undefined ? text : undefined, onComputer)
+  return deliverMacChat(o, o.newId(), o.hide(text).split('\n')[0]!.slice(0, 60), typedIn('app', text, quote), quote === undefined ? text : undefined, onComputer)
 }
 
 function deliverMacChat(o: Options, chat: string, place: string, content: string, original?: string, onComputer?: true): { ok: true; key: string; held?: true } | { refused: string } {

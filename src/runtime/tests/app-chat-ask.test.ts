@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import { BRIEF } from '../../core/tests/sample-brief.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -47,10 +48,10 @@ function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-')), ownerChanne
     turn.splice(0, turn.length, task)
     tools.onTask(task)
   }
-  const askInDm = (question: string) => reply({ channel: BOT_DM, thread_ts: '', private: true, text: question, waiting: question, waiting_on: 'owner' })
+  const askInDm = (question: string) => reply({ channel: BOT_DM, thread_ts: '', private: true, text: question, waiting: question, waiting_on: 'owner', brief: BRIEF })
   const reply = (args: Record<string, unknown>) => tools.tools.find(t => t.name === 'reply')!.run(args)
   const ask = (chat: string, question: string, more: Record<string, unknown> = {}) =>
-    reply({ channel: 'mac', thread_ts: chat, text: question, waiting: question, waiting_on: 'owner', ...more })
+    reply({ channel: 'mac', thread_ts: chat, text: question, waiting: question, waiting_on: 'owner', brief: BRIEF, ...more })
   const cards = () => waitingRows(ledgers.text('waiting'), () => 'Fix the build')
     .map(({ thread, what, options: offered }) => ({ thread, what, ...offered && { options: offered } }))
   return { dir, ledgers, say, reply, ask, cards, posts, slackSays, askInDm, turnOnly, instructions: tools.instructions }
@@ -59,6 +60,24 @@ function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-')), ownerChanne
 describe('a question Kage asks in an app chat', () => {
   test('the session is told to mark it, since a question in plain words makes no card', () => {
     assert.match(session().instructions, /channel "mac".*set waiting, and waiting_on "owner"/)
+  })
+
+  test('without a brief it is refused and leaves no card, and with one the card carries it', async () => {
+    const s = session()
+    s.say('m1')
+    const bare = await s.ask('m1', 'Ship it?', { brief: undefined })
+    assert.equal(bare.isError, true)
+    assert.match(bare.text, /about, now and pick/)
+    assert.deepEqual(s.cards(), [])
+    await s.ask('m1', 'Ship it?')
+    assert.deepEqual(openWaiting(s.ledgers.text('waiting'))[0]!.brief, BRIEF)
+  })
+
+  test('a teammate in a thread is asked with no brief, since it never reaches the owner\'s list', async () => {
+    const s = session()
+    s.slackSays('C1', '5.5')
+    const r = await s.reply({ channel: 'C1', thread_ts: '5.5', text: 'Can you run it?', waiting: 'Run it', waiting_on: 'UTEAM0001' })
+    assert.doesNotMatch(r.text, /brief/)
   })
 
   test('waits on the owner with its words and answers', async () => {
@@ -90,7 +109,7 @@ describe('a question Kage asks in an app chat', () => {
   test('a private reply from the main chat waits on the DM with Kage, and typing there clears it', async () => {
     const s = session()
     s.say('dm')
-    await s.reply({ channel: BOT_DM, thread_ts: '1.000001', private: true, text: 'Merge it?', waiting: 'Merge it?', waiting_on: 'owner' })
+    await s.reply({ channel: BOT_DM, thread_ts: '1.000001', private: true, text: 'Merge it?', waiting: 'Merge it?', waiting_on: 'owner', brief: BRIEF })
     assert.deepEqual(s.cards(), [{ thread: `${BOT_DM}:`, what: 'Merge it?' }])
     s.say('dm')
     assert.deepEqual(s.cards(), [])
@@ -174,14 +193,14 @@ describe('a question Kage asks in an app chat', () => {
 describe('a private ask from a Slack thread, with the app as the owner channel', () => {
   const app = () => session(undefined, 'app')
   const privately = (s: ReturnType<typeof session>, question: string, more: Record<string, unknown> = {}) =>
-    s.reply({ channel: 'C1', thread_ts: '5.5', private: true, text: question, waiting: question, waiting_on: 'owner', ...more })
+    s.reply({ channel: 'C1', thread_ts: '5.5', private: true, text: question, waiting: question, waiting_on: 'owner', brief: BRIEF, ...more })
 
   test('stores the plain question and its answers, never a kind, a reach or a draft, and posts nothing', async () => {
     const s = app()
     s.slackSays('C1', '5.5')
     await privately(s, 'Read the prod db?', { options: ['Yes', 'No'], kind: 'prod-read', reach: 'db.example.test', draft: 'Sure, go ahead.', draft_like: 'Sure' })
     assert.deepEqual(openWaiting(s.ledgers.text('waiting')).map(({ when: _, ...item }) => item),
-      [{ thread: 'C1:5.5', link: '#ops', what: 'Read the prod db?', options: ['Yes', 'No'] }])
+      [{ thread: 'C1:5.5', link: '#ops', what: 'Read the prod db?', options: ['Yes', 'No'], brief: BRIEF }])
     assert.doesNotMatch(s.ledgers.text('waiting'), /prod-read|db\.example|go ahead/)
     assert.deepEqual(s.posts, [])
   })
@@ -209,7 +228,7 @@ describe('a private ask from a Slack thread, with the app as the owner channel',
     s.slackSays('C1', '5.5')
     const inPrivate = await privately(s, 'Which colour?', { stops_job: 'ab12cd34' })
     chat.turnOnly('dm')
-    const toDm = await chat.reply({ channel: BOT_DM, thread_ts: '', private: true, text: 'Which colour?', waiting: 'Which colour?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+    const toDm = await chat.reply({ channel: BOT_DM, thread_ts: '', private: true, text: 'Which colour?', waiting: 'Which colour?', waiting_on: 'owner', brief: BRIEF, stops_job: 'ab12cd34' })
     assert.match(toDm.text, /^not sent: /)
     for (const r of [inChat, inPrivate]) assert.match(r.text, /not a repeating job of this thread/)
     assert.deepEqual([chat.cards(), s.cards()], [[], []])

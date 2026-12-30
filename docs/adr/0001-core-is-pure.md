@@ -1,6 +1,6 @@
 # 0001. `src/core/` holds pure rules
 
-Status: Accepted, with known debt
+Status: Accepted
 
 ## Decision
 

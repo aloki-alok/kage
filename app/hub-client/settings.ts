@@ -19,7 +19,7 @@ export type SettingsView = {
   signedIn: boolean | null;
   fresh: boolean;
   facts: Fact[];
-  talk: { on: boolean; voice: TalkVoice; host: string; language: string; folder: string; model: string; perHour: number; keepWarm: number };
+  talk: { on: boolean; needsMac?: boolean; voice: TalkVoice; host: string; language: string; folder: string; model: string; perHour: number; keepWarm: number };
   away: { on: boolean; until?: number };
   calls: boolean;
   waiting: string[];
@@ -41,7 +41,7 @@ function factOf(row: unknown): Fact[] {
 
 function talkOf(raw: unknown): SettingsView['talk'] {
   const t = isObject(raw) ? raw : undefined;
-  return { on: t !== undefined && t.on !== false, voice: TALK_VOICES.find(v => v === t?.voice) ?? 'mac', host: str(t?.host) ?? '', language: str(t?.language) ?? '', folder: str(t?.folder) ?? TALK_DEFAULTS.folder, model: str(t?.model) ?? TALK_DEFAULTS.model, perHour: num(t?.perHour) ?? TALK_DEFAULTS.perHour, keepWarm: num(t?.keepWarm) ?? TALK_DEFAULTS.keepWarm };
+  return { on: t !== undefined && t.on !== false, ...(t?.needsMac === true && { needsMac: true }), voice: TALK_VOICES.find(v => v === t?.voice) ?? 'mac', host: str(t?.host) ?? '', language: str(t?.language) ?? '', folder: str(t?.folder) ?? TALK_DEFAULTS.folder, model: str(t?.model) ?? TALK_DEFAULTS.model, perHour: num(t?.perHour) ?? TALK_DEFAULTS.perHour, keepWarm: num(t?.keepWarm) ?? TALK_DEFAULTS.keepWarm };
 }
 
 export function readSettings(body: unknown): SettingsView {
@@ -77,3 +77,11 @@ export const saveSetting = (patch: SettingsPatch): Promise<Wrote<{ body: unknown
 export const forgetFact = (key: string): Promise<Wrote> => writeTo('/api/act/profile', { action: 'forget', key });
 
 export const e164 = (typed: string) => typed.trim().replace(/[^\d+]/g, '');
+
+const NEW_WORDS: Record<string, string> = { channel: 'the new place for questions', notifications: 'the new alert setting', gmailWatch: 'the new mail setting', name: 'your new name', phone: 'your new phone number', kageName: 'its new name' };
+
+export function waitingLine(fields: readonly string[], who: string): string | undefined {
+  const words = fields.map(f => (Object.hasOwn(NEW_WORDS, f) ? NEW_WORDS[f]! : `“${f}”`)), last = words.at(-1);
+  if (!last) return undefined;
+  return `${who} starts using ${words.length > 1 ? `${words.slice(0, -1).join(', ')} and ` : ''}${last} once it finishes its current work.`;
+}

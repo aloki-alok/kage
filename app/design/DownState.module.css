@@ -1,6 +1,7 @@
-.down { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; padding: 48px 0 80px; }
-.icon { opacity: 0.4; margin-bottom: 8px; }
-.title { margin: 0; font-size: 20px; font-weight: 600; }
+.down { min-height: 70dvh; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; padding: 48px 0 80px; }
+.icon { filter: grayscale(1); margin-bottom: 8px; }
+.said { display: grid; justify-items: center; gap: 12px; }
+.title { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -.03em; }
 .line { margin: 0; max-width: 380px; font-size: var(--t-body); line-height: 1.5; color: var(--text-2); }
 .chip { width: min(320px, 100%); margin-top: 8px; text-align: left; }
 .wait { margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--text-3); }

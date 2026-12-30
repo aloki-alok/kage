@@ -3,13 +3,13 @@ import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import { newTitle } from '../hub-client/titles.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
-import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { phoneVerbs } from '../hub-client/phone-limits.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };
 const COLLAPSE_MS = 220;
+const MENU_CLOSED_MS = 60;
 const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', restore: 'Restored', delete: 'Deleted' };
 
 export type Toast = { id: string; text: string; action?: { label: string; onClick: () => void } };
@@ -43,7 +43,7 @@ export function useManage() {
     }
     if (hide) setLeft({ key: row.key });
     const said = DONE_VERB[verb];
-    if (said) tell({ id: `${row.key}-${Date.now()}`, text: `${said} ${row.title}.`, ...(verb === 'archive' && { action: { label: 'Undo', onClick: () => { setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }); void manage(row, 'restore'); } } }) });
+    if (said) tell({ id: `${row.key}-${Date.now()}`, text: verb === 'archive' ? `Archived ${row.title}. Search still finds it.` : `${said} ${row.title}.`, ...(verb === 'archive' && { action: { label: 'Undo', onClick: () => { setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }); void manage(row, 'restore').then(back => { if (!back.ok) tell({ id: `${row.key}-${Date.now()}`, text: back.why }); }); } } }) });
     if (hide) setTimeout(() => setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }), 4000);
   }, [tell]);
 
@@ -53,23 +53,17 @@ export function useManage() {
     if (title) void run(row, 'rename', title);
   }, [run]);
 
-  const verbsFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] => {
+  const verbsFor = useCallback((row: SideRow, archived: boolean, onRename?: () => void): MenuEntry[] => {
     if (!available) return [];
     const offered = manageVerbs(row, archived), verbs = throughDoor ? phoneVerbs(offered) : offered;
     const unread: MenuEntry[] = row.kind === 'chat' && !archived ? [{ label: 'Mark as unread', onSelect: () => { writePref(`kage.seen.${row.key}`, '0'); setMarkTick(t => t + 1); } }] : [];
     return [...verbs.flatMap((verb): MenuEntry[] => {
       if (verb === 'delete') return [{ kind: 'separator' }, { label: LABEL.delete, askFirst: { label: 'Confirm delete for good', warning: 'This deletes the chat for good. It cannot be undone.' }, onSelect: () => void run(row, verb) }];
-      const item: MenuEntry = { label: LABEL[verb], onSelect: () => verb === 'rename' ? setRenaming(row.key) : void run(row, verb), ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };
+      const item: MenuEntry = { label: LABEL[verb], onSelect: () => { if (verb !== 'rename') return void run(row, verb); if (!onRename) return setRenaming(row.key); onRename(); setTimeout(() => setRenaming(row.key), MENU_CLOSED_MS); }, ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };
       return [item];
     }), ...unread];
   }, [available, run, rename]);
 
-  const menuFor = useCallback((row: SideRow, archived: boolean, key: string): MenuEntry[] => {
-    const verbs = verbsFor(row, archived);
-    const look = lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1));
-    return verbs.length ? [...verbs, { kind: 'separator' }, { kind: 'more', label: 'Change look', items: look }] : look;
-  }, [verbsFor]);
-
-  return { available, renaming, leaving, left, toasts, dismiss, menuFor, rename, run };
+  return { available, renaming, leaving, left, toasts, dismiss, menuFor: verbsFor, rename, run };
 }
 export type Manage = ReturnType<typeof useManage>;

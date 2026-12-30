@@ -37,7 +37,7 @@ Kage then tells the asker in one line what proof it ran and why that was enough.
 
 ## What code fixes, not Kage
 
-Three things are fixed in code and are not Kage's call. Probe scripts are pinned (see below). A Slack channel is read again after a reconnect, so posts missed during the gap are not lost. A job is never stopped silently: Kage never stops one because it looks quiet. A quiet monitor may be working. If a probe command keeps failing, Kage sends one ping to the person who asked, with the error, and keeps trying. Stopping stays a human choice.
+Three things are fixed in code and are not Kage's call. Probe scripts are pinned (see below). A Slack channel is read again after a reconnect, so posts missed during the gap are not lost. A job is never stopped silently: Kage never stops one because it looks quiet. A quiet monitor may be working. If a probe command keeps failing, Kage sends one ping to the person who asked, with the error, and keeps trying. The one job Kage stops itself is a job that cannot run at all: its script changed, or it has none of its tools. After an hour of that, Kage pauses it and puts it on your waiting list.
 
 ## Every number is a setting
 
@@ -49,9 +49,9 @@ A probe runs in the hub, outside any session's sandbox. So the rules are strict.
 
 1. The probe command is fixed when the job is made. The approval shows it.
 2. Each script the command calls is pinned by its content hash.
-3. If a session edits a pinned script, the probe refuses to run. Kage asks again, and the changed script needs a new yes.
+3. If a session edits a pinned script, the probe refuses to run, and the changed script needs a new yes. For a check in the owner's DM, Kage reads the edit after an hour and gives that yes itself when the script only reads and does the same job. It asks the owner when the script may send, change or spend, when Kage is not sure, or when nothing settles it in three hours.
 
-Editing a file can therefore never run new code in the hub. This is the same trust model as [Kagelets](kagelets.md) use for their database read, and it follows [Approvals](approvals.md).
+Editing a file therefore never runs new code in the hub until Kage or the owner has approved that exact edit. This is the same trust model as [Kagelets](kagelets.md) use for their database read, and it follows [Approvals](approvals.md).
 
 ## A woken job never retunes itself
 

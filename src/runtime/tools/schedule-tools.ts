@@ -8,6 +8,7 @@ import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ProbeArg } from '../probe-jobs.ts'
 import { noThreadAt } from '../slack-read-tools.ts'
+import { approveScriptTool } from './script-tools.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
@@ -20,7 +21,7 @@ export function scheduleTools(c: ToolContext): KageTool[] {
 function jobTools(c: ToolContext, jobs: Jobs): KageTool[] {
   return [
     scheduleTool(c, jobs), unscheduleTool(c, jobs), ...jobs.move ? [moveJobTool(c, jobs)] : [], shadowVerdictTool(c),
-    ...jobs.restore ? [restoreJobTool(c, jobs)] : [], ...jobs.tune ? [tuneJobTool(c, jobs)] : [], schedulesTool(jobs),
+    ...jobs.restore ? [restoreJobTool(c, jobs)] : [], ...jobs.tune ? [tuneJobTool(c, jobs)] : [], ...jobs.scripts ? [approveScriptTool(c, jobs.scripts)] : [], schedulesTool(jobs),
   ]
 }
 
@@ -54,7 +55,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       wait_for: z.object({ event: z.enum(['change', 'recovery', 'failure', 'report']), source: s }).optional().describe('Owner app only. For a promised follow-up, name an active probe id for changed output, recovery or repeated failure, or a Kagelet name for its next report. Set cron as a one-time deadline. Include the original links and what to verify in prompt. No model runs while waiting.'),
       recurring: z.boolean().optional().describe('false runs it once, at the next match. Default true'),
       on_channel: z.object({ channel: s.describe('the Slack channel id'), match: s.optional().describe('a regex a post must match'), bots: z.boolean().optional().describe('false ignores posts by bots and apps. Default true') }).optional().describe('instead of cron: wake this job on each matching post in a channel, with no model between posts. A burst becomes one run'),
-      hook: z.boolean().optional().describe('instead of cron: give this job a webhook. The result holds its URL and token once: give both to whoever sends the calls. A teammate\'s ask needs the owner\'s yes on a card'),
+      hook: z.boolean().optional().describe('instead of cron: give this job a webhook. The result holds its URL and token once. The URL may go in the thread. The token goes only to the owner, with reply private=true. A teammate\'s ask needs the owner\'s yes on a card'),
       lane: z.boolean().optional().describe('true runs each run in its own lane beside this thread, so it never replays this thread\'s history (it keeps its own); false runs it in this thread. Default: the install\'s setting, usually true. Ignored for @reply'),
       probe: z.object({
         command: z.string().describe('a fixed shell command Kage runs with no model: on the clock when cron is set, or once per wake when on_channel is set. On the clock the model wakes only when its output changes, so the prompt then says what to do about the change, and a last output line of {"wake": false, "done": "why"} ends the job for good and posts why, so give a watch with a finish line a script that prints it'),

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { channelsFor, e164, forgetFact, readSettings, saveSetting } from '../settings.ts'
+import { channelsFor, e164, forgetFact, readSettings, saveSetting, waitingLine } from '../settings.ts'
 
 const answer = {
   type: 'settings',
@@ -98,4 +98,11 @@ test('questions that go to WhatsApp are not shown as going to Slack', () => {
 test('WhatsApp is a place for questions only while it is the saved one', () => {
   assert.deepEqual(channelsFor('whatsapp').map(c => c.value), ['app', 'slack', 'whatsapp'])
   assert.deepEqual(channelsFor('slack').map(c => c.value), ['app', 'slack'])
+})
+
+test('a saved change that waits says what it is and when it starts, in one sentence', () => {
+  assert.equal(waitingLine(['channel', 'kageName'], 'Kage'), 'Kage starts using the new place for questions and its new name once it finishes its current work.')
+  assert.equal(waitingLine(['channel', 'gmailWatch', 'notifications'], 'Kage'), 'Kage starts using the new place for questions, the new mail setting and the new alert setting once it finishes its current work.')
+  assert.equal(waitingLine(['Most spent in a day', 'Texts in an hour'], 'Mira'), 'Mira starts using “Most spent in a day” and “Texts in an hour” once it finishes its current work.', 'the hub sends a limit by its name on the screen')
+  assert.equal(waitingLine([], 'Kage'), undefined)
 })

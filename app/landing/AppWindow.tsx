@@ -82,7 +82,7 @@ export function AppWindow({ task, onCall }: { task: Task; onCall: (() => void) |
   const tell = (text: string) => { setChat(undefined); setSaid([...said, text]); };
   const send = () => { if (draft.trim()) { tell(draft.trim()); setDraft(''); } };
   const startTyping = () => { goHome(); box.current?.querySelector<HTMLElement>('[data-composer]')?.focus({ preventScroll: true }); };
-  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={waiting ? 1 : 0} countLabel="1 decision" current={!other} onSelect={goHome} />;
+  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" count={waiting ? 1 : 0} countLabel="1 decision" current={!other} onSelect={goHome} />;
   const foot = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={() => tell('Open settings')} />;
   return (
     <div ref={box} className={styles.window} data-cast="15" data-round="18">

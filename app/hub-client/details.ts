@@ -1,7 +1,15 @@
 import { isObject, num, PLUMBING, str, UNREADABLE, whyRefused } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { emojify } from '../text/emoji.ts';
-import type { ChatEntry } from '../../src/core/app-contract.ts';
+import { cadence, type ChatEntry } from '../../src/core/app-contract.ts';
+import type { KageletBrief } from './sidebar.ts';
+
+export function kageletLines(k: Pick<KageletBrief, 'state' | 'error' | 'cron' | 'after'>): { state: string; schedule?: string } {
+  const schedule = k.after ? `Runs after ${k.after}` : k.cron ? `Runs ${cadence(k.cron)}` : undefined;
+  const stopped = k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : k.state === 'paused' ? 'Paused' : undefined;
+  if (!stopped) return { state: schedule ?? 'Runs on schedule' };
+  return { state: stopped, ...(schedule && { schedule }) };
+}
 
 export type Link = { href: string; label: string };
 export type ChatOutcome = { replies: number; files: string[]; links: Link[]; moreLinks: number; scheduled: number; failed: number; steps: number };
@@ -104,14 +112,19 @@ export async function fetchSpend(): Promise<Spend | undefined> {
 
 const SLACK_ID = /^[UW][A-Z0-9]{2,}$/;
 
-export function readPeople(status: number, body: unknown): Record<string, string> {
-  if (status !== 200 || !isObject(body) || !isObject(body.names)) return {};
+export function readPeople(status: number, body: unknown): Record<string, string> | undefined {
+  if (status !== 200 || !isObject(body) || !isObject(body.names)) return undefined;
   return Object.fromEntries(Object.entries(body.names).filter((e): e is [string, string] => SLACK_ID.test(e[0]) && typeof e[1] === 'string'));
 }
 
-export async function fetchPeople(): Promise<Record<string, string>> {
+export async function fetchPeople(): Promise<Record<string, string> | undefined> {
   const got = await getJson('/api/people');
-  return got.status === 'closed' ? {} : readPeople(got.status, got.body);
+  return got.status === 'closed' ? undefined : readPeople(got.status, got.body);
+}
+
+export function newerNames(before: Record<string, string>, next: Record<string, string> | undefined): Record<string, string> {
+  const same = !next || (Object.keys(next).length === Object.keys(before).length && Object.entries(next).every(([id, name]) => before[id] === name));
+  return same ? before : next;
 }
 
 export function askerName(who: string | undefined, nameOf: (id: string) => string | undefined): string | undefined {

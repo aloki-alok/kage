@@ -15,7 +15,7 @@ async function setup() {
   const ended: string[] = []
   const m = connectMeeting({
     token: TOKEN, port: 0, botDm: 'DTEST', perHour: 10, pollMs: 1000, notify: () => {}, untake: () => {}, name: 'kage',
-    inbox: { take: () => true, handled: () => {}, has: () => false }, end: key => void ended.push(key),
+    inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, end: key => void ended.push(key),
     post: async () => '1.1', deliver: (c, task) => { tasks.push({ key: c.connector === 'voice' ? `voice:${c.chat}` : `${c.chat}:${c.thread}`, content: task.content }); return 'sent' },
   })
   const h = hub({ hub: `http://127.0.0.1:${await m.listening}`, token: TOKEN })

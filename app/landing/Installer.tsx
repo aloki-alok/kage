@@ -36,7 +36,7 @@ export function Installer() {
           <span>Applications</span>
         </div>
       </div>
-      <p className={styles.installed} role="status">{inside ? <>Kage is installed. <button ref={back} type="button" onClick={() => put(false)}>Take it out again</button></> : 'Try it here: drag the icon across.'}</p>
+      <p className={styles.installed} role="status">{inside ? <>That is all it takes. Download Kage to do it for real. <button ref={back} type="button" onClick={() => put(false)}>Take it out again</button></> : 'Try it here: drag the icon across.'}</p>
     </div>
   );
 }

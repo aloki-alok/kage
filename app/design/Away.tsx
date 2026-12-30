@@ -22,7 +22,7 @@ export function Away({ lines, onOpen, onDismiss }: Props) {
         {shown.map(line => (
           <li key={line.id}>
             <button type="button" className={styles.line} title={line.title} onClick={() => onOpen(line.id)}>
-              <span className={styles.name}>{line.title}</span>
+              <span className={styles.name} dir="auto">{line.title}</span>
               <span className={styles.state} data-failed={line.state === 'Failed' || undefined}>{line.state}</span>
             </button>
           </li>

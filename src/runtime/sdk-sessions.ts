@@ -1,14 +1,15 @@
 import type { Tokens } from '../core/ledgers.ts'
+import type { TurnFacts } from '../core/events.ts'
 import type { ownFactSessions } from './own-fact-sessions.ts'
-import type { OwnerLimits } from './owner-limits.ts'
-import { VOICE_READS_LINE, voiceToolOptions } from './slack-read-tools.ts'
-import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
+import { onlyTheseRules, type OwnerLimits } from './owner-limits.ts'
+import { loadOptions, VOICE_READS_LINE } from './slack-read-tools.ts'
+import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, Settings, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { log, logKey } from './log.ts'
 import { makeInbox, userMessage, type Inbox } from './sdk-inbox.ts'
 import { ownerOnlyTool } from '../core/guards.ts'
-import { allAskedBy, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
+import { allAskedBy, asksForOthers, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
@@ -40,13 +41,14 @@ export type Session = {
   kage: Kage
   sender?: Sender
   folders?: Set<string>; past?: Set<string>
-  turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
+  turn: { task: Task; mid: boolean; uuid: string; said: SDKUserMessage; read?: boolean; waits?: boolean; begun?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
   allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
-  ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
+  asked?: number | undefined
+  others?: true; ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
 }
 
 const readBy = (s: Session) => [...s.work.waiting, ...s.turn.filter(x => !x.mid || x.read)].map(x => x.task)
@@ -67,18 +69,21 @@ export type SdkOptions = {
   onStart?: () => void; onMcp?: (q: Query) => void
   onRun?: (e: RunnerEvent) => void; ownToken?: () => boolean
   onCheckAnswer?: (key: string, job: string, at: number) => void
-  onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
+  onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens, turn?: TurnFacts) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
   onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
+  onRerun?: (key: string, cut: Task[], unread: Task[]) => void
+  onExit?: (key: string) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; handedOnly: (key: string) => boolean; ownFactSessions: Omit<ReturnType<typeof ownFactSessions>, 'held'>; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
   ssm?: { sock: string; shim: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
+  onReached?: (tasks: Task[]) => void; silent?: (key: string) => boolean
   steps?: { started: (key: string, id: string, command: string, who: string | undefined, background?: boolean) => void; ended: (key: string, id?: string) => void }
   deferred?: ReturnType<typeof deferredApprovals>
   live?: ReturnType<typeof liveApprovals>
@@ -88,13 +93,16 @@ export type SdkOptions = {
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
+const stopSignalOf = (extra: unknown) => typeof extra === 'object' && extra && 'signal' in extra && extra.signal instanceof AbortSignal ? extra.signal : undefined
+
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
+  const posts = !o.handedOnly(key)
   return o.sdk.createSdkMcpServer({
     name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
-    tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async args => {
-      const r = await t.run(args)
+    tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async (args, extra) => {
+      const r = await t.run(args, stopSignalOf(extra))
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }
-    }, voiceToolOptions(voice, t.name))), o.sdk.tool('set_model', SET_MODEL, {
+    }, loadOptions(voice, posts, t.name))), o.sdk.tool('set_model', SET_MODEL, {
       model: z.enum([...MODELS, 'default']).optional(),
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'default']).optional().describe('reasoning effort; maximum or ultra means max'),
     }, async a => {
@@ -130,11 +138,14 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
   const read = s.ownerThread && !grant && o.readToken ? { KAGE_READ_TOKEN: o.readToken } : {}
+  const { allow: _allow, ...theirs } = owners?.permissions ?? {}
+  const settings: Settings = { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...theirs, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } }
   return {
     ...o.options,
     ...owners && { settingSources: (o.options.settingSources ?? []).filter(x => x !== 'user'), ...owners.model && { model: owners.model }, ...owners.effort && { effort: owners.effort as EffortLevel } },
     ...ownFacts && { settingSources: [] },
-    settings: { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
+    settings,
+    ...!grant && !full && !s.connectors && { managedSettings: onlyTheseRules(o.options.cwd ?? process.cwd(), settings.permissions ?? {}) },
     ...(resumed ? { resume: s.id } : { sessionId: s.id }),
     ...(o.modelOf?.(key) && { model: o.modelOf(key) }),
     ...picks.get(key),
@@ -160,6 +171,7 @@ function sendTo({ o }: Hub, live: Live) {
     if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; s.asks.get(m.request_id)?.(m.behavior); return }
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     s.allHere = typedHere(m) && s.allHere !== false
+    if (answered) s.asked = Date.now()
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
@@ -167,11 +179,11 @@ function sendTo({ o }: Hub, live: Live) {
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
-    const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })
+    const uuid = randomUUID(), said = userMessage(shown, uuid); s.turn.push({ task: m, mid: s.state !== 'idle', uuid, said }); if (asksForOthers(m)) s.others = true
     keepOwn(s, m)
     s.kage.onTask(m)
     s.state = 'running'; s.last = Date.now()
-    if (reopen || s.carry.length) { s.carry.push(userMessage(shown, uuid)); live.q.close() } else { live.inbox.push(userMessage(shown, uuid)); live.unseen = true }
+    if (reopen || s.carry.length) { s.carry.push(said); live.q.close() } else { live.inbox.push(said); live.unseen = true }
   }
 }
 
@@ -185,6 +197,7 @@ function openOrReport(h: Hub, key: string, s: Session, carried?: SDKUserMessage[
 function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const { o } = h
   const carries = carried.length > 0
+  if (!carries) s.asked = Date.now()
   const inbox = makeInbox(carried)
   const full = s.ownerTools
   const resumed = o.hasTranscript(s.id)

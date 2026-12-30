@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Back to Kage</title>
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 32rem; margin: 20vh auto; padding: 0 1.5rem; font: 16px/1.6 -apple-system, system-ui, sans-serif; }
+h1 { margin: 0 0 .5rem; font-size: 1.25rem; line-height: 1.3; }
+p { margin: 0; }
+</style>
+</head>
+<body>
+<h1 id="headline">Going back to Kage</h1>
+<p id="detail">This page sends you to Kage on this computer.</p>
+<noscript><p>Turn on JavaScript for this page, then connect Slack again from Kage.</p></noscript>
+<script>
+const kageAddress = search => {
+  const given = new URLSearchParams(search), state = given.get('state') ?? ''
+  const port = Number(/^(\d{4,5})-[0-9a-f]{48}$/.exec(state)?.[1])
+  if (!(port >= 1024 && port <= 65535)) return undefined
+  const back = new URL(`http://127.0.0.1:${port}/oauth/callback`)
+  for (const field of ['state', 'code', 'error']) if (given.has(field)) back.searchParams.set(field, given.get(field))
+  return back.href
+}
+const address = kageAddress(location.search)
+if (address) location.replace(address)
+else {
+  document.getElementById('headline').textContent = 'Start from Kage'
+  document.getElementById('detail').textContent = 'This page only finishes a Slack sign-in. Open Kage, then connect Slack there.'
+}
+</script>
+</body>
+</html>

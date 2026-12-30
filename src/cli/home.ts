@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { placeFor } from '../core/conversations.ts'
 import { tilde } from '../core/config.ts'
 import { envFilePath, hasSettings, hubFiles, readSettings } from '../runtime/config-files.ts'
@@ -9,6 +9,9 @@ import { readOwnerKey } from '../runtime/owner-key.ts'
 import { errVoice } from './voice.ts'
 
 export const notRunning = (): never => { console.error(errVoice.says("I'm not running. Start me with kage start.")); process.exit(3) }
+export const unlessDead = (e: Error & { unsent?: boolean }) => e.unsent ? notRunning() : e.message
+export const NO_ANSWER = 'the hub gave no answer'
+export const refusal = (refused?: string) => refused === undefined ? `Not done: ${NO_ANSWER}.` : `Refused: ${refused}.`
 export const ENV_FILE = envFilePath()
 export const DIR = dirname(ENV_FILE)
 export const { db: DB, sock: SOCK, log: HUB_LOG } = hubFiles(DIR)
@@ -21,7 +24,7 @@ export const TRANSCRIPTS = `${process.env.HOME}/.claude/projects/${CWD.replace(/
 
 export function placeNamer(): (key: string) => string {
   try {
-    const db = new DatabaseSync(DB, { readOnly: true })
+    const db = openReadOnly(DB)
     const names = new Map((db.prepare('select key, place from conversations').all() as { key: string; place: string }[]).map(r => [r.key, r.place]))
     db.close()
     return k => placeFor(k2 => names.get(k2), k)

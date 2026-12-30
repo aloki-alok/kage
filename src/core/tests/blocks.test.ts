@@ -99,3 +99,12 @@ describe('what Kage does when a hook drops the prompt before the model reads it'
     assert.match(p.reply!, /gave no reason/)
   })
 })
+
+test('the owner notice about a stopped turn hides a private value before the ask or the reason is cut', () => {
+  const value = 'one value to keep hidden', hide = (s: string) => s.replaceAll(value, '[secret]')
+  const long = task({ content: `Task from Sam: ${'word '.repeat(78)}${value}` }), reason = `${'why '.repeat(123)}${value}`
+  for (const dm of [planDrop([long], reason, hide).dm!, planBlock([long], null, hide).dm!]) {
+    assert.doesNotMatch(dm, /one va/)
+    assert.match(dm, /\[secret\]/)
+  }
+})

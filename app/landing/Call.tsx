@@ -17,14 +17,7 @@ const CLIPS = SAID.map((_, i) => `call-${i}`);
 
 const VOICES = [
   { value: 'aiden', label: 'Aiden', about: 'Sunny and clear' },
-  { value: 'ryan', label: 'Ryan', about: 'Lively and quick' },
-  { value: 'eric', label: 'Eric', about: 'Bright, a bit husky' },
-  { value: 'dylan', label: 'Dylan', about: 'Young and natural' },
-  { value: 'uncle_fu', label: 'Uncle Fu', about: 'Low and mellow' },
-  { value: 'vivian', label: 'Vivian', about: 'Bright, a bit edgy' },
   { value: 'serena', label: 'Serena', about: 'Warm and gentle' },
-  { value: 'sohee', label: 'Sohee', about: 'Warm, expressive' },
-  { value: 'ono_anna', label: 'Ono Anna', about: 'Playful and light' },
 ] as const;
 type Voice = (typeof VOICES)[number]['value'];
 

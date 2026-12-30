@@ -4,7 +4,6 @@ import { setCues } from '../host/cues.ts';
 import { setPace } from '../host/pace.ts';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { chooseTheme } from '../host/theme.ts';
-import { setLook } from './chat-look.ts';
 import type { Section } from './settings-sections.ts';
 
 const SEEN = 'kage.orders';
@@ -16,7 +15,6 @@ function follow(order: AppOrder, to: Moves) {
       if (order.page) to.openPage(order.page);
       else if (order.key) (window as { kageOpenChat?: (key: string) => void }).kageOpenChat?.(order.key);
       return;
-    case 'look': return setLook(order.key, order);
     case 'theme': return chooseTheme(order.value);
     case 'sounds': return setCues(order.value);
     case 'previews': return writePref(ALERT_PREVIEWS, order.value ? 'on' : undefined);

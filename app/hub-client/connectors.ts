@@ -1,3 +1,4 @@
+import { sinceLabel } from './age-label.ts';
 import { isObject, str } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { sourceOf } from './sidebar.ts';
@@ -11,6 +12,8 @@ const ORDER: ConnectorState[] = ['trouble', 'waiting', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
 const TITLES: Record<string, string> = { browser: 'Chrome', voice: 'Voice calls', mac: 'Screen', screen: 'Screen' };
 
+export const titleOf = (name: string) => TITLES[name] ?? sourceOf(name);
+
 const rowsOf = (answer: unknown): Record<string, unknown>[] =>
   isObject(answer) && Array.isArray(answer.rows) ? answer.rows.filter((r): r is Record<string, unknown> => isObject(r) && str(r.name)) : [];
 
@@ -18,6 +21,17 @@ function keyFieldsOf(raw: unknown): { key: string; label: string }[] | undefined
   if (!Array.isArray(raw)) return undefined;
   const fields = raw.filter((f): f is { key: string; label: string } => isObject(f) && str(f.key) && str(f.label)).map(f => ({ key: f.key, label: f.label }));
   return fields.length ? fields : undefined;
+}
+
+const NOT_LISTENING = /could not listen/, OFFLINE = /fetch failed|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENETDOWN|socket hang up/;
+const BRIDGE_DOWN = 'Kage lost its link to WhatsApp, so messages do not arrive.';
+const SETTINGS_FAULT: Record<string, RegExp> = { email: /^mail poll failed\b/, sms: /^sms\b.*\bfailed\b/ };
+const SETTINGS_WORDS: Record<string, string> = { email: 'Kage cannot read its mailbox. Check the email settings here.', sms: 'A text could not be handled. Check the SMS settings here.' };
+
+function plainFailure(name: string, line: string): string {
+  if (NOT_LISTENING.test(line)) return 'Another program uses the port this needs. Change Local port here, or close that program.';
+  if (name !== 'whatsapp' && OFFLINE.test(line)) return `Kage could not connect to ${titleOf(name)}. Check the internet connection where Kage runs.`;
+  return SETTINGS_FAULT[name]?.test(line) ? SETTINGS_WORDS[name]! : `Something failed with ${titleOf(name)}. Kage's log has the full error.`;
 }
 
 function viewOf(name: string, setup: Record<string, unknown> | undefined, health: Record<string, unknown> | undefined): ConnectorView {
@@ -28,10 +42,10 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const stopped = health?.on === false && !failed;
   const set = hubTrouble ? 'trouble' : setup?.state === 'waiting' ? 'waiting' : setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || stopped ? 'off' : 'on';
   const down = health?.bridgeDown === true;
-  const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
-  const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
+  const state: ConnectorState = set === 'on' && (down || failed > 0 || lastFailure) ? 'trouble' : set;
+  const problem = state !== 'trouble' ? undefined : hubTrouble ?? (down && name === 'whatsapp' ? BRIDGE_DOWN : lastFailure ? plainFailure(name, lastFailure) : down ? `Kage lost its link to ${titleOf(name)}.` : undefined);
   return {
-    name, title: TITLES[name] ?? sourceOf(name), state, failed,
+    name, title: titleOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' || setup?.can === 'install' ? { can: setup.can } : {}),
@@ -65,15 +79,15 @@ export type RowEnd = { button: { label: string; action: Can } } | { word: string
 const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', waiting: 'Not live yet', off: 'Off', unset: 'Not set up', on: 'On' };
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
-  if (c.can) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
+  if (c.can && !(c.name === 'slack' && c.can === 'connect')) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
   if (c.keys?.length) return { word: 'Not set up' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 
-export async function connectConnector(connector: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
-  const got = await writeTo('/api/act/connect', { connector });
+export async function connectConnector(connector: string, token?: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
+  const got = await writeTo('/api/act/connect', { connector, ...(token !== undefined && { token }) });
   if (!got.ok) return got;
   const url = isObject(got.body) && typeof got.body.url === 'string' ? got.body.url : undefined;
   const unsupported = isObject(got.body) && typeof got.body.unsupported === 'string' ? got.body.unsupported : undefined;
@@ -91,7 +105,7 @@ const REACH: Record<string, { on: string; off: string }> = {
 const USES: Record<string, string> = {
   google: 'Reads mail and calendar. Never sends.',
   github: 'Reads pull requests and answers when tagged.',
-  browser: 'Reads the pages you allow. Every click needs your yes.',
+  browser: 'Works in the pages you allow. Sends or posts on its own only when you asked. Asks first before it pays, deletes or does something else it cannot undo.',
   mac: 'Records your screen when you ask.',
   screen: 'Records your screen when you ask.',
   jev: 'Checks if posts from agents you listed need a reply.',
@@ -145,14 +159,38 @@ function wordsOnly(text: string): string {
 
 const FIRST_STEPS: Record<string, string> = {
   slack: 'Create a Slack app, then paste what it gives you.',
-  whatsapp: 'Needs Docker, and cannot be set up from the app yet.',
-  voice: 'Lets a phone agent talk to Kage. Make a token, then paste it into your agent.',
-  siri: 'Lets you ask Kage from Siri. Make a token, then add it to your Shortcut.',
-  meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
+  whatsapp: 'Needs Docker and a few typed commands. The guide has each step.',
+  voice: 'Lets a phone agent talk to Kage. Make a token and open the public address, then paste both into your agent.',
+  siri: 'Lets you ask Kage from Siri. Make a token and open the address, then add both to your Shortcut.',
+  meeting: 'Lets a note taker send its notes. Make a token and open the address, then paste both there.',
 };
 
-export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem'>): string | undefined {
+const DOCS = 'https://github.com/aloki-alok/kage/blob/main/docs/';
+const GUIDES: Record<string, string> = {
+  whatsapp: `${DOCS}settings.md#set-up-whatsapp`,
+  voice: `${DOCS}settings.md#voice-and-calls`,
+  siri: `${DOCS}siri.md`,
+  meeting: `${DOCS}settings.md#voice-and-calls`,
+  sms: `${DOCS}settings.md#sms`,
+  email: `${DOCS}settings.md#email`,
+};
+export const guideFor = (name: string): string | undefined => (Object.hasOwn(GUIDES, name) ? GUIDES[name] : undefined);
+export const CALLS_GUIDE = `${DOCS}settings.md#voice-and-calls`;
+
+export function recentLine(c: Pick<ConnectorView, 'state' | 'failed' | 'heard'>, now: number): string | undefined {
+  const failed = c.state === 'trouble' && c.failed > 0 && `Failed ${c.failed === 1 ? 'once' : `${c.failed} times`} in the last hour.`;
+  return [failed, c.heard !== undefined && `Last activity ${sinceLabel(c.heard, now)}.`].filter(Boolean).join(' ') || undefined;
+}
+
+export function stillConnecting(list: ConnectorView[], name: string): boolean {
+  const state = list.find(c => c.name === name)?.state;
+  return state !== 'on' && state !== 'waiting';
+}
+
+export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create' | 'can'>): string | undefined {
   if (c.problem) return wordsOnly(c.problem);
+  if (c.name === 'slack' && c.state === 'unset' && c.can === 'connect') return undefined;
+  if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];
   const step = c.step?.trim();
   if (!step) return undefined;

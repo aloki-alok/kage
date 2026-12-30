@@ -4,7 +4,7 @@ import { Popover } from './Popover.tsx';
 import styles from './Form.module.css';
 
 export function FormPage({ children }: { children: ReactNode }) {
-  return <div className={styles.page}>{children}</div>;
+  return <div className={styles.page} data-form-page>{children}</div>;
 }
 
 type GroupProps = { title?: string; note?: ReactNode; landing?: boolean; groupRef?: Ref<HTMLDivElement>; children: ReactNode };

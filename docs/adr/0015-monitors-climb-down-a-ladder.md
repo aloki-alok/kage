@@ -19,9 +19,10 @@ Three kinds of thing, kept apart:
 1. **Capabilities, tested in code:** probes, channel subscriptions, per-job webhooks, and a job's own session lane (`<thread>#side-job-<id>`).
 2. **Judgment, the model's:** which rung a job uses, the probe and its ignore lines, the model a job runs on, and how much proof a job needs before it moves. Kage weighs what a missed catch costs, how often the event happens, and whether the asker relies on it. It tells the asker in one line what it chose and why.
 3. **Mechanics, fixed in code:**
-   - A probe command is fixed when the job is made, and every script it runs is pinned by its content hash. A changed script stops the probe until a new yes.
+   - A probe command is fixed when the job is made, and every script it runs is pinned by its content hash. A changed script stops the probe until a new yes. For a job in the owner's DM, Kage reads the edit an hour later and gives that yes itself when the script only reads and does the same work. It asks the owner when the script changes data, sends, spends or changes access, when `src/core/one-way.ts` finds a sign of that in the script or in a file it calls, when it is not sure, or when nothing settles it in three hours. `one-way.ts` is a list of known signs, not a proof, so an action it does not know rests on Kage's reading. A yes holds only for the exact files that were read.
    - After a Slack reconnect, each watched channel is re-read from the last post seen.
    - A job is never stopped silently: a probe that keeps failing pings the asker and keeps trying.
+   - A job that cannot run at all (refused, or none of its tools) is not left scheduled. If that holds an hour later, it is paused and put on the owner's waiting list, with one message and no model turn. A job whose target is only down is never paused.
    - A run the job woke may never change or remove its own trigger, cron included. It suggests the change in its report, and a person's task applies it.
    - A clock run does not see its thread's history, so a job's prompt stands on its own.
 
@@ -31,6 +32,7 @@ Every number is a setting with a default (`tripwires.*`, `harness.jobModel`, doc
 
 - `src/core/tests/tripwire.test.ts`: normalize, fingerprint, the wake decision, and the failure ping.
 - `src/runtime/tests/probes.test.ts`: an edited pinned script is refused, a timeout kills the probe, output is capped, and only the listed environment names reach it.
+- `src/runtime/tests/watch-notes.test.ts`: the second raise of a long streak, and the pause of a job that cannot run. `tests/watch-wiring.test.ts`: the hub wires both.
 - `src/runtime/tests/channel-watch.test.ts`: matching (bots, regex), attachment text, the catch-up after a gap, and dedupe by ts.
 - `src/runtime/tests/scheduler.test.ts`: a clock run lands on its job lane, and a watch stays in its thread.
 

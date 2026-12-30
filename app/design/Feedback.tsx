@@ -18,7 +18,7 @@ export function EmptyState({ glyph, lead, children, action }: EmptyProps) {
 
 export function Skeleton({ lines }: { lines: number[] }) {
   return (
-    <div className={styles.skeleton} aria-busy="true" aria-label="Loading">
+    <div className={styles.skeleton} role="status" aria-busy="true" aria-label="Loading">
       {lines.map((width, i) => <span key={i} className={styles.bone} style={{ width: `${width}%` }} />)}
     </div>
   );

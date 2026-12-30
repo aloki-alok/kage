@@ -50,3 +50,56 @@ test('a later look reads only what is new, and names a gap where it is', async (
   const many = (await thread(700).read(false, '100.000')).text
   assert.ok(many.indexOf('left out') < many.indexOf('message 502.'), many.slice(0, 300))
 })
+
+const MINUTE = 60_000
+const ids = { owner: 'U0OWNER', bot: 'U0BOT', botDm: 'DB' } as Parameters<typeof slackDirectory>[1]
+
+test('a name Slack could not give is asked for again later, not on every message, and then kept', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  let calls = 0, down = true
+  const info = async () => { calls++; if (down) throw new Error('ratelimited'); return { user: { real_name: 'Sam' } } }
+  const dir = slackDirectory({ users: { info } } as unknown as WebClient, ids, 'Kage')
+  assert.deepEqual([await dir.nameOf('U0TEST1'), await dir.nameOf('U0TEST1'), calls], ['U0TEST1', 'U0TEST1', 1])
+  down = false
+  t.mock.timers.tick(10 * MINUTE)
+  assert.deepEqual([await dir.nameOf('U0TEST1'), calls], ['Sam', 2])
+  t.mock.timers.tick(60 * MINUTE)
+  assert.deepEqual([await dir.nameOf('U0TEST1'), calls, dir.nameMap()], ['Sam', 2, { U0TEST1: 'Sam' }])
+})
+
+test('a group DM named while a lookup failed gets its real name later', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  let asked = 0, listDown = true, nameDown = true
+  const conversations = {
+    info: async () => ({ channel: { is_mpim: true } }),
+    members: async () => { asked++; if (listDown) throw new Error('ratelimited'); return { members: ['U0TEST1'] } },
+  }
+  const info = async () => { if (nameDown) throw new Error('ratelimited'); return { user: { real_name: 'Sam Doe' } } }
+  const dir = slackDirectory({ conversations, users: { info } } as unknown as WebClient, ids, 'Kage')
+  assert.deepEqual([await dir.placeOf('G0TEST1'), await dir.placeOf('G0TEST1'), asked], ['group DM', 'group DM', 1])
+  listDown = false
+  t.mock.timers.tick(10 * MINUTE)
+  assert.equal(await dir.placeOf('G0TEST1'), 'group DM: U0TEST1')
+  nameDown = false
+  t.mock.timers.tick(10 * MINUTE)
+  assert.equal(await dir.placeOf('G0TEST1'), 'group DM: Sam')
+  t.mock.timers.tick(60 * MINUTE)
+  assert.deepEqual([await dir.placeOf('G0TEST1'), asked], ['group DM: Sam', 3])
+})
+
+test('a lookup that fails never replaces a name a lookup at the same time got', async () => {
+  let asked = 0, listed = 0
+  const conversations = {
+    info: async () => ({ channel: { is_mpim: true } }),
+    members: async () => { if (listed++) { await new Promise(r => setImmediate(r)); throw new Error('ratelimited') } return { members: ['U0TEST2'] } },
+  }
+  const info = async ({ user }: { user: string }) => {
+    if (user === 'U0TEST1' && asked++) { await new Promise(r => setImmediate(r)); throw new Error('ratelimited') }
+    return { user: { real_name: 'Sam' } }
+  }
+  const dir = slackDirectory({ conversations, users: { info } } as unknown as WebClient, ids, 'Kage')
+  await Promise.all([dir.nameOf('U0TEST1'), dir.nameOf('U0TEST1')])
+  assert.equal(await dir.nameOf('U0TEST1'), 'Sam')
+  await Promise.all([dir.placeOf('G0TEST1'), dir.placeOf('G0TEST1')])
+  assert.equal(await dir.placeOf('G0TEST1'), 'group DM: Sam')
+})

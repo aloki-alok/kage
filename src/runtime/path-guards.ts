@@ -1,19 +1,19 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, posix, resolve } from 'node:path'
 import { SecretsFile } from '../core/config.ts'
+import { MAY_MATCH_PARENT, onlyLists } from '../core/list-command.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
+import { AT_COMMAND, kageWriteRefusal, plainShell } from './kage-command-guard.ts'
 import { phonesMayBeReachable } from './phone-store.ts'
 
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
 const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const NOT_PATHS = new Set(['content', 'old_string', 'new_string', 'new_source', 'description', 'edits'])
-const TOKEN_FILE = /^(?:secrets\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
+const TOKEN_FILE = /^(?:secrets\.json|oauth-apps\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
 const OPEN_INSIDE = /^(?:files|memory)\//, OPEN_FOLDER = /^(?:files|memory)$/
-const TOKEN_NAME = /\b(?:secrets\.json|owner\.key|session\.env)\b/
-const LISTS = /^\s*(?:ls|cat|grep|rg|find|wc|head|tail|du|tree|stat|sort)\b[^;&<>()`$\\{}\n]*$/
-const RUNS_MORE = /\s-(?:delete|exec|ok|fprint|-pre|-compress-program)/
-const onlyLists = (command: string) => !RUNS_MORE.test(command) && command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
+const TOKEN_NAME = /\b(?:secrets\.json|oauth-apps\.json|owner\.key|session\.env)\b/
+const OPEN_FOLDER_USE = `You may read Kage's memory and files folders, but this command is closed, because a shell that starts there can reach Kage's token files. Use Read, Grep or Glob, or ls, cat, grep and head with full paths, with no cd, variable or script.`
 const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
 export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? '', cwd = home): string | undefined {
@@ -27,25 +27,21 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   const command = tool === 'Bash' ? String(input.command ?? '') : ''
   const strays = tool === 'Bash' && (words.some(w => w === '..' || w.startsWith('../') || w.startsWith('/../')) || TOKEN_NAME.test(command))
-  const beyond = (r: string) => strays || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && (tool !== 'Bash' || sender !== 'owner' || onlyLists(command)))
+  const mayNameFolder = tool !== 'Bash' || sender !== 'owner' || at.some(r => OPEN_FOLDER.test(r)) && onlyLists(command)
+  const beyond = (r: string) => strays || MAY_MATCH_PARENT.test(r) || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && mayNameFolder)
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`
-    if (tool === 'Bash') return at.some(beyond) ? closed : undefined
+    if (tool === 'Bash') return !at.some(beyond) ? undefined : !strays && at.every(r => !MAY_MATCH_PARENT.test(r) && (OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r))) ? OPEN_FOLDER_USE : closed
     if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || PHONE_FILE.test(first(r)) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
     return at.some(r => r === '' || r === '.' || /[*?[{]/.test(r) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? closed : undefined
   }
   if (!at.some(beyond)) return
   return `Kage's config folder holds its tokens, and this task did not come from the owner. Reply that this needs the owner, and stop.`
 }
-const AT_COMMAND = String.raw`(?:^|[;&|(\x60]|\$\(|\b(?:sh|bash|zsh|eval|exec|env|xargs|sudo|command|nohup|time)\s+(?:-\S+\s+)*)\s*(?:\w+=\S*\s+)*`
 const SECRET_HELPER = new RegExp(AT_COMMAND + String.raw`(?:security\s+(?:-\S+\s+)*(?:find-(?:generic|internet)-password|dump-keychain)|op\s+(?:--?[\w-]+(?:[= ]\S+)?\s+)*(?:read|inject|run|item|document)|(?:go)?pass\s+(?:-\S+\s+)*(?:show|otp|\S+\/)|lpass\s+show|secret-tool\s+lookup|bw\s+get)\b`)
-const plainShell = (s: string) => s.replace(/\\\n/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const asCommand = (c: string) => new RegExp(String.raw`(?:^|[\s;&|(\x60])${escaped(c)}(?=$|[\s;&|)\x60])`)
-const OWNER_WRITE_COMMAND = new RegExp(AT_COMMAND + String.raw`(?:(?:-u|--unset)\s+\S+\s+|\w+=\S*\s+|-\S+\s+)*(?:(?:\S*\/)?(?:kage|setup\.sh)\s+(?:tell|relay|stop|attach|call|reload|restart|add|remove|trust\s+revoke|thread\s+(?:send|attach|stop)|kagelet\s+(?:start|stop|add)|config\s+reload|person\s+(?:add|rm)|post|away|schedule\s+(?:add|rm|pause-all|resume-all|pause|resume|tune))|(?:\S*\/)?node\s+(?:-\S+\s+)*\S*src\/cli\/(?:(?:tell|relay|stop|attach|call|reload|quiet|registry|post|away|schedule)\.ts|trust\.ts\s+revoke))(?=$|[\s;&|)\x60])`)
-const kageWriteRefusal = (tool: string, input: Record<string, unknown>) => tool === 'Bash' && typeof input.command === 'string' && OWNER_WRITE_COMMAND.test(plainShell(input.command))
-  ? "The kage commands that act as the owner (thread send, thread attach, thread stop, kagelet start, kagelet stop, kagelet add, person add, person rm, config reload, post, away, schedule add, rm, pause, resume and tune, relay, stop, call, restart, trust revoke, and their old names) run only in the owner's own terminal. Say what you wanted done, and the owner runs it." : undefined
 const INSTALLED_CORE = /(?:~|\$\{?HOME\}?|\/(?:Users|home)\/[^/\n]+)\/Library\/Application Support\/Kage(?![\w-])/i
 const CORE_CLOSED = `The installed copy of Kage, in Application Support, is closed to every session, the owner's too: it is the code Kage runs. Only the Mac app changes it.`
 function coreRefusal(tool: string, input: Record<string, unknown>): string | undefined {
@@ -76,14 +72,14 @@ function othersClosed(dirs: string[], { folders = [], session, past = [], projec
 }
 export function protectConfig(envFile: string, codeDir: string, home = process.env.HOME ?? '', sandbox: boolean | 'kagelet' = false, mine?: Own & { project?: string | undefined }) {
   const dirs = [...new Set([dirname(envFile), realish(dirname(envFile))])]
-  const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
+  const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/oauth-apps.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
   const kept = new Set(['files', 'memory'])
   const folder = dirs.flatMap(d => [...new Set([...CONFIG_NAMES,
     ...(() => { try { return readdirSync(d) } catch { return [] } })().filter(n => !kept.has(n))])].map(n => `${d}/${n}`))
   const deny = (f: string) => [`Edit(/${f})`]
   const logins = [`${home}/Library/LaunchAgents`, `${home}/.config/systemd`]
   const core = appCore(codeDir)
-  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
+  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/oauth-apps.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'oauth-apps.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
   const shut = mine ? othersClosed(dirs, mine) : { open: [], closed: [] }

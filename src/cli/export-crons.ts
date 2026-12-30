@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { CWD, DB, DIR } from './home.ts'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { cronJobsFromTranscript } from '../core/cron.ts'
 import { senderFile } from '../core/guards.ts'
 import { claudeProject, paneProcessStart } from '../runtime/tmux-panes.ts'
@@ -10,7 +10,7 @@ import { claudeProject, paneProcessStart } from '../runtime/tmux-panes.ts'
 const NAME = process.env.KAGE_NAME || 'kage'
 const PROJECT = claudeProject(CWD)
 
-const db = new DatabaseSync(DB, { readOnly: true })
+const db = openReadOnly(DB)
 const keyOf = new Map((db.prepare('select key, claude_id from sessions').all() as { key: string; claude_id: string }[]).map(r => [r.claude_id, r.key]))
 const panes = execFileSync('tmux', ['list-panes', '-s', '-t', `=${NAME}`, '-F', '#{@kage} #{pane_id}'], { encoding: 'utf8' })
   .split('\n').filter(l => /^\S+ %\d+$/.test(l)).map(l => l.split(' ') as [string, string])

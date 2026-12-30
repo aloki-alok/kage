@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { appLines, APP_REPORT_ENV } from '../core/app-report.ts'
 import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, appPairLines, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
 import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, withSecret, type Ask, type ConnectorName } from '../core/connect.ts'
+import { CONNECTOR_NAMES, CONNECTORS, isConnectorName, SWITCHED } from '../core/connector-table.ts'
 import { turnedOn, turnOff } from '../runtime/connector-switch.ts'
 import { typeLines } from '../core/secret-prompt.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
@@ -21,21 +22,19 @@ import { outputFlags, printJson } from './output.ts'
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const out = outputFlags(process.argv.slice(2))
 const [name, ...args] = out.args
-const NAMES: ConnectorName[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms', 'slack', 'google']
-const SWITCHED = ['email', 'voice', 'siri', 'whatsapp', 'sms'] as const
 if (!settingsExist()) die(`No settings in ${DIR}. Run kage setup first.`)
 const state = () => connectorStates(readSettings(ENV_FILE))
 const change = (write: () => void) => { try { write() } catch (e) { die((e as Error).message) } }
 
 if (!name && out.json) { await printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
 if (!name) { console.log(connectLines(state()).join('\n')); process.exit(0) }
-if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting, sms, slack or google, not ${name}.`)
+if (!isConnectorName(name!)) die(`kage connector on takes ${CONNECTOR_NAMES.slice(0, -1).join(', ')} or ${CONNECTOR_NAMES.at(-1)}, not ${name}.`)
 const n = name as ConnectorName
 const off = args[0] === 'off'
 
 const quit: (line: string) => never = line => { console.log(line); process.exit(0) }
 if (off) { const r = turnOff(ENV_FILE, n); 'refused' in r ? die(r.refused) : quit(r.text) }
-if (n === 'slack' || n === 'google') { const s = state()[n]; s.state === 'on' ? quit(`${n} is on.`) : die(`${n}: ${connectorStep(n, s)}`) }
+if (CONNECTORS[n].setup === 'signed-in') { const s = state()[n]; s.state === 'on' ? quit(`${n} is on.`) : die(`${n}: ${connectorStep(n, s)}`) }
 if (n === 'github') await connectGithub()
 if (n === 'browser') pairBrowser()
 const switched = SWITCHED.find(k => k === n)

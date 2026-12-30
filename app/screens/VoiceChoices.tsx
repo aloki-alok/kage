@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { there } from '../hub-client/computer.ts';
-import { TALK_VOICES, VOICE_NAMES, type TalkVoice } from '../../src/core/app-contract.ts';
+import { isMacVoice, TALK_VOICES, VOICE_NAMES, type TalkVoice } from '../../src/core/app-contract.ts';
 import { PaceSlider } from '../design/PaceSlider.tsx';
 import { Select } from '../design/Select.tsx';
 import { VoicePicker } from '../design/VoicePicker.tsx';
@@ -15,9 +15,9 @@ export type TalkSettings = SettingsView['talk'];
 export type ChangeTalk = (patch: SettingsPatch, next: Partial<TalkSettings>) => void;
 export const talkChanger = (change: SettingsState['change']): ChangeTalk => (patch, next) => void change(patch, v => ({ ...v, talk: { ...v.talk, ...next } }));
 
-const SOUND: Record<Exclude<TalkVoice, 'mac'>, string> = { aiden: 'Sunny American man', ryan: 'Lively man with rhythm, English', eric: 'Lively man from Chengdu', dylan: 'Young man from Beijing', uncle_fu: 'Seasoned, mellow Chinese man', vivian: 'Bright young Chinese woman', serena: 'Warm, gentle Chinese woman', sohee: 'Warm Korean woman', ono_anna: 'Playful Japanese woman' };
+const SOUND: Record<TalkVoice, string> = { aiden: 'Sunny American man', serena: 'Warm, gentle Chinese woman', 'mac-3': 'High, unhurried voice', 'mac-4': 'High, quick voice', 'mac-5': 'Mellow, higher voice', 'mac-6': 'Middle voice', 'mac-7': 'Deep voice', mac: 'Deep, quick voice', 'mac-9': 'Middle, lower voice', 'mac-10': 'Deepest voice' };
 const madeOn = (host: string) => host ? `made on ${host}` : 'needs a voice computer';
-const fromOf = (voice: TalkVoice, host: string) => voice === 'mac' ? `Supertonic, a small voice model that runs on ${there('this Mac')}, or Apple's voice when it cannot.` : `${SOUND[voice]}. Qwen3-TTS by Alibaba, ${madeOn(host)}.`;
+const fromOf = (voice: TalkVoice, host: string) => isMacVoice(voice) ? `${SOUND[voice]}. Supertonic, a small voice model that runs on ${there('this Mac')}, or Apple's voice when it cannot.` : `${SOUND[voice]}. Qwen3-TTS by Alibaba, ${madeOn(host)}.`;
 const voicesOn = (host: string) => TALK_VOICES.map(value => ({ value, label: VOICE_NAMES[value], from: fromOf(value, host) }));
 const LANGUAGES = [
   ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
@@ -28,7 +28,7 @@ type Choice = { talk: TalkSettings; change: ChangeTalk };
 export function VoiceChoice({ talk, change }: Choice) {
   const heard = useSample(), [refused, setRefused] = useState<TalkVoice>();
   const pick = (voice: TalkVoice) => {
-    const missing = voice !== 'mac' && !talk.host;
+    const missing = !isMacVoice(voice) && !talk.host;
     setRefused(missing ? voice : undefined);
     if (!missing) change({ talkVoice: voice }, { voice });
   };

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askedIn, advanceTo, doneWords, lostDrafts, requestOf, SEND, ALLOW, whereAsked } from '../answer-place.ts'
+import { askedIn, advanceTo, doneWords, lostDrafts, requestOf, SEND, ALLOW, whereAsked, typedAnswer } from '../answer-place.ts'
 import type { Wait } from '../sidebar.ts'
 
 const wait = (id: string, more: Partial<Wait> = {}): Wait => ({ id, kind: 'question', key: 'C0TEST1:1.1', headline: 'Merge it?', at: 0, ...more })
@@ -54,4 +54,13 @@ test('under a question stands its chat, or the place when the chat is named afte
   assert.equal(askedIn('Which day?', 'Which day?', '#sales'), '#sales')
   assert.equal(askedIn('Which day?', undefined, '#sales'), '#sales')
   assert.equal(askedIn('Which day?', 'Which day?', 'Which day?'), undefined)
+})
+
+test('typing in the main chat answers only a question asked there, so a question from another chat stays on screen', () => {
+  const wait = (id: string, key: string, kind: 'question' | 'card') => ({ id, key, kind }) as Wait
+  const slack = wait('s', 'C1:1.1', 'question'), here = wait('m', 'dm', 'question'), card = wait('c', 'dm', 'card')
+  const inChat = (w: Wait) => w.key === 'dm'
+  assert.deepEqual(typedAnswer([slack], { inChat, sent: true }), { questions: [], shown: [slack] })
+  assert.deepEqual(typedAnswer([slack, here, card], { inChat, sent: true }), { questions: [here], shown: [slack, card] })
+  assert.deepEqual(typedAnswer([slack, here, card], { inChat, sent: false }), { questions: [here], shown: [slack, here, card] })
 })

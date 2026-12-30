@@ -180,10 +180,13 @@ cmd_start() {
   fi
 }
 
+hub_answers() { node -e 'require("node:net").connect(process.argv[1]).on("connect", () => process.exit(0)).on("error", () => process.exit(1))' "$(dirname "$ENV_FILE")/router.sock"; }
+
 cmd_stop() {
   kage_name
   quiet_first stop "$@"
   if ./service.sh installed; then ./service.sh stop
+  elif hub_answers; then die "I'm still running: something other than my service started me. If that was kage run in a terminal, press Ctrl-C there."
   else says "I'm not running."; return 0; fi
   says "Stopped. I'll keep your place in every thread."
   quietly "I stay down until kage start or your next login."
@@ -221,7 +224,7 @@ sentence() { [[ $1 == kage\ * ]] && printf %s "$1" || printf %s "$(printf %s "${
 
 update_by_asking_the_hub() {
   local out head new packages subjects=""
-  out="$(node src/cli/update.ts "$@")" || exit 1
+  out="$(node src/cli/update.ts "$@")" || exit
   head="${out%%$'\n'*}"
   [[ $head != current ]] || { says "I'm already on the newest version."; return; }
   read -r _ _ new packages <<<"$head"

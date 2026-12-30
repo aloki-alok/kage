@@ -12,7 +12,7 @@ import { isFolder } from '../runtime/config-watch.ts'
 type Saved = { ok: true; text: string; made?: string } | { refused: string }
 type SaverOptions = { envFile: string; reload: () => void; saveKey: (connector: string, key: string, value: string) => Promise<Saved> }
 
-const LATER = 'Saved. Applies when Kage is quiet.'
+const LATER = 'Saved. Kage uses it once it finishes its current work.'
 
 function makeToken(o: SaverOptions, spec: OptionSpec): Saved {
   const made = randomBytes(24).toString('hex')

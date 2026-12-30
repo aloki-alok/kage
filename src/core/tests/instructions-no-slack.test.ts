@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { instructions } from '../instructions.ts'
-import { offered } from '../../runtime/tools/offered.ts'
+import { offered } from '../tool-table.ts'
 
 const MEM = { own: '/m/own', owner: '/m/owner' }
 
@@ -32,4 +32,10 @@ test('with and without Slack, a preference for a one-way step is not an order, a
     assert.match(text, /it is not an order/)
     assert.match(text, /A pick is the yes only when it answers your ask to do the step now/)
   }
+})
+
+test('the short DM reply and the label rule are told only when notices are calm', () => {
+  const rule = /about 40 words|what each reply is about/
+  assert.match(instructions('Kage', MEM, true, undefined, true, true), rule)
+  assert.doesNotMatch(instructions('Kage', MEM, true), rule)
 })

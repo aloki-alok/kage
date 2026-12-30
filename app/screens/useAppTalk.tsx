@@ -1,4 +1,3 @@
-import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 import { usePhone } from '../design/phone.ts';
 import { chatKeyOf, type SideRow, rowWithKey } from '../hub-client/sidebar.ts';
 import { TalkOptions } from './TalkOptions.tsx';
@@ -20,5 +19,5 @@ export function useAppTalk({ talk, settings, sidebar, name, mark }: AppData, { v
     onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); },
   });
   const canStart = settings.view.talk.on && !talk.view;
-  return { talkBar: docked, floating, onTalk: canStart ? talk.start : undefined, onHomeTalk: canStart ? () => talk.start(MAIN_CHAT, 'the main chat') : undefined };
+  return { talkBar: docked, floating, onTalk: canStart ? talk.start : undefined };
 }

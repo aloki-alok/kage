@@ -7,10 +7,10 @@ import { SECTIONS } from '../settings-sections.ts';
 const view = readSettings({ owner: { name: 'Sam', channel: 'app' }, kage: { name: 'kage' }, talk: { on: true } })
 const values = Object.fromEntries(computerRows(view, { state: 'Working', trouble: false }).map(r => [r.label, r.value]));
 
-test('a phone changes its theme, alerts, voice and connectors, and nothing else', () => {
-  assert.deepEqual(phoneSections(true).map(s => s.id), ['you', 'alerts', 'voice', 'connectors']);
-  assert.deepEqual(phoneSections(false).map(s => s.id), ['you', 'alerts', 'connectors']);
-  assert.deepEqual(SECTIONS.map(s => s.id).filter(setOnComputer), ['kage', 'phone']);
+test('a phone opens pages for alerts, voice and connectors, and nothing else', () => {
+  assert.deepEqual(phoneSections(true).map(s => s.id), ['alerts', 'voice', 'connectors']);
+  assert.deepEqual(phoneSections(false).map(s => s.id), ['alerts', 'connectors']);
+  assert.deepEqual(SECTIONS.map(s => s.id).filter(setOnComputer), ['you', 'kage', 'phone', 'privacy']);
 });
 
 const labels = (body: unknown) => computerRows(readSettings(body), { state: 'Working', trouble: false }).map(r => r.label)

@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost, lately } from '../ledgers.ts'
+import { CONNECTOR_ASKS, cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost, lately, type Tokens } from '../ledgers.ts'
+import { priceBook, weighted } from '../price-book.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -66,6 +67,9 @@ describe('the ledgers', () => {
   test('a question whose time does not parse never expires its thread', () => {
     const rows = tsvRow(['not a time', 'open', 'C1:1.1', 'l', 'odd'])
     assert.deepEqual(expiredWaiting(rows, Date.parse('2026-11-10T05:00:00Z'), 3600_000), [])
+  })
+  test('a sign-in request never expires: it stays until the connector is back or the owner skips it', () => {
+    assert.deepEqual(expiredWaiting(`2026-11-01T05:00:00Z\topen\t${CONNECTOR_ASKS}\t\tSign in to mail.`, Date.parse('2026-11-10T05:00:00Z'), 3600_000), [])
   })
   test('a new question after an answer opens again', () => {
     const rows = [
@@ -133,10 +137,42 @@ describe('the cost ledger', () => {
     assert.equal(turnCost(5, 0), undefined)
     assert.equal(turnCost(5, Number.NaN), undefined)
   })
-  test('a resumed conversation with no row yet starts a baseline, not a turn that cost its whole life', () => {
-    assert.equal(turnCost(undefined, 51.8, true), 0)
+  test('a resumed conversation with no row yet has a turn of unknown cost: neither zero nor its whole life', () => {
+    assert.equal(turnCost(undefined, 51.8, true), null)
     assert.equal(turnCost(51.8, 52.1, true), 0.3)
     assert.equal(turnCost(undefined, 0.4, false), 0.4)
+  })
+  test('a resumed conversation that reports less than its last row lost part of its total, so the turn cost is unknown', () => {
+    assert.equal(turnCost(1436.27, 1429.88, true), null)
+    assert.equal(turnCost(1436.27, 4.2, false), 4.2)
+  })
+  test('an estimated row counts in spend like any other, and says it is an estimate', () => {
+    const tsv = [tsvRow(['2026-11-06T01:00:00Z', 'C1:1.1', '9', '9']), tsvRow(['2026-11-06T02:00:00Z', 'C1:1.1', '2', '8.5', '1', '1', '1', '1', 'owner', '', 'estimated'])].join('')
+    assert.deepEqual(costRows(tsv).map(r => [r.usd, r.estimated]), [[9, false], [2, true]])
+    assert.deepEqual(lastTotals(tsv), new Map([['C1:1.1', 8.5]]))
+    assert.deepEqual(spendSince(tsv, 0).map(r => [r.usd, r.turns]), [[11, 2]])
+    assert.equal(trailLine('costs', ['C1:1.1', '2', '8.5', '1', '1', '1', '1', 'owner', '', 'estimated']), 'cost C1:1.1: $2.00 this turn, $8.50 so far')
+  })
+  test('a session other than the one last booked cannot be subtracted from it once resumed', () => {
+    assert.equal(turnCost(30, 40, true, true), null)
+    assert.equal(turnCost(30, 2, false), 2)
+  })
+  const tok = (o: Partial<Tokens> = {}): Tokens => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, who: 'owner', ...o })
+  const paid = (key: string, usd: number, tokens: Tokens, estimated = false) => ({ key, usd, tokens, estimated })
+  test('a token weighs what it costs: input 1, cache write 2, cache read 0.05, output 5', () => {
+    assert.equal(weighted(tok({ input: 1, cacheWrite: 10, cacheRead: 100, output: 1000 })), 5026)
+  })
+  test('an estimate is the turn\'s own tokens at the rate of the last trusted turn of the thread, never above the reported total', () => {
+    const book = priceBook([paid('t', 1, tok({ input: 1000 })), paid('t', 3, tok({ input: 1000 })), paid('t', 500, tok({ input: 1 }), true)])
+    assert.equal(book.estimate('t', tok({ input: 2000 }), 100), 6)
+    assert.equal(book.estimate('t', tok({ input: 2000 }), 4), 4)
+  })
+  test('a thread with no trusted turn takes the last rate of any thread, and with no rate or no tokens books the reported total', () => {
+    const book = priceBook([paid('a', 1, tok({ input: 1000 })), paid('b', 2, tok({ input: 1000 }))])
+    assert.equal(book.estimate('new', tok({ input: 1000 }), 100), 2)
+    assert.equal(book.estimate('new', tok(), 100), 100)
+    assert.equal(book.estimate('a', undefined, 100), 100)
+    assert.equal(priceBook([]).estimate('new', tok({ input: 1000 }), 100), 100)
   })
   test('the last total per thread comes back from the file, so a restart does not count a turn twice', () => {
     const tsv = [tsvRow(['2026-11-06T01:00:00Z', 'C1:1.1', '0.4', '0.4']), tsvRow(['2026-11-06T02:00:00Z', 'C1:1.1', '0.35', '0.75']), tsvRow(['2026-11-06T02:00:00Z', 'dm', '0.2', '0.2'])].join('')

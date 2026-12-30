@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openReadOnly } from '../runtime/sqlite.ts'
 import { parseArgs } from 'node:util'
 import { triggerLine } from '../core/tripwire.ts'
 import { pausedJobsIn, schedulesIn } from '../runtime/store.ts'
-import { askHub, DB, needHub, notRunning, placeNamer } from './home.ts'
+import { DB, needHub, placeNamer } from './home.ts'
+import { askOrDie, ownerOnly } from './hub-ask.ts'
 import { pickThread } from './pick-thread.ts'
 
 const USAGE = `Usage:
@@ -25,12 +26,10 @@ const { values: v, positionals } = parsed!
 const probeParts = { ...v.ignore && { ignore: v.ignore }, ...v.reads && { reads: v.reads }, ...v.writes && { writes: v.writes } }
 
 if (verb === 'view') view(positionals[0] ?? usage())
-if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session changes jobs with its own schedule tools. The owner runs kage schedule in their own terminal.'); process.exit(1) }
+ownerOnly('a session changes jobs with its own schedule tools. The owner runs kage schedule in their own terminal.')
 const question = verb === 'add' ? await addQuestion() : verb === 'tune' ? tuneQuestion() : ['rm', 'pause', 'resume'].includes(verb) && positionals.length === 1 ? { action: verb, id: positionals[0] } : ['pause-all', 'resume-all'].includes(verb) && !positionals.length ? { action: verb } : usage()
 needHub()
-type Answer = { text?: string; refused?: string }
-const r: Answer = await askHub<Answer>({ type: 'job', ...question }).catch((e: Error) => e.message === 'down' ? notRunning() : { refused: 'Kage did not answer' })
-if (typeof r.text !== 'string') { console.error(`Not done: ${r.refused}.`); process.exit(1) }
+const r = await askOrDie<{ text?: string; refused?: string }>({ type: 'job', ...question }, 'Not done', r => typeof r.text === 'string')
 console.log(r.text)
 
 async function addQuestion() {
@@ -62,7 +61,7 @@ function view(id: string): never {
   console.log(`${s.id}  ${placeNamer()(s.key)}  ${s.cron}${s.recurring ? '' : ', once'}${paused ? ', paused' : ''}${s.model ? `, on ${s.model}` : ''}`)
   if (s.trigger) console.log(`  ${triggerLine(s.trigger)}`)
   console.log(`\n${s.prompt}\n\nLast runs`)
-  const ev = new DatabaseSync(db, { readOnly: true })
+  const ev = openReadOnly(db)
   const runs = ev.prepare(`select s.at, e.detail from events s left join events e on e.trace = s.trace and e.kind = 'run.end'
     where s.kind = 'run.start' and s.detail = ? order by s.id desc limit 10`).all(`scheduled ${id}`) as { at: string; detail: string | null }[]
   ev.close()

@@ -1,11 +1,11 @@
 import { connectorStates, OFF_NOTES, type ConnectorName } from '../core/connect.ts'
+import type { Switched } from '../core/connector-table.ts'
 import type { Config } from '../core/config.ts'
 import { readSettings, updateConfig, updateSecrets } from './config-files.ts'
 
 type Result = { text: string } | { refused: string }
-const SWITCHED = ['email', 'voice', 'siri', 'whatsapp', 'sms'] as const
 
-export function turnedOn(c: Config, name: (typeof SWITCHED)[number], off: boolean): Config {
+export function turnedOn(c: Config, name: Switched, off: boolean): Config {
   const { on: _, ...rest } = c.connectors?.[name] ?? {}
   return { ...c, connectors: { ...c.connectors, [name]: off ? { ...rest, on: false } : rest } }
 }
@@ -24,7 +24,7 @@ function withoutGithub(envFile: string, appSlug: string | undefined): string {
 function switchOff(envFile: string, name: ConnectorName): string {
   if (name === 'browser') updateSecrets(envFile, ({ browserToken: _, ...s }) => s)
   else if (name === 'google') updateSecrets(envFile, ({ google: _, ...s }) => s)
-  else updateConfig(envFile, c => turnedOn(c, name as (typeof SWITCHED)[number], true))
+  else updateConfig(envFile, c => turnedOn(c, name as Switched, true))
   return `${name} is off. ${OFF_NOTES[name] ?? ''}`.trim()
 }
 

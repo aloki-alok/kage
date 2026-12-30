@@ -3,7 +3,7 @@ import { Icon } from '../design/Icon.tsx';
 import { useName } from '../design/named.ts';
 import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
 import { StepsLine } from '../design/Steps.tsx';
-import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
+import { ChatProblem, KageTurn, TurnSkeleton } from '../design/Thread.tsx';
 import { Button } from '../design/Button.tsx';
 import { askerName } from '../hub-client/details.ts';
 import type { SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
@@ -28,6 +28,8 @@ export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string>
   closed: APP_GONE,
   failed: 'Could not load this chat. Try again in a moment.',
 };
+
+export const unreadWhy = ({ log, problem }: ChatState) => (!log && problem?.kind === 'failed' ? problem.why : undefined);
 
 const LONG = 600;
 function Asked({ text, who, files = [], before = [], names, factsOf, shown }: { shown?: boolean; text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names; factsOf: FactsOf }) {
@@ -150,10 +152,10 @@ function useShowMark(mark: Mark | undefined, atEnd: RefObject<boolean>) {
   return el;
 }
 
-function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
+function useEarlierOnScroll(state: ChatState & { earlier: () => void }, hidden: boolean) {
   const top = useRef<HTMLDivElement>(null);
   const fromBottom = useRef<number>(undefined);
-  const from = state.log?.from ?? 0, can = (from > 0 || Boolean(state.log?.prev)) && !state.loadingEarlier, { earlier } = state;
+  const from = state.log?.from ?? 0, can = !hidden && (from > 0 || Boolean(state.log?.prev)) && !state.loadingEarlier, { earlier } = state;
   const load = useCallback(() => {
     const box = top.current?.closest('[data-scroller]');
     if (box) fromBottom.current = box.scrollHeight - box.scrollTop;
@@ -175,14 +177,15 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined };
+type BodyProps = { state: ChatState & { earlier: () => void; retry: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined; rest?: ReactNode };
 
-export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark }: BodyProps) {
+export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark, rest }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
-  const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
-  const earlier = useEarlierOnScroll(state);
+  const { end, away, jump, atEnd } = useStickToEnd((rest ? 0 : items.length) + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
+  const earlier = useEarlierOnScroll(state, Boolean(rest));
   const marked = useShowMark(mark, atEnd);
   const days = dayDividers(items);
+  const unread = unreadWhy(state);
   const factsOf: FactsOf = ref => state.log?.files?.[ref];
   const newKey = firstUnseen(items, seenAt);
   const [liveMsg, setLiveMsg] = useState('');
@@ -205,8 +208,9 @@ export function Body({ state, items, working, pending, queued = [], open, onOpen
     <>
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
       {before}
-      {state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
-      {!state.log && !state.problem ? <TurnSkeleton /> : items.map(item => {
+      {!rest && state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
+      {unread && <ChatProblem text={unread} onRetry={state.retry} retrying={state.retrying ?? false} />}
+      {!state.log && !state.problem ? <TurnSkeleton /> : rest ?? items.map(item => {
         const day = days.get(item.key);
         return (
           <Fragment key={item.key}>

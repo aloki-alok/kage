@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { dbFailureCause, readGate, readOnlyQuery, turnAskers } from '../../core/db-read.ts'
+import { takeTurns } from '../../core/take-turns.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 
 type Options = ToolContext['o']
@@ -11,13 +12,16 @@ type Why = (stderr: string, code: unknown) => string
 
 const RULES = 'One statement, no writes, no row locks, no backslashes or dollar quotes. Rows are capped, so aggregate in SQL instead of reading raw rows.'
 const LIMIT = 20_000
+const MOST_AT_ONCE = 3
 const SHOWN_ERROR = /^(ERROR|DETAIL|HINT|LINE \d+):/
 
 export function dbReadTools(c: ToolContext): KageTool[] {
-  const { o } = c
-  if (o.kagelet) return o.dbRead ? [kageletRead(c, o.kagelet, o.dbRead)] : []
-  return !o.dreaming && o.dbRoutes && Object.keys(o.dbRoutes.routes()).length ? [routedRead(c, o.dbRoutes)] : []
+  const { o } = c, inTurn = takeTurns(MOST_AT_ONCE)
+  if (o.kagelet) return o.dbRead ? [inTurns(kageletRead(c, o.kagelet, o.dbRead), inTurn)] : []
+  return !o.dreaming && o.dbRoutes && Object.keys(o.dbRoutes.routes()).length ? [inTurns(routedRead(c, o.dbRoutes), inTurn)] : []
 }
+
+const inTurns = (tool: KageTool, inTurn: ReturnType<typeof takeTurns>): KageTool => ({ ...tool, run: (args, stopped) => inTurn(async () => stopped?.aborted ? refusal('the step was stopped before this read began') : tool.run(args)) })
 
 function kageletRead(c: ToolContext, name: string, db: KageletRead): KageTool {
   return {

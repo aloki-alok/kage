@@ -20,13 +20,3 @@
 @keyframes pop { from { opacity: 0; scale: 0.86; filter: blur(6px); } }
 @keyframes shut { to { opacity: 0; scale: 0.95; } }
 @media (prefers-reduced-motion: reduce) { .menu, .menu[data-state=closed] { animation: fade 160ms ease-out; } .radio i { transition: none; } @keyframes fade { from { opacity: 0; } } }
-.colors { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: var(--s-1); }
-.color { display: grid; place-items: center; height: 32px; outline: none; }
-.color i { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); transition: transform var(--bounce-ms) var(--bounce), box-shadow 150ms; }
-.color[data-highlighted] i { transform: scale(1.12); }
-.color[data-state=checked] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-@media (prefers-reduced-motion: reduce) { .color i { transition: none; } }
-.icons { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; padding: var(--s-1); }
-.icon { display: grid; place-items: center; justify-self: center; width: 28px; height: 28px; border-radius: var(--r-full); color: var(--text-2); outline: none; transition: background-color 150ms, color 150ms; }
-.icon[data-highlighted] { background: var(--fill); color: var(--text); }
-.icon[data-state=checked] { background: var(--accent-wash); color: var(--accent-ink); }

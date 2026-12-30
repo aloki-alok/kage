@@ -27,14 +27,12 @@ const pick = (options: readonly OptionRow[], group: string, rare: boolean) => op
 function SpendingGroup({ options, onSaved }: Props) {
   const spend = useSpend(), limits = pick(options, 'limits', false);
   return (spend || limits.length > 0) && (
-    <FormGroup title="Spending limits">
+    <FormGroup title="Spending limits" note="Kage charges nothing. This is what Claude’s work is worth in dollars, on your own Claude account. Work stops at its limit.">
       {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
       <OptionRows options={limits} onSaved={onSaved} />
     </FormGroup>
   );
 }
-
-const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"><OptionRows options={pick(options, 'privacy', false)} onSaved={onSaved} /></FormGroup>;
 
 function UpkeepRows({ options, onSaved }: Props) {
   return (
@@ -62,8 +60,8 @@ function MoreOptions({ options, onSaved, runner }: Props & { runner: Runner }) {
 }
 
 function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
-  const [name, setName] = useDraft(view.kageName);
-  const save = () => { if (!name) return setName(view.kageName); if (name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
+  const [name, setName, sendingName] = useDraft(view.kageName);
+  const save = () => { if (!name) return setName(view.kageName); if (name !== view.kageName) sendingName(name, change({ kageName: name }, v => ({ ...v, kageName: name }))); };
   return (
     <FormGroup>
       <FormRow label="Name">
@@ -116,7 +114,6 @@ export function KagePage({ options, onSaved, view, change, runner, checking, onC
       <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={onSaved} />
       <SpendingGroup {...more} />
       {!throughDoor && <PermissionsGroup><OptionRows options={pick(options, 'work', false)} onSaved={onSaved} /></PermissionsGroup>}
-      <PrivacyGroup {...more} />
       <FormGroup><RunRow run="check" label="Check everything" action="Check" /></FormGroup>
       <MoreOptions {...more} runner={runner} />
     </>

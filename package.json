@@ -1,6 +1,6 @@
 {
   "name": "kage",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Your own Claude Code, reachable from Slack, WhatsApp, email, phone calls, meetings and your browser. It works on your machine with your setup and answers where you asked.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
@@ -23,7 +23,7 @@
     "@slack/socket-mode": "^3.2.1",
     "@slack/web-api": "^8.8.0",
     "mailauth": "8.2.3",
-    "mailparser": "3.15.8",
+    "mailparser": "3.15.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -10,7 +10,7 @@ Code imports the old `env` file once (`src/runtime/config-files.ts`). It never p
 
 ## How it is checked
 
-`src/core/tests/config.test.ts` (schema, import table, settings doc). The token files' guards: `src/runtime/tests/sandbox.test.ts` and `src/runtime/tests/sandbox-off.test.ts` (live, see CONTRIBUTING).
+`src/core/tests/config.test.ts` (schema, import table, settings doc). The token files' guards: `src/runtime/tests/sandbox.test.ts` and `src/runtime/tests/sandbox-off.test.ts` (live, see `tests/README.md`).
 
 ## File handling traps
 

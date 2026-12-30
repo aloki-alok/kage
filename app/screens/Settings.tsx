@@ -4,11 +4,13 @@ import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { FormPage } from '../design/Form.tsx';
 import { usePhone } from '../design/phone.ts';
 import { Shell, type SideParts } from '../design/Shell.tsx';
+import { Select } from '../design/Select.tsx';
 import { Tabs } from '../design/Tabs.tsx';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import type { Runner } from '../hub-client/health.ts';
 import { shownName } from '../hub-client/kage-name.ts';
+import { waitingLine } from '../hub-client/settings.ts';
 import { AlertsPage, DeviceAlerts } from './AlertSettings.tsx';
 import { ComputerOnly } from './ComputerOnly.tsx';
 import { Connectors } from './Connectors.tsx';
@@ -17,21 +19,20 @@ import { KagePage } from './KageSettings.tsx';
 import { PhoneSection } from './PhoneSection.tsx';
 import { claudeTrouble } from './runner-state.ts';
 import { SECTIONS, type Section } from './settings-sections.ts';
+import { PrivacyPage } from './TrustFacts.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
 
-const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', notifications: 'Notifications', gmailWatch: 'Mail watch', name: 'Your name', phone: 'Phone', kageName: 'Kage name' };
-
 export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: OpenSetup };
 
 export function SettingsGate({ settings, children }: { settings: SettingsState; children: ReactNode }) {
-  const { loaded, loadFailed, retry, why, view } = settings;
+  const { loaded, loadFailed, retry, why, view } = settings, waits = waitingLine(view.waiting, shownName(view.kageName));
   return (
     <>
       {!loaded && <Skeleton lines={[60, 80, 70]} />}
       {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
-      {loaded && !loadFailed && view.waiting.length > 0 && <p className={styles.waits} role="status">Starts when {shownName(view.kageName)} is quiet: {view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.</p>}
+      {loaded && !loadFailed && waits && <p className={styles.waits} role="status">{waits}</p>}
       {loaded && !loadFailed && children}
       {why && <div className={styles.trouble} role="alert"><Banner>{why}</Banner></div>}
     </>
@@ -47,6 +48,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
     case 'alerts': return <>{here}{!(throughDoor && phone) && <ComputerOnly><AlertsPage view={view} change={change} onSaved={more.onSaved} /></ComputerOnly>}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} />;
+    case 'privacy': return <PrivacyPage settings={settings} />;
     case 'connectors': return <Connectors settings={settings} />;
   }
 }
@@ -65,6 +67,9 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
         <SettingsGate settings={page.settings}>
           <div ref={top} className={styles.tabBar}>
             <Tabs label="Settings sections" tabs={tabs} current={section} onChange={show} focused={byKeys} />
+            <div className={styles.choose}>
+              <Select label="Settings section" value={section} options={tabs.map(t => ({ value: t.id, label: t.count ? `${t.label} (${t.count})` : t.label }))} onChange={next => show(next, false)} />
+            </div>
             <SavedNote settings={page.settings} />
           </div>
           <div key={section} role="tabpanel" aria-label={tabs.find(t => t.id === section)?.label} className={styles.pane} data-way={way}>
