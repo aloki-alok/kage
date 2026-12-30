@@ -2641,8 +2641,8 @@ describe("acting in the owner's browser", () => {
     assert.match(r2.text, /said no/)
     assert.ok(!asked2.includes('click'))
   })
-  test('an everyday step runs with no card: a page on any site, a click on Save, Add, Send or Post (#424)', async () => {
-    for (const label of ['Save Changes', 'Add an OAuth Scope', 'Send', 'Post']) {
+  test('an everyday step runs with no card: a page on any site, a click on Save or Add (#424)', async () => {
+    for (const label of ['Save Changes', 'Add an OAuth Scope']) {
       const asked: string[] = [], cards: string[] = []
       const s = setupAct({ asked, label: () => label }, asking(true, cards))
       assert.equal((await s.call('browser_click', { ...at, target: 2 })).isError, undefined)

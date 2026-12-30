@@ -92,7 +92,7 @@ test('a way people reach kage says whether messages arrive and where Kage answer
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
   assert.equal(connectorNote('jev', 'on'), 'Checks if posts from agents you listed need a reply.')
   assert.equal(connectorNote('meeting', 'on'), 'Writes notes from your meeting transcripts.')
-  assert.match(connectorNote('browser', 'on') ?? '', /sends and posts on its own/i)
+  assert.match(connectorNote('browser', 'on') ?? '', /sends or posts on its own only when you asked/i)
   assert.equal(connectorNote('something-new', 'on'), undefined)
 })
 
