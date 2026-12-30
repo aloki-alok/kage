@@ -17,11 +17,15 @@ export function startGoogle(o: { envFile: string; dir: string; config: Config; c
   const reasonAt = (key: string) => { const v = o.saved.load(key); return typeof v === 'string' && v ? v : undefined }
   const setAt = (key: string) => (next: string | undefined) => { if (next !== reasonAt(key)) o.saved.save(key, next ?? null) }
   const setReason = setAt(TROUBLE), setWatchReason = setAt(WATCH_TROUBLE)
+  const tell = async (why: string) => {
+    const landed = await o.say(ownerLines.googleSignedOut(why)).catch((e: Error) => { log('google notice not sent:', e.message); return false })
+    if (!landed) o.saved.save(TOLD, null)
+  }
   const signedOut = (why: string | undefined) => {
     const told = o.saved.load(TOLD) === true
     setReason(why)
     if (told !== !!why) o.saved.save(TOLD, why ? true : null)
-    if (why && !told) o.say(ownerLines.googleSignedOut(why)).catch((e: Error) => log('google notice not sent:', e.message))
+    if (why && !told) void tell(why)
   }
   const api = googleApi({ envFile: o.envFile, trouble: signedOut })
   const watch = gmailWatch({
