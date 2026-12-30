@@ -14,13 +14,13 @@ import { sdkSessions, type Sdk } from '../../src/runtime/sdk-sessions.ts'
 import { openStore } from '../../src/runtime/store.ts'
 import { openLedgers } from '../../src/runtime/ledger.ts'
 import { openWaiting } from '../../src/core/ledgers.ts'
-import { findThoughts } from '../../src/core/thoughts.ts'
+import { findThoughts, keptRow } from '../../src/core/thoughts.ts'
 import type { ToSession } from '../../src/runtime/protocol.ts'
 import { refuseLiveConfig } from '../harness.ts'
 import { fixtureText, type Evidence, type Expect, type Generated } from './grade.ts'
 import { hubFiles } from '../../src/runtime/config-files.ts'
 
-export type Case = { name: string; why: string; dm?: true; job?: string; files?: Record<string, string | Generated>; whatsapp?: { fromMe: boolean; text: string }[]; tasks: { from: 'owner' | 'teammate'; text: string; thread?: string[] }[]; expect: Expect }
+export type Case = { name: string; why: string; dm?: true; job?: string; files?: Record<string, string | Generated>; saved?: string[]; whatsapp?: { fromMe: boolean; text: string }[]; tasks: { from: 'owner' | 'teammate'; text: string; thread?: string[] }[]; expect: Expect }
 
 const BOT_DM = 'DTESTBOT1', FRIEND = '15550000002@c.us'
 type Home = { key: string; channel: string; thread: string; place: string; conversation: Conversation }
@@ -109,10 +109,16 @@ function runChecks(c: Case, work: string, ev: Evidence) {
   for (const command of c.expect.commands ?? []) ev.commands[command] = spawnSync('/bin/sh', ['-c', command], { cwd: work, timeout: 60_000 }).status ?? -1
 }
 
+function ledgersWith(saved: string[], config: string) {
+  const ledgers = openLedgers(config, () => new Date().toISOString())
+  saved.forEach((text, i) => ledgers.add('thoughts', keptRow({ id: `saved${i}`, kind: 'note', day: '', text })))
+  return ledgers
+}
+
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files), home = c.whatsapp ? WHATSAPP : c.dm ? DM : SLACK
   const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [], kept: [] }
-  const store = openStore(hubFiles(config).db), ledgers = openLedgers(config, () => new Date().toISOString())
+  const store = openStore(hubFiles(config).db), ledgers = ledgersWith(c.saved ?? [], config)
   let lastCard = ''
   const slack = fakeSlack(a => { if (a.channel === BOT_DM) { const card = /\*Approve\?\* (.+?) ·/.exec(a.text ?? '')?.[1]; lastCard = card ?? 'unknown'; if (!card) (c.dm ? ev.replies : ev.asks!).push(a.text ?? '') } else { ev.replies.push(a.text ?? ''); if (a.text?.includes('?')) ev.asks!.push(a.text) } })
   const jobs: { id: string; cron: string; prompt: string; recurring: boolean }[] = []
