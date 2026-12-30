@@ -19,7 +19,7 @@ function worker(computer: Computer, pages: object[] = [], opened: string[] = [])
   };
   const call = (request: string | { url: string }) => { asked.push(at(request)); return computer(at(request)); };
   vm.runInNewContext(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'), {
-    caches: { open: async () => shell }, fetch: call, Response, URL, Set, Promise, setTimeout: (run: () => void) => setTimeout(run, 5),
+    caches: { open: async () => shell }, fetch: call, Response, URL, URLSearchParams, Set, Promise, setTimeout: (run: () => void) => setTimeout(run, 5),
     self: { location: { origin: HOME }, clients: { claim() {}, matchAll: async () => pages, openWindow: async (path: string) => { opened.push(path); } }, skipWaiting() {}, addEventListener: (name: string, run: Heard) => heard.set(name, run) },
   });
   async function open(path: string, mode = 'no-cors', method = 'GET') {

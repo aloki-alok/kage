@@ -86,23 +86,23 @@ export async function openNotificationSettings() {
   }
 }
 
-let tapped: string | undefined;
+const TAPPED = 'kage.tapped';
 
 function tappedInBrowser(opened?: string) {
   const url = new URL(location.href), arrived = url.searchParams.get('tapped');
   if (arrived) {
-    tapped = arrived;
+    sessionStorage.setItem(TAPPED, arrived);
     url.searchParams.delete('tapped');
     history.replaceState(history.state, '', `${url.pathname}${url.search}`);
   }
-  if (opened !== undefined && opened === tapped) tapped = undefined;
-  return tapped;
+  if (opened !== undefined && opened === sessionStorage.getItem(TAPPED)) sessionStorage.removeItem(TAPPED);
+  return sessionStorage.getItem(TAPPED) ?? undefined;
 }
 
 export async function notificationChat(opened?: string) {
   const invoke = tauriInvoke();
-  if (!invoke) return tappedInBrowser(opened);
   try {
+    if (!invoke) return tappedInBrowser(opened);
     const key = await invoke('notification_chat', { opened });
     if (typeof key === 'string') return key;
   } catch (error) {
