@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import { instantClock } from './instant-clock.ts'
 import { BRIEF } from '../../core/tests/sample-brief.ts'
 import { grantRefusal, postRefusal } from '../../core/kagelets/kagelet.ts'
 import assert from 'node:assert/strict'
@@ -2597,7 +2598,7 @@ describe('post_as_kage: the owner has Kage post in a channel of their choosing',
 describe("acting in the owner's browser", () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
   const chrome = (o: { asked?: string[]; label?: () => string; url?: string; urlNow?: () => string; role?: () => string; acted?: Record<string, unknown>[]; focused?: string } = {}) => ({
-    block: ['bank.example.com'],
+    block: ['bank.example.com'], clock: instantClock(),
     async call(op: string, args: Record<string, unknown>) {
       o.asked?.push(op)
       const url = o.urlNow?.() ?? o.url ?? 'https://mail.example.com/compose'

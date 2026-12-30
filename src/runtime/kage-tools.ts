@@ -37,6 +37,7 @@ import { issueLinkTools, type IssueLinks } from './tools/issue-link-tools.ts'
 import type { DreamSend, NewFlag } from '../core/dream.ts'
 import { browserTools } from './tools/browser-tools.ts'
 import type { SendJudge } from './tools/browser-send.ts'
+import type { Clock } from './tools/browser-settle.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
 import { profileTools } from './tools/profile-tools.ts'
@@ -150,7 +151,7 @@ type SessionOptions = {
   trust?: { mode: () => TrustMode; lines: () => TrustLine[] }
   approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>
   event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge
-  browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }
+  browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[]; clock?: Clock }
   meetbot?: { join(link: string): string }
   google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
