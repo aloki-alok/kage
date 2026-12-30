@@ -25,7 +25,7 @@ export function connectEmail(o: {
   failed: (task: Task) => void
   inbox: Inbox
   dir: string
-  notify: (text: string) => void
+  notify: (text: string) => Promise<boolean>
 }) {
   const { mail } = o
   if (mail.on === false || !mail.queue || !mail.address || !mail.ownerEmail) return undefined
@@ -59,7 +59,7 @@ export function connectEmail(o: {
 
 type Thread = { mail: InboundMail }
 type MailboxOptions = {
-  mail: Mail & { queue: string }; saved: Saved; cfg: MailConfig; inbox: Inbox; dir: string; notify: (text: string) => void; onTask: (t: MailTaskOut) => void; nameOf: (id: string) => Promise<string>
+  mail: Mail & { queue: string }; saved: Saved; cfg: MailConfig; inbox: Inbox; dir: string; notify: (text: string) => Promise<boolean>; onTask: (t: MailTaskOut) => void; nameOf: (id: string) => Promise<string>
 }
 type Mailbox = { o: MailboxOptions; sqs: SQSClient; s3: S3Client; ses: SESv2Client; room: string; threads: Record<string, Thread> }
 type MailTaskOut = { key: string; sender: 'owner' | 'teammate'; from: string; subject: string; ask: string; quoted: string; attachments?: string[] }
@@ -136,7 +136,7 @@ async function settled(box: Mailbox, m: Message): Promise<boolean> {
   try { await handle(box, notice) } catch (e) {
     const last = Number(m.Attributes?.ApproximateReceiveCount ?? 1) >= MAIL_TRIES
     log(last ? 'mail handling failed for the last time, so the mail is dropped' : 'mail handling failed, and the queue sends it again', e)
-    if (last) box.o.notify(ownerLines.emailGivenUp(MAIL_TRIES, e, e instanceof SignatureUnread ? e.named() : undefined))
+    if (last) void box.o.notify(ownerLines.emailGivenUp(MAIL_TRIES, e, e instanceof SignatureUnread ? e.named() : undefined))
     return last
   }
   return true
@@ -151,7 +151,7 @@ async function handle(box: Mailbox, n: Notice) {
   const t = mailTask(mail, o.cfg, k => threads[k]?.mail)
   if ('drop' in t) {
     log('mail dropped from', logRef(mail.from), t.drop)
-    if (t.forgotTag) o.notify(ownerLines.emailUntagged(mailName(mail), o.cfg.name))
+    if (t.forgotTag) void o.notify(ownerLines.emailUntagged(mailName(mail), o.cfg.name))
   } else {
     threads[t.key] = { mail }
     o.saved.save('mail-threads', threads)
@@ -160,19 +160,21 @@ async function handle(box: Mailbox, n: Notice) {
   o.inbox.take(source, 'mail', null)
 }
 
+const POLL_AGAIN_MS = 30_000, OUTAGE_MINUTES = 5, OUTAGE_POLLS = OUTAGE_MINUTES * 60_000 / POLL_AGAIN_MS
 async function poll(box: Mailbox) {
   const queue = box.o.mail.queue
-  let failing = false
+  let failed = 0, told = false
   for (;;) {
     try {
       const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }))
       for (const m of res.Messages ?? []) await settle(box, m)
-      if (failing) log('mail poll works again')
-      failing = false
+      if (failed) log('mail poll works again')
+      failed = 0
+      told = false
     } catch (e) {
-      if (!failing) log('mail poll failed', e)
-      failing = true
-      await new Promise(r => setTimeout(r, 30_000))
+      if (!failed++) log('mail poll failed', e)
+      if (failed > OUTAGE_POLLS && !told) told = await box.o.notify(ownerLines.mailboxDown(OUTAGE_MINUTES, e)).catch(() => false)
+      await new Promise(r => setTimeout(r, POLL_AGAIN_MS))
     }
   }
 }
@@ -193,7 +195,7 @@ async function sendReply(box: Mailbox, key: string, text: string): Promise<void>
     (system, prompt) => claudeOnce({ model: DEFAULT_MODEL, system, prompt, cwd: box.room, tools: '' }))
   if (!verdict.send) {
     log('mail reply held for', logRef(key))
-    o.notify(ownerLines.emailHeld([...to, ...cc], verdict.reason, body))
+    void o.notify(ownerLines.emailHeld([...to, ...cc], verdict.reason, body))
     return
   }
   const raw = composeReply({

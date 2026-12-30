@@ -89,7 +89,7 @@ function startEmail(o: Options, whereOf: (t: Task) => string) {
   const { secrets, conn, store, slack, NAME, DIR, d, inbox, deliver, placeOf } = o
   const email = connectEmail({
     mail: { ...conn.email, teammateEmails: o.emails, accessKeyId: secrets.aws?.accessKeyId, secretAccessKey: secrets.aws?.secretAccessKey }, saved: store, name: NAME, nameOf: slack.nameOf, deliver, inbox, dir: DIR,
-    notify: text => void o.say(text),
+    notify: o.say,
     failed: task => void o.say(startFailedNote(whereOf(task), d.lastStartError())),
   })
   const mail = (key: string, text: string) => void email?.send(key, text).catch(e => {
