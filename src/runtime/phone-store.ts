@@ -5,7 +5,7 @@ import type { Setup } from './phone-switch.ts'
 import { WORDS } from './phone-words.ts'
 import { phoneDevices, type Device } from '../core/phone-devices.ts'
 
-function replace(file: string, text: string) {
+export function replaceOwnerFile(file: string, text: string) {
   const tmp = `${file}.new`
   rmSync(tmp, { force: true })
   writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' })
@@ -42,14 +42,14 @@ export function phoneStore(dir: string) {
     },
     save(devices: Device[]) {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      replace(list, JSON.stringify(phoneDevices.stored(devices)))
+      replaceOwnerFile(list, JSON.stringify(phoneDevices.stored(devices)))
     },
     setup: {
       read: () => readSetup(marker),
       write(setup: Setup) {
         if (!setup.wanted && !setup.mayBeUp?.length && setup.port === undefined && setup.note === undefined) return rmSync(marker, { force: true })
         mkdirSync(dir, { recursive: true, mode: 0o700 })
-        replace(marker, JSON.stringify(setup))
+        replaceOwnerFile(marker, JSON.stringify(setup))
       },
     },
   }

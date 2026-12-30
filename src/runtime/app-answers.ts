@@ -105,9 +105,9 @@ export type Answering = {
   talk?: ReturnType<typeof appTalk>
 }
 
-type Shared = Exclude<AppRoute, { kind: 'refuse' | 'mint' | 'stop' | 'open' | 'run' | 'oauth' | 'phone' | 'facts' }>
+type Shared = Exclude<AppRoute, { kind: 'refuse' | 'mint' | 'stop' | 'open' | 'run' | 'oauth' | 'phone' | 'facts' | 'alerts' }>
 
-export const isShared = (route: AppRoute): route is Shared => !['refuse', 'mint', 'stop', 'open', 'run', 'oauth', 'phone', 'facts'].includes(route.kind)
+export const isShared = (route: AppRoute): route is Shared => !['refuse', 'mint', 'stop', 'open', 'run', 'oauth', 'phone', 'facts', 'alerts'].includes(route.kind)
 
 function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, front: Front) {
   const signedOut = (req: IncomingMessage, res: ServerResponse) => front.deny(req, res, 401, 'open Kage again to sign in')

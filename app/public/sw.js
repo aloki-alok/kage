@@ -56,6 +56,11 @@ self.addEventListener('message', event => {
   if (event.data?.keep) event.waitUntil(Promise.all(event.data.keep.filter(isAsset).map(keep)).then(() => fetch('/')).then(keepPage));
 });
 
+self.addEventListener('push', event => {
+  const { title, body, open, silent } = event.data.json();
+  event.waitUntil(self.registration.showNotification(title, { body, tag: open, silent, renotify: !silent, icon: '/icon.png', data: { open } }));
+});
+
 async function showChat(chat) {
   const [page] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   if (!page) return self.clients.openWindow(chat ? `/?tapped=${encodeURIComponent(chat)}` : '/');

@@ -7,7 +7,9 @@ import { readBody } from '../connectors/webhook.ts'
 import type { Answering } from './app-answers.ts'
 import { parsedJson } from './app-reply.ts'
 import { phoneBook, type PhoneBook } from './phone-book.ts'
+import { askSocket } from './hub-client.ts'
 import { phoneDoor } from './phone-door.ts'
+import { phonePush, type PushPost } from './phone-push.ts'
 import { tailscaleRoute } from './phone-route.ts'
 import { phoneSwitch, why, within, type World } from './phone-switch.ts'
 import { WORDS } from './phone-words.ts'
@@ -17,7 +19,7 @@ const OWNER_BYTES = 4096
 
 type Phone = {
   dir: string; port?: number; pick?: () => number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
-  retryMs: number; watchMs: number; onMs: number
+  retryMs: number; watchMs: number; onMs: number; alertMs: number; post?: PushPost
 }
 
 const FIRST_PORT = 20_000, PORT_SPAN = 10_000, DRAWS = 20, ANSWER_MS = 1000
@@ -57,7 +59,7 @@ type Done = { status: number; refused?: string; answer?: PhoneView['answer'] }
 const OK: Done = { status: 200 }
 const BAD: Done = { status: 400, refused: 'Kage did not understand that.' }
 
-function change(book: PhoneBook, on: boolean, verb: 'open' | 'close' | 'allow' | 'deny' | 'rename' | 'remove', body: unknown): Done {
+function change({ book, alerts }: Pick<ReturnType<typeof parts>, 'book' | 'alerts'>, on: boolean, verb: 'open' | 'close' | 'allow' | 'deny' | 'rename' | 'remove', body: unknown): Done {
   if (verb === 'open') {
     if (!on) return { status: 409, refused: 'Turn phones on first.' }
     book.openWindow()
@@ -79,13 +81,15 @@ function change(book: PhoneBook, on: boolean, verb: 'open' | 'close' | 'allow' |
   const read = ARGS[verb].safeParse(body)
   if (!read.success) return BAD
   if (verb === 'deny') book.deny(read.data.id)
-  else if (!saved(() => book.remove(read.data.id))) return { status: 500, refused: STILL_LISTED }
+  else if (!saved(() => { book.remove(read.data.id); alerts.leave(read.data.id) })) return { status: 500, refused: STILL_LISTED }
   return OK
 }
 
 function parts(o: Phone) {
   const bin = binCache(o.bin), book = phoneBook(o), computer = computerWatch({ bin, now: o.now })
-  const door = phoneDoor({ book, answering: o.answering, computer, phones: { gate: () => life.gate(), settled: () => life.settled() } })
+  const { sock, ownerKey } = o.answering
+  const alerts = phonePush({ dir: o.dir, now: o.now, listed: book.still, ask: question => askSocket(sock, { type: question, ownerKey }), post: o.post })
+  const door = phoneDoor({ book, alerts, answering: o.answering, computer, phones: { gate: () => life.gate(), settled: () => life.settled() } })
   const route = tailscaleRoute(bin)
   const listen = (port: number) => door.listen(port).then(() => true, (e: Error) => {
     console.error('kage phone: could not listen:', e.message)
@@ -99,11 +103,12 @@ function parts(o: Phone) {
     },
   }
   const life = phoneSwitch(world)
-  return { bin, book, computer, door, life }
+  return { alerts, bin, book, computer, door, life }
 }
 
 export function appPhone(o: Phone) {
-  const { bin, book, computer, door, life } = parts(o)
+  const { alerts, bin, book, computer, door, life } = parts(o)
+  const looking = setInterval(() => { if (life.gate() === undefined) void alerts.look() }, o.alertMs).unref()
 
   async function asked() {
     await life.lookAgain()
@@ -138,7 +143,7 @@ export function appPhone(o: Phone) {
       const failed = await (verb === 'on' ? life.on(REPLACE.safeParse(parsedJson(body.toString('utf8'))).data?.port) : life.off())
       return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem } })
     }
-    const { status, refused, answer } = change(book, life.gate() === undefined, verb, parsedJson(body.toString('utf8')))
+    const { status, refused, answer } = change({ book, alerts }, life.gate() === undefined, verb, parsedJson(body.toString('utf8')))
     return json(res, status, refused !== undefined ? { refused } : { ...await view(), ...answer && { answer } })
   }
 
@@ -149,5 +154,5 @@ export function appPhone(o: Phone) {
     return door.port()
   }
 
-  return { handle, ready: begin(), close: life.stop }
+  return { handle, ready: begin(), close: () => { clearInterval(looking); life.stop() } }
 }

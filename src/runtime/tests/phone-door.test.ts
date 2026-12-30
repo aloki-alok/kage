@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { createECDH, randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { ServerResponse } from 'node:http'
 import { createServer, type AddressInfo } from 'node:net'
@@ -9,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Parts } from '../talk/line.ts'
 import { appBridge } from '../app-bridge.ts'
 import { call, KEY } from './app-bridge-setup.ts'
-import { asked, headersFor, HOST, ORIGIN, signIn, world } from './phone-door-setup.ts'
+import { asked, headersFor, HOST, ORIGIN, signIn, until, world } from './phone-door-setup.ts'
 
 const logged = (t: TestContext) => {
   const lines: string[] = []
@@ -387,4 +388,42 @@ test('a list that cannot record when a phone was last here does not lock it out'
   w.clock.now += 61_000
   assert.equal((await w.phone('GET', '/api/cards', { cookie })).status, 200)
   assert.equal((await w.owner('look')).body.problem, undefined)
+})
+
+const PHONE_ADDRESS = { endpoint: 'https://fcm.googleapis.com/fcm/send/one', keys: { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: randomBytes(16).toString('base64url') } }
+
+test('a paired phone asks for alerts once, hears of a card that waits, and hears nothing after it is removed', { timeout: 10_000 }, async t => {
+  logged(t)
+  const sent: string[] = [], cards: object[] = []
+  const w = await world(t, { alertMs: 20, post: async endpoint => { sent.push(endpoint); return 201 }, hub: q => ({ type: q.type, rows: q.type === 'cards' ? cards : [], notifications: true }) })
+  await w.on()
+  const { cookie, id } = await w.pair()
+  const { key } = JSON.parse((await w.phone('GET', '/api/alerts', { cookie })).body) as { key: string }
+  assert.equal(Buffer.from(key, 'base64url').length, 65)
+  assert.equal((await w.phone('POST', '/api/alerts', { cookie, body: { ...PHONE_ADDRESS, endpoint: 'https://evil.example/x' } })).status, 400)
+  assert.equal((await w.phone('POST', '/api/alerts', { cookie, body: PHONE_ADDRESS })).status, 200)
+  await until(() => w.hub.asked.filter(q => q.type === 'cards').length > 1)
+  cards.push({ id: 'c1', key: 'mac:1' })
+  const seenAt = w.hub.asked.length
+  await until(() => w.hub.asked.length > seenAt + 6)
+  assert.deepEqual(sent, [])
+  w.clock.now += 21_000
+  await until(() => sent.length)
+  assert.deepEqual(sent, [PHONE_ADDRESS.endpoint])
+  await w.owner('remove', { id })
+  cards.push({ id: 'c2', key: 'mac:1' })
+  w.clock.now += 60_000
+  await sleep(150)
+  assert.equal(sent.length, 1)
+  assert.doesNotMatch(readFileSync(join(w.dir, 'phone-alerts.json'), 'utf8'), /fcm/)
+})
+
+test('alerts are only for a paired phone', async t => {
+  logged(t)
+  const w = await world(t)
+  await w.on()
+  for (const method of ['GET', 'POST']) assert.deepEqual(seen(await w.phone(method, '/api/alerts', { ...method === 'POST' && { body: PHONE_ADDRESS } })), REFUSED)
+  const { port, session } = w.computer()
+  assert.equal((await call(port, 'GET', '/api/alerts', { cookie: session })).status, 404)
+  assert.equal(existsSync(join(w.dir, 'phone-alerts.json')), false)
 })
