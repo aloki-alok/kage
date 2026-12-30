@@ -14,6 +14,7 @@ description: Use when you attach or send a file, share a table, chart, long docu
 1. Strip login, email and phone columns from a per-user CSV and keep an id so readers can join it elsewhere. The classifier blocks bulk contact data as sensitive detail.
 2. If `send_file` fails, give the owner the file path privately and do not say the file is attached.
 3. Never read or print the token file to work around a refused upload. Say what was refused and stop.
+4. Before you make a doc or artifact, check which account the connector signs in to and who else can open it. Personal subjects (health, family, home finances) go in a local file on the owner's machine.
 
 ## When a guard refuses a post
 

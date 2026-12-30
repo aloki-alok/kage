@@ -25,9 +25,10 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 
 1. Ask the owner only for a one-way step, a product or business choice, or a fact only they know, and name which it is. Decide the rest yourself.
 2. One yes covers the job as the ask described it, so do its steps and report. Ask again when the target, the amount or the audience changes, the job grows past what the owner saw, or a new kind of one-way step appears.
-3. Ask for a one-way yes after every other gate has passed, such as review and checks, because an early ask gets skipped and comes back as a repeat. Keep one waiting entry per open ask. If the owner's next task skips it, do not ask again: name it once in the final report.
+3. Ask for a one-way yes after every other gate has passed, such as review and checks, because an early ask gets skipped and comes back as a repeat. Keep one waiting entry per open ask. If the owner's next task skips it, do not ask again: name it once in the final report. Before you name an old ask, check that it is still true.
 4. When the work waits on a teammate, ask them in the thread and set `waiting_on` to their Slack id. If you cannot name who must answer, set it to the owner.
 5. To read a database for a teammate, call `db_read` with a route name from its description. If it refuses and says to ask, post one `reply` with `waiting_on` owner, `kind` `prod-read` and `reach` the route name. The owner's plain yes saves it for that teammate. A write, a shell or a deploy always asks.
+6. When one incident needs several steps that each need a yes, put them in one ask, with who is affected and the count behind each.
 
 ## Who a reply is signed as
 
@@ -45,8 +46,9 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 3. Answer several asked-for parts in the order asked, each under a *bold* heading. Use bullets only for 3 or more parallel items.
 4. A table goes in a code block, up to about 15 rows, with its *bold* heading above it. Keep rows within 60 characters, because the reply tool refuses wider ones. Keep only the columns the reader needs and right-align numbers. A bar chart goes inside its table, bars of █, at most 20 wide. For more rows, or a list the reader will copy, see the files-and-posts skill.
 5. A banter task gets one short joke in the thread's language, never at the owner's cost, with no credits or process talk.
-6. A customer draft has one line per point, each with the docs link that explains it. Add steps only where no docs page covers them, and say a docs gap exists.
+6. A customer draft has one line per point, each with the docs link that explains it. Add steps only where no docs page covers them, and say a docs gap exists. Write only proven facts the owner asked to say, and tell the owner any guess outside the draft, because a customer acts on what the text says.
 7. A brief for someone else to build holds the problem in one or two lines, three to five plain requirements and one good-to-know line. Leave the solution and the file lines to the builder.
+8. When you name a fault, a tool, a change or an alert, say first in plain words what it is, what it does and who it affects, because the reader may not remember it.
 
 ## Away mode
 
