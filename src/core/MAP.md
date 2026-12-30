@@ -161,6 +161,7 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `runner-health.ts` | Whether Claude Code really runs for Kage (#838): unchecked until a run, ready after a turn that answered, failing with a cause and its fix after a failed start, a crash or a refused account, and ready again after the next answer. The SDK runner feeds it, and the app reads it from `/api/health`. |
 | `socket-watch.ts` | When to restart the Slack socket by hand, because its own reconnect can stay down. |
 | `app-window.ts` | How `kage app` opens the app: its own Chrome window with no tabs or address bar when Chrome is on the Mac, else the default browser. |
+| `ask-judge.ts` | The words for the check on an owner ask: the owner's own messages it reads, the judge's prompt, its verdict and the text that sends an ask back. |
 | `person-waits.ts` | Whether a person in a Slack thread waits for words on a task, the note a run gets after 90 seconds of silence, and the note on a message that came late because the computer slept. |
 | `ownership.ts` | Who owns the Kage on this computer: ours, someone else's, unclear or none. The Mac app installs only for ours and none. |
 | `install-plan.ts` | The Mac app's first open: its step names, the one plain sentence for each way it can stop, the disk image and read-only copy test, and reading a service file for the hub it runs. |

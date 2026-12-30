@@ -12,6 +12,7 @@ import { trustVerdict, typedAsk } from './trust-ask.ts'
 import { ABOUTS } from '../../core/roundup.ts'
 import { keptForRoundup, ownerReplyTooLong } from './owner-reply.ts'
 import { isOffSlack, type OffSlack } from '../../core/conversations.ts'
+import { judgeAsk } from './ask-judge.ts'
 
 type ReplyArgs = { about?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string; brief?: unknown }
 
@@ -60,6 +61,8 @@ export function replyTool(c: ToolContext): KageTool {
       if (noStop) return { isError: true, text: noStop }
       const noBrief = staysOnList(a) ? briefRefusal(a.brief) : undefined
       if (noBrief) return { isError: true, text: noBrief }
+      const notTheirs = staysOnList(a) ? await judgeAsk(c, { key, text: a.text, waiting: ownerAsk(a)!, kind: a.kind, reach: a.reach, stops_job: a.stops_job }) : undefined
+      if (notTheirs) return notTheirs
       if (a.stops_job) sayWhatSilenceDoes(a)
       if (toDm && origin === 'mac') return appReply(c, a)
       if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return keptForRoundup(c, a) ?? keepPlainAsk(c, a, key)
