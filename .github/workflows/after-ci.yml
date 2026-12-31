@@ -9,10 +9,10 @@ jobs:
     permissions:
       actions: write
       contents: read
-    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
+    if: contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
-      - name: Re-run the cancelled jobs if the commit is still the branch head
+      - name: Re-run jobs that were cancelled or got no machine, if the commit is still the branch head
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -20,10 +20,13 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           FORK: ${{ github.event.workflow_run.head_repository.full_name }}
+          ENDED: ${{ github.event.workflow_run.conclusion }}
         run: |
           if [ "$FORK" != "$REPO" ]; then echo "fork run, skipped"; exit 0; fi
           head=$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha 2>/dev/null || true)
           if [ "$head" != "$SHA" ]; then echo "$BRANCH moved on from $SHA, skipped"; exit 0; fi
+          failed=$(gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.name != "test" and (.conclusion == "failure" or (env.ENDED == "failure" and .conclusion == "cancelled" and (.steps | length) > 0))) | .name')
+          if [ -n "$failed" ]; then echo "a job failed or was cut while it ran, left alone: $failed"; exit 0; fi
           sleep 60
           gh run rerun "$RUN" --failed --repo "$REPO"
   merge:
