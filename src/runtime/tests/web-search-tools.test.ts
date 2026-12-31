@@ -157,12 +157,44 @@ test('searches that fail side by side count as one failure', async t => {
 
 test('a search company that names its own wait is asked again after that wait, within the hour', async t => {
   t.after(() => mock.timers.reset())
-  for (const [seconds, wait] of [['1', 1000], ['90', 90_000], ['999999', 60 * MINUTE], ['soon', MINUTE]] as const) {
+  for (const [seconds, wait] of [['1', 1000], ['90', 90_000], ['999999', 60 * MINUTE], ['soon', MINUTE], ['-5', MINUTE]] as const) {
     const s = session({ [PARALLEL]: refused(429, seconds), [EXA]: stream('x') })
     await askedAt(s, 0)
     assert.deepEqual((await askedAt(s, wait - 1)).hosts, [EXA], seconds)
     assert.deepEqual((await askedAt(s, wait)).hosts, [PARALLEL, EXA], seconds)
   }
+})
+
+test('the longest wait a search company asks for wins over a shorter rest, and over an answer that was already on its way', async t => {
+  t.after(() => mock.timers.reset())
+  for (const early of [status(503), json('late but good')]) {
+    let release = () => {}
+    const held = new Promise<void>(go => { release = go })
+    const answers: Answer[] = [async () => { await held; return early() }, refused(429, '1800')]
+    const s = session({ [PARALLEL]: () => (answers.shift() ?? json('asked again'))(), [EXA]: stream('x') })
+    at(0)
+    const first = s.search(), second = s.search()
+    await second
+    release()
+    await first
+    assert.deepEqual((await askedAt(s, 30 * MINUTE - 1)).hosts, [EXA])
+    assert.deepEqual((await askedAt(s, 30 * MINUTE)).hosts, [PARALLEL])
+  }
+})
+
+test('a long wait asked for during a shorter rest makes the rest longer', async t => {
+  t.after(() => mock.timers.reset())
+  let release = () => {}
+  const held = new Promise<void>(go => { release = go })
+  const answers: Answer[] = [status(503), async () => { await held; return refused(429, '1800')() }]
+  const s = session({ [PARALLEL]: () => (answers.shift() ?? json('asked again'))(), [EXA]: stream('x') })
+  at(0)
+  const first = s.search(), second = s.search()
+  await first
+  release()
+  await second
+  assert.deepEqual((await askedAt(s, 30 * MINUTE - 1)).hosts, [EXA])
+  assert.deepEqual((await askedAt(s, 30 * MINUTE)).hosts, [PARALLEL])
 })
 
 test('one search with no answer, or one the owner stopped, does not turn a search company off', async () => {

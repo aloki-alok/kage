@@ -41,9 +41,10 @@ const missOf = (e: unknown) => e instanceof VendorMiss ? e
 
 function restAfter(rests: WebSearch['rests'], vendor: string, askedWaitMs: number) {
   const last = rests.get(vendor), now = Date.now()
-  if (last && last.until > now) return
-  const failures = (last?.failures ?? 0) + 1
-  rests.set(vendor, { failures, until: now + Math.min(askedWaitMs || FIRST_REST_MS * 2 ** (failures - 1), LONGEST_REST_MS) })
+  const resting = last && last.until > now
+  const failures = resting ? last.failures : (last?.failures ?? 0) + 1
+  const wait = askedWaitMs > 0 ? askedWaitMs : resting ? 0 : FIRST_REST_MS * 2 ** (failures - 1)
+  rests.set(vendor, { failures, until: Math.max(last?.until ?? 0, now + Math.min(wait, LONGEST_REST_MS)) })
 }
 
 const isResting = (rests: WebSearch['rests'], vendor: string) => (rests.get(vendor)?.until ?? 0) > Date.now()
@@ -88,9 +89,10 @@ export function webSearchTools({ o, s, name }: ToolContext): KageTool[] {
       for (const v of VENDORS) {
         if (stopped?.aborted) break
         if (isResting(web.rests, v.name)) continue
+        const before = web.rests.get(v.name)
         try {
           const text = await ask(web.fetch, v, search, stopped)
-          web.rests.delete(v.name)
+          if (web.rests.get(v.name) === before) web.rests.delete(v.name)
           o.event?.('tool', `web_search ok ${v.name}`)
           return { text: cutTo(text) }
         } catch (e) {
