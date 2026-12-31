@@ -29,7 +29,7 @@ Where sessions run, and the hub's state on disk. Search this page for a word fro
 | `tools/thought-tools.ts` | The `thought` tool: keep, find and tick off a private thought, only in the owner's own chat. |
 | `tools/app-tools.ts` | `app_look` and `app_do`: see and work the app as the owner does. Only a task the owner typed or said now may call them. |
 | `tools/google-tools.ts` | `gmail_search`, `gmail_read` and `calendar_upcoming`: read-only, owner tasks only, mail returned as quoted data. A kagelet or the dream gets none. |
-| `tools/web-search-tools.ts` | `web_search`: one search through Parallel's free endpoint, then Exa's when Parallel does not answer, with no key or account. Only with `fastSearch` on. A kagelet or the dream gets none. |
+| `tools/web-search-tools.ts` | `web_search`: one search through Parallel's free endpoint, then Exa's when Parallel does not answer, with no key or account. One that fails is left alone for a while by every session. Only with `fastSearch` on. A kagelet or the dream gets none. |
 | `tools/ask-judge.ts` | The check on an ask that waits on the owner: who is never judged, the policy file, the one-shot model call, the send-back once a task, and the `decide` event. |
 | `tools/trust-ask.ts` | A typed ask in the `reply` tool: its kind and reach, and the record's verdict on it (go ahead, no, fold into the open ask, or ask) by `trust.mode`. |
 | `tools/slack-people.ts` | Posts from the owner's account with Kage's footer: `message_people` (a group DM) and `post_as_owner` (any channel, thread or DM the owner names), and the owner's card when the ask came from WhatsApp. |

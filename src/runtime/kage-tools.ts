@@ -44,7 +44,7 @@ import { profileTools } from './tools/profile-tools.ts'
 import { thoughtTools } from './tools/thought-tools.ts'
 import { appTools, type AppHand } from './tools/app-tools.ts'
 import { googleTools } from './tools/google-tools.ts'
-import { WEB_SEARCH_FIRST, webSearchTools } from './tools/web-search-tools.ts'
+import { WEB_SEARCH_FIRST, type WebSearch, webSearchTools } from './tools/web-search-tools.ts'
 import type { GoogleApi } from './google-api.ts'
 import type { FactKey, Source } from '../core/owner-profile.ts'
 import type { ScreenRecorder } from './screen.ts'
@@ -156,7 +156,7 @@ type SessionOptions = {
   event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge; judge?: Judge; decidePolicy?: string | null
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[]; clock?: Clock }
   meetbot?: { join(link: string): string }
-  google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>; webSearch?: typeof fetch
+  google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>; webSearch?: WebSearch
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
   phone?: { people: () => string[]; ownerJob: (id: string) => boolean; dial: (who: string, reason: string) => Promise<string> }
   sms?: SmsCampaigns
