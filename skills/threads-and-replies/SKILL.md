@@ -9,6 +9,7 @@ description: Use before you reply in a Slack or WhatsApp thread, post to a chann
 2. Open every attachment the thread mentions, because the answer may be in it: `slack_read_thread` for the file id, then `slack_read_file`.
 3. On a scheduled watch run, read the thread yourself. The run header says only that no task arrived, and a teammate who did not tag Kage can still have finished the work.
 4. Do not ask the owner to confirm what the thread or the day's work already proves.
+5. Before you call an idea new, or explain what the owner built before, search their code, settings and jobs for it and name what already exists, because an answer that misses it costs them a correction and a second round. If two things fit the question, name both.
 
 ## Where a reply goes
 
