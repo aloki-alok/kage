@@ -121,7 +121,7 @@ export function phonePush(o: Push) {
     if (!phones.length) { watched = undefined; unsent = []; return }
     const { next, send: fresh } = phoneAlerts(watched, await lookNow(), o.now()), now = next.at
     const wanted = [
-      ...unsent.filter(u => now - u.since < GIVE_UP_MS && !fresh.some(newer => newer.open === u.alert.open)),
+      ...unsent.filter(u => now - u.since < GIVE_UP_MS && (u.alert.ask || !fresh.some(newer => newer.open === u.alert.open))),
       ...fresh.flatMap(alert => phones.map(phone => ({ phone, alert, since: now, next: now, wait: FIRST_WAIT_MS }))),
     ]
     const due = ({ alert, next: at }: Unsent) => at <= now && (!alert.ask || stillAsks(next, alert.ask))
