@@ -102,3 +102,21 @@ test('where the page has a service worker, the notification goes through it, bec
   try { assert.equal(await testNotify(), true); } finally { if (had) Object.defineProperty(globalThis, 'navigator', had); }
   assert.deepEqual(shown, [['Test from Kage', { body: 'Kage tells you like this when it needs you.', tag: 'kage', silent: true, data: { open: undefined } }]]);
 });
+
+test('a page opened by a tapped notification names its chat until that chat is open, even through a reload', async () => {
+  const kept = new Map<string, string>(), page = { href: 'https://mac.example/?tapped=C0TEST1%3A1.1&open=chat%3Adm' };
+  Object.assign(globalThis, {
+    window: {}, location: page,
+    sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } },
+    history: { state: { kagePhone: 1 }, replaceState: (state: unknown, _: string, path: string) => { assert.deepEqual(state, { kagePhone: 1 }); page.href = new URL(path, page.href).href; } },
+  });
+  const loaded = async (visit: string) => (await import(`../alerts.ts?${visit}`) as typeof import('../alerts.ts')).notificationChat;
+  const first = await loaded('first');
+  assert.equal(await first(), 'C0TEST1:1.1');
+  assert.equal(page.href, 'https://mac.example/?open=chat%3Adm');
+  const reloaded = await loaded('reloaded');
+  assert.equal(await reloaded(), 'C0TEST1:1.1');
+  assert.equal(await reloaded('mac:other'), 'C0TEST1:1.1');
+  assert.equal(await reloaded('C0TEST1:1.1'), undefined);
+  assert.equal(await (await loaded('later'))(), undefined);
+});

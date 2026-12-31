@@ -58,7 +58,7 @@ self.addEventListener('message', event => {
 
 async function showChat(chat) {
   const [page] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  if (!page) return self.clients.openWindow('/');
+  if (!page) return self.clients.openWindow(chat ? `/?tapped=${encodeURIComponent(chat)}` : '/');
   await page.focus();
   page.postMessage({ openChat: chat });
 }
