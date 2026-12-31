@@ -87,6 +87,23 @@ mod tests {
         assert!(script("http://127.0.0.1:8798/api/file").contains("download: \"\""));
     }
 
+    fn clicks_when_kage_answers(status: u16) -> String {
+        let page = format!(
+            "globalThis.document = {{ createElement: () => ({{ click() {{ console.log('saved', this.download) }} }}) }}; globalThis.fetch = async () => new Response('x', {{ status: {status} }}); {}",
+            save_script(&url("http://127.0.0.1:8798/api/file?ref=mac-1%2Freport.pdf"))
+        );
+        let ran = Command::new("node").args(["-e", &page]).output().unwrap();
+        assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+        String::from_utf8(ran.stdout).unwrap()
+    }
+
+    #[test]
+    fn a_refusal_is_never_saved_under_the_name_of_the_file() {
+        assert_eq!(clicks_when_kage_answers(200), "saved report.pdf\n");
+        assert_eq!(clicks_when_kage_answers(404), "");
+        assert_eq!(clicks_when_kage_answers(413), "");
+    }
+
     #[test]
     fn a_file_address_goes_into_the_page_as_one_string() {
         let script = save_script(&url("http://127.0.0.1:8798/api/file?ref=a%22b'c"));
