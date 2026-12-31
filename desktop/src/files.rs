@@ -46,7 +46,8 @@ fn name_of(url: &Url) -> String {
 }
 
 fn save_script(url: &Url) -> String {
-    format!("Object.assign(document.createElement('a'), {{ href: {}, download: {} }}).click()", crate::quoted(url.as_str()), crate::quoted(&name_of(url)))
+    let (href, name) = (crate::quoted(url.as_str()), crate::quoted(&name_of(url)));
+    format!("fetch({href}).then(answer => {{ void answer.body?.cancel(); if (answer.ok) Object.assign(document.createElement('a'), {{ href: {href}, download: {name} }}).click() }})")
 }
 
 pub fn save(window: &WebviewWindow, url: &Url) {
