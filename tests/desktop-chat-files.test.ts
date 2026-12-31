@@ -11,7 +11,7 @@ async function clicked(address: string, { answer = 200, download = '' }: { answe
   const { href, origin, pathname, search } = new URL(address, HERE)
   let followed = true
   runInNewContext(script, {
-    URLSearchParams, location: { origin: HERE },
+    URL, URLSearchParams, location: { origin: HERE },
     addEventListener: (_: string, hear: (event: object) => void) => heard.push(hear),
     fetch: async () => new Response('x', { status: answer }),
     document: { createElement: () => ({ href: '', download: '', click() { saved.push(`${this.href} as ${this.download}`) } }) },
