@@ -103,6 +103,11 @@ globalThis.__kage ??= (() => {
     return d
   }
   const find = ref => { const el = byRef.get(Number(ref))?.deref(); return el?.isConnected ? el : undefined }
+  const coverName = hit => {
+    const cover = hit?.closest('[role=dialog], [role=alertdialog], dialog') ?? hit?.closest(CORE)
+    const label = cover && (cover.getAttribute('aria-label') || clean(cover.innerText)).slice(0, 80)
+    return label ? ` (${cover.matches(CORE) ? 'a control' : 'a dialog'} the page labels ${JSON.stringify(label)})` : ''
+  }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
   return {
@@ -132,7 +137,7 @@ globalThis.__kage ??= (() => {
       const r = el.getBoundingClientRect()
       const x = r.left + r.width / 2, y = r.top + r.height / 2
       const hit = document.elementFromPoint(x, y)
-      if (!hit || (hit !== el && !el.contains(hit))) return { refused: 'something covers that control, so a click would land elsewhere' }
+      if (!hit || (hit !== el && !el.contains(hit))) return { covered: true, refused: `something covers that control${coverName(hit)}, so a click would land elsewhere` }
       if (focus) {
         el.focus()
         if (typeof el.select === 'function') el.select()
@@ -168,7 +173,7 @@ globalThis.__kage ??= (() => {
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
       const r = el.getBoundingClientRect()
-      return { url: location.href, x: r.left, y: r.top, w: r.width, h: r.height, dpr: devicePixelRatio }
+      return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
     },
   }
 })()

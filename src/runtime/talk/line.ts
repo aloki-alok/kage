@@ -85,7 +85,7 @@ function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
     if ('act' in part) return act(turn, part.act, tell)
     if ('learn' in part) return turn.said.length ? save(part.learn) : undefined
     turn.acted = true
-    return 'open' in part ? open(part.open, heard, tell) : hand(part, heard, tell)
+    return 'open' in part ? open(part.open, heard, tell) : hand(part, turn.request ?? heard, tell)
   }
   return { take, answered }
 }
@@ -135,7 +135,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
   async function finishCutOff(tell: Tell, signal: AbortSignal) {
     const rest = turns.takeCutOff()
     if (rest === 'bye') { call.leaving = true; tell({ act: 'hangup' }) }
-    else if (rest && (rest.words !== undefined || !call.quiet)) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
+    else if (rest && (rest.words !== undefined || !call.quiet)) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked, rest.request) })
   }
 
   return {

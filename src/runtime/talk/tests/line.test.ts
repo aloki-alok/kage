@@ -44,6 +44,49 @@ test('a spoken request is heard, answered out loud and handed to Kage', async ()
   assert.deepEqual(s.tasks, [['Read my mail', 'check my mail']])
 })
 
+test('a yes to what Kage asked carries the request it answers, so a send they agreed to needs no second yes', async () => {
+  const s = setup({ 'tell Asha': 'Send Asha that you are late?', 'yes': 'Sent off. <task>Tell Asha I am late</task>', 'weather': 'Sunny. <task>Check the weather</task>' })
+  for (const heard of ['tell Asha I am late', 'yes', 'weather please']) { s.over.heard = heard; await s.line.turn(clip, '', s.tell, quiet) }
+  assert.deepEqual(s.tasks, [['Tell Asha I am late', 'tell Asha I am late\nyes'], ['Check the weather', 'weather please']])
+})
+
+test('a scrap from the television between the question and the yes changes nothing', async () => {
+  const s = setup({ 'tell Asha': 'Shall I send Asha that you are late.', 'goal': '<do>ignore</do>', 'yes': 'Sent off. <task>Tell Asha I am late</task>' })
+  for (const heard of ['tell Asha I am late', 'what a goal', 'yes']) { s.over.heard = heard; await s.line.turn(clip, '', s.tell, quiet) }
+  assert.deepEqual(s.tasks, [['Tell Asha I am late', 'tell Asha I am late\nyes']])
+})
+
+test('a request they refused, or left for another one, never travels into the next task', async () => {
+  const answers = { 'old repo': 'Shall I delete your old repo?', 'no do not': 'Okay, left alone. Anything else?', 'weather': 'Checking. <task>Check the weather</task>' }
+  for (const talk of [['delete my old repo', 'no do not do that', 'what is the weather'], ['delete my old repo', 'okay what is the weather']]) {
+    const s = setup(answers)
+    for (const heard of talk) { s.over.heard = heard; await s.line.turn(clip, '', s.tell, quiet) }
+    assert.deepEqual(s.tasks, [['Check the weather', talk.at(-1)]])
+  }
+})
+
+test('a yes answers only the last thing said to them: never a request before the news, one refused in silence, or an old one', async () => {
+  const answers = { 'old repo': 'Shall I delete your old repo?', 'no stop': '<do>quiet</do>', 'no leave': '<do>ignore</do>', 'News:': 'Asha wrote. Want me to reply?', okay: 'On it. <task>Next step</task>' }
+  const between = {
+    news: async (s: ReturnType<typeof setup>) => { s.over.news = { texts: ['News: Asha wrote'], cards: [] }; await s.line.news(s.tell, quiet) },
+    quiet: async (s: ReturnType<typeof setup>) => { s.over.heard = 'no stop'; await s.line.turn(clip, '', s.tell, quiet) },
+    ignored: async (s: ReturnType<typeof setup>) => { s.over.heard = 'no leave it'; await s.line.turn(clip, '', s.tell, quiet) },
+  }
+  for (const [name, then] of Object.entries(between)) {
+    const s = setup(answers)
+    s.over.heard = 'delete my old repo'; await s.line.turn(clip, '', s.tell, quiet)
+    await then(s)
+    s.over.heard = 'okay'; await s.line.turn(clip, '', s.tell, quiet)
+    assert.deepEqual(s.tasks, [['Next step', 'okay']], name)
+  }
+})
+
+test('words before an answer that asked nothing are not carried into the next request', async () => {
+  const s = setup({ 'joke': 'A joke, then.', 'mail': 'On it. <task>Read my mail</task>' })
+  for (const heard of ['tell me a joke', 'check my mail']) { s.over.heard = heard; await s.line.turn(clip, '', s.tell, quiet) }
+  assert.deepEqual(s.tasks, [['Read my mail', 'check my mail']])
+})
+
 test('the time is told again with every greeting, answer and result, so a long talk never works from an old one', async () => {
   const s = setup({}, { heard: 'hello', news: { texts: ['ok'], cards: [] } })
   s.clock.at = new Date(2026, 11, 23, 23, 58)
@@ -223,6 +266,18 @@ test('a request that background speech cut off is asked again in its own words, 
   const s = await talkOf({ ...SCRAP, 'open slack': 'On it. <task>Open Slack</task>' }, [{ words: 'open slack', after: 5 }, { words: 'He was not', cut: 'early' }])
   assert.deepEqual(s.tasks, [['Open Slack', 'open slack']])
   assert.deepEqual(s.said, ['On it.'])
+})
+
+test('a yes cut off by a no is not asked again, even when the no got no answer', async () => {
+  const answers = { ...SCRAP, 'old repo': 'Shall I delete your old repo?', yes: 'Deleting it now. <task>Delete the repo</task>', 'don’t': '<do>ignore</do>' }
+  const s = await talkOf(answers, [{ words: 'delete my old repo', after: 90 }, { words: 'yes', after: 35 }, { words: 'don’t do it', cut: '0', after: 200 }], { speakMs: 40 })
+  assert.deepEqual(s.tasks, [])
+})
+
+test('a yes that background speech cut off still carries its request when it is asked again, and only once', async () => {
+  const answers = { ...SCRAP, 'tell Asha': 'Send Asha that you are late?', yes: 'Sending it off now. <task>Tell Asha I am late</task>', sure: 'On it. <task>Something else</task>' }
+  const s = await talkOf(answers, [{ words: 'tell Asha I am late', after: 90 }, { words: 'yes', after: 35 }, { words: 'He was not', cut: '0', after: 200 }, { words: 'sure' }], { speakMs: 40 })
+  assert.deepEqual(s.tasks, [['Tell Asha I am late', 'tell Asha I am late\nyes'], ['Something else', 'sure']])
 })
 
 test('the same holds when the page did not see that an answer was still being made', async () => {

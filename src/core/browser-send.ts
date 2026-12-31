@@ -1,4 +1,4 @@
-import { MESSAGE, plainName, secretName, type Act, type Element } from './browser-act.ts'
+import { fromThePageItself, MESSAGE, plainName, secretName, type Act, type Element } from './browser-act.ts'
 import { OWNER_AGAIN } from './gate.ts'
 import type { Task } from './task.ts'
 import { ownerWords } from './trust.ts'
@@ -37,6 +37,7 @@ const says = (name: string, words: RegExp) => namesOf(name).some(n => words.test
 export function sendAct(a: Act, el?: Element, drafts: Draft[] = []): boolean {
   const enter = a.action === 'press' && a.key === 'Enter'
   if (!el || (a.action !== 'click' && !enter)) return false
+  if (fromThePageItself(el)) return false
   if (enter && el.role !== 'searchbox' && TEXT_BOX.test(el.role)) {
     if (says(el.name, WHOLE)) return true
     if (!el.value && !drafts.length) return false

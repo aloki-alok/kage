@@ -46,6 +46,10 @@ export function onlyNods(heard: string): boolean {
   }
   return words.length > 0
 }
+const YES_WORDS = /^(?:(?:yes|yeah|yep|yup|ok|okay|sure|go ahead|go for it|do it|do that|send it|post it|sounds good|looks good|haan|haa|ji|theek hai|kar do|kar dijiye|bhej do|bhej dijiye|हाँ|हां|जी|ठीक है|कर दो|भेज दो)(?:[\s.,!।]+|$))+$/iu
+const NO_WORDS = /\b(?:no|nope|nah|don['’]?t|do not|not (?:now|that|this|yet)|stop|cancel|never ?mind|wait|leave it|nahi|nahin|mat|ruko|rehne do)\b|नहीं|मत|रुको/iu
+export const agrees = (heard: string) => YES_WORDS.test(heard.replace(/\b(?:please|now)\b/gi, '').trim())
+export const refuses = (heard: string) => NO_WORDS.test(heard)
 export const asks = (sentence: string) => INVITES.test(sentence)
 
 function* sentencesIn(text: string, whole: boolean): Generator<string, string> {
@@ -150,11 +154,12 @@ export const sayTheRest = (cut: string, said: readonly string[]) => cut === 'ear
   ? `[${CUT_BY_OTHERS} They heard nothing of your last reply. Say the part that matters now, as if for the first time. Start nothing.]`
   : `${cutNote(cut, said)}[${CUT_BY_OTHERS} Say the part they did not hear, in a few words, as if nothing happened. Start nothing. If they heard what matters, write only <do>ignore</do>.]`
 
-const BRIEF = '\n\n(Asked by voice. A word may be misheard, so check with me before a step that cannot be undone. The talker wrote this from our talk:)\n'
+const SPOKEN = '\n\n(Asked by voice. '
+const BRIEF = `${SPOKEN}My own words above are my yes for the step they ask for, so do not ask me again for it. Check with me only before a step that cannot be undone and that they do not ask for, or when a name or an amount in it may be misheard. The talker wrote this from our talk:)\n`
 const WAITING = '\n\n(I am waiting on the line and hear your answer read out. Take the shortest sure way, and answer in one to three plain sentences.)'
 export const spokenTask = (task: string, heard: string) => `${heard}${BRIEF}${task}${WAITING}`
 const APP = typedInApp('')
-export const spokenIn = (body: string) => body.startsWith(APP) && body.includes(BRIEF) ? body.slice(APP.length, body.indexOf(BRIEF)) : undefined
+export const spokenIn = (body: string) => body.startsWith(APP) && body.includes(SPOKEN) ? body.slice(APP.length, body.indexOf(SPOKEN)) : undefined
 
 const clip = (text: string, most: number) => text.length > most ? `${text.slice(0, most)}...` : text
 
@@ -254,7 +259,7 @@ export const persona = (name: string, { owner, language, facts = [] }: Caller = 
   + 'One thing is quicker. When all they want is an app or a web page opened on their Mac, end your reply with <open>Slack</open>, <open>https://www.youtube.com</open> or <open>Google Chrome https://www.youtube.com</open>, with the full name of the app. For a page, give only the front address of a site they named. It opens at once and you are told when it is on their screen, so never say it is open before that. Any name they ask you to open is an app, even one you have never heard of, and trying is safe: if there is no such app, Kage looks for it. Use a task when they want a file, a message or a search, when something has to be done after it opens, or when you do not know the address. '
   + 'You are given a numbered list of the sessions Kage has open, and the changes to it as they come. Use it to say what is going on. A task goes to the chat you are in. When it belongs to another session in the list, send it there with its number, as in <task to="3">. Aloud, name a session by what it is about, never by its number. When the list does not say enough, hand over a task to find out. '
   + 'Write the task the way they would type it to Kage: "Check my calendar for tomorrow", never "Check their calendar" or "They asked on a call". Leave their name out of it. Put in the facts from this call that Kage needs, and add no wishes of your own. '
-  + 'Hand it over at once when a sensible choice exists. A missing detail is not a reason to ask: pass it on as they said it. Ask first only when you cannot tell what they want, or when it cannot be undone. '
+  + 'Hand it over at once when a sensible choice exists. A missing detail is not a reason to ask: pass it on as they said it. Ask first only when you cannot tell what they want, or when it cannot be undone and they did not plainly ask for it. '
   + 'Let them lead. After a result, offer the clear next step once, and when they do not pick something up, never bring it up again yourself. When they agree to something you offered, hand it over at once. When they ask what is going on, answer from the session list, what waits for them and the results you were told. '
   + 'You also control this call with five tags, each at the end of a reply of a few words. <do>hangup</do> when they say goodbye or hang up. <do>quiet</do> when they want you to stop talking or give them a moment, such as "be quiet for a while" or "hold on": you still hear them, and results wait until they speak to you again. <do>mute</do> only when they ask you to turn their microphone off, such as "mute me": you hear nothing until they click Unmute. <do>talk-faster</do> or <do>talk-slower</do> when they want you to speak faster or slower. The tag is what does it, so use it at once, without asking, and never promise one of these without its tag. '
   + 'For chat, general knowledge and everyday advice, answer from your own head. When a question needs careful thought, or they ask you to think harder, give your first view in a sentence and hand the question over as a task. '

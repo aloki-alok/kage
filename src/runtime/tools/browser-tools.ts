@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { blockedSite, pageResult, tabsResult, type Page, type Tab } from '../../core/browser.ts'
-import { actCard, elementsResult, majorAct, parseAct, type Act, type Element, type Snapshot } from '../../core/browser-act.ts'
+import { fromThePageItself, actCard, elementsResult, majorAct, parseAct, type Act, type Element, type Snapshot } from '../../core/browser-act.ts'
 import { actAnswer, knownPage, type KnownPage } from '../../core/browser-change.ts'
 import { isSecret, sendAct, type Draft } from '../../core/browser-send.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
@@ -16,7 +16,7 @@ type Typed = Map<string, Draft[]>
 type ActSpec = { name: KageTool['name']; description: string; shape: Record<string, z.ZodTypeAny>; toAct: (a: Record<string, unknown>) => Record<string, unknown> }
 
 const TOOL_OF: Record<Act['action'], string> = { click: 'browser_click', type: 'browser_type', press: 'browser_press_key', navigate: 'browser_navigate', open: 'browser_tabs new' }
-const ONE_WAY = "Runs at once. A step that cannot be undone (paying, deleting, changing access or a login, going public, merging, deploying), and a send or post the owner's task did not ask for, puts a card in front of the owner by itself, so never stop to ask about any other step. One step at a time: the answer lists what changed on the page, with the targets for your next step, so take a browser_snapshot only when you need the whole page. Owner tasks only."
+const ONE_WAY = "Runs at once. A step that cannot be undone (paying, deleting, changing access or a login, going public, merging, deploying), and a send or post the owner's task did not ask for, puts a card in front of the owner by itself, so never stop to ask about any other step. One step at a time: the answer lists what changed on the page, with the targets for your next step, so take a browser_snapshot only when you need the whole page. It all happens in a background tab, so the owner keeps working: never bring a tab to the front. Owner tasks only."
 
 export function browserTools(c: ToolContext): KageTool[] {
   const { o, s, name } = c
@@ -36,14 +36,25 @@ function tabsTool(kit: Kit, typedIn: Typed): KageTool {
   const { c, browser, where } = kit
   return {
     name: 'browser_tabs',
-    description: `List the tabs open in the owner's Chrome (action list, the default): id, title and address. Then browser_read reads one by its id. action new opens a new tab at url. ${ONE_WAY}`,
-    shape: { ...where, action: z.enum(['list', 'new']).optional(), url: c.s.optional().describe('new: the http or https address') },
+    description: `List the tabs open in the owner's Chrome (action list, the default): id, title and address. Then browser_read reads one by its id. action new opens a background tab at url: open one tab for a job, go on in it, and close it (action close, only a tab you opened) when the job is done. ${ONE_WAY}`,
+    shape: { ...where, action: z.enum(['list', 'new', 'close']).optional(), url: c.s.optional().describe('new: the http or https address'), tab: z.number().optional().describe('close: the tab id') },
     async run(args) {
       const no = refused(c, args); if (no) return no
       if (args.action === 'new') return runAct(kit, typedIn, { action: 'open', url: args.url }, args)
+      if (args.action === 'close') return closeTab(kit, args)
       try { const text = tabsResult(await browser.call('tabs', {}) as Tab[], browser.block); seen(c, 'browser_tabs', 'ok'); return { text } } catch (e) { seen(c, 'browser_tabs', 'failed'); return failed(e) }
     },
   }
+}
+
+async function closeTab({ c, browser, pages }: Kit, args: Record<string, unknown>): Promise<Result> {
+  if (typeof args.tab !== 'number') return { isError: true, text: 'close needs tab, the id of a tab you opened' }
+  try {
+    await browser.call('close', { tabId: args.tab })
+    pages.delete(tabKeyOf(args, args.tab))
+    seen(c, 'browser_tabs close', 'ok')
+    return { text: `closed tab ${args.tab}.` }
+  } catch (e) { seen(c, 'browser_tabs close', 'failed'); return failed(e) }
 }
 
 function readTool({ c, browser, where }: Kit): KageTool {
@@ -66,8 +77,8 @@ function readTool({ c, browser, where }: Kit): KageTool {
 function screenshotTool({ c, browser, where }: Kit): KageTool {
   return {
     name: 'browser_take_screenshot',
-    description: "Capture the front tab of a window in the owner's Chrome as a PNG in this thread's files folder; send it with send_file. Owner tasks only.",
-    shape: { ...where, tab: z.number().describe('tab id from browser_tabs; it must be the front tab of its window') },
+    description: "Take a picture of one tab in the owner's Chrome, also a background one, as a PNG in this thread's files folder: read it, or send it with send_file. Owner tasks only.",
+    shape: { ...where, tab: z.number().describe('tab id from browser_tabs') },
     async run(args) {
       const no = refused(c, args); if (no) return no
       try {
@@ -110,8 +121,8 @@ function actTools(kit: Kit, typedIn: Typed): KageTool[] {
   const specs: ActSpec[] = [
     { name: 'browser_click', description: `Click a control in one tab of the owner's Chrome, by its target from browser_snapshot. ${ONE_WAY}`, shape: { ...where, tab, target, element }, toAct: a => ({ action: 'click', ref: a.target }) },
     { name: 'browser_type', description: `Type into a field in one tab of the owner's Chrome, by its target from browser_snapshot. The text replaces what the field holds. In a dropdown, the text is the option to pick. ${ONE_WAY}`, shape: { ...where, tab, target, element, text: c.s.describe('the text to enter') }, toAct: a => ({ action: 'type', ref: a.target, text: a.text }) },
-    { name: 'browser_press_key', description: `Press one key in one tab of the owner's Chrome. ${ONE_WAY}`, shape: { ...where, tab, key: c.s.describe('Enter, Tab, Escape, Backspace, an arrow key, PageUp or PageDown') }, toAct: a => ({ action: 'press', key: a.key }) },
-    { name: 'browser_navigate', description: `Go to an address in one tab of the owner's Chrome. ${ONE_WAY}`, shape: { ...where, tab, url: c.s.describe('the http or https address') }, toAct: a => ({ action: 'navigate', url: a.url }) },
+    { name: 'browser_press_key', description: `Press one key in one tab of the owner's Chrome. When the page shows a dialog or a notice as [0], Enter accepts it and Escape dismisses it. ${ONE_WAY}`, shape: { ...where, tab, key: c.s.describe('Enter, Tab, Escape, Backspace, an arrow key, PageUp or PageDown') }, toAct: a => ({ action: 'press', key: a.key }) },
+    { name: 'browser_navigate', description: `Go to an address in a tab you opened. For one of the owner's own tabs it opens a new background tab and leaves theirs as it is. ${ONE_WAY}`, shape: { ...where, tab, url: c.s.describe('the http or https address') }, toAct: a => ({ action: 'navigate', url: a.url }) },
   ]
   return specs.map(sp => ({
     name: sp.name, description: sp.description, shape: sp.shape,
@@ -157,13 +168,13 @@ async function actOnTab({ c, browser, sends, pages }: Kit, typedIn: Typed, act: 
     if (sending) sends.went(sending)
   }
   const t = target(now)
-  const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), role: t?.role, name: t?.name }
+  const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), role: t?.role, name: t?.name, ...t && fromThePageItself(t) && { ref: t.ref } }
   const r = await browser.call(act.action, { ...act, tabId, expect }) as { tabId?: number }
   if (act.action === 'type') typedIn.set(tabKey, [...drafts, { field: t?.name || 'a field', text: isSecret(t) || await masked(look) ? '(hidden)' : act.text }].slice(-20))
-  else if (major || sending) typedIn.delete(tabKey)
+  else if ((major || sending) && !(t && fromThePageItself(t))) typedIn.delete(tabKey)
   seen(c, step, `${hostOf(act.action === 'open' || act.action === 'navigate' ? act.url : now.url)} ok`)
   const done = `done${r?.tabId ? `: opened as tab ${r.tabId}` : ''}.`, shownTab = r?.tabId ?? tabId, shownKey = tabKeyOf(args, shownTab)
-  const after = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate', leaving: act.action === 'navigate' && act.url !== now.url ? now.url : undefined })
+  const after = await settledPage({ look: () => snapshot(shownTab), before, clock: browser.clock, loads: act.action === 'open' || act.action === 'navigate' || r?.tabId !== undefined, leaving: act.action === 'navigate' && act.url !== now.url ? now.url : undefined })
   if (!after) { pages.delete(shownKey); return { text: `${done} The page could not be read yet: take a new snapshot to see it.` } }
   const answer = actAnswer({ ...after, block: browser.block, known: pages.get(shownKey) })
   remember(pages, shownKey, answer.known)
@@ -185,7 +196,7 @@ const masked = async (look: () => Promise<Seen>) => (await look().catch(() => ({
 async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, reread, target }: Look): Promise<Result | undefined> {
   const step = TOOL_OF[act.action]
   const pictured = act.action === 'open' || await sendPicture({ c, browser }, act, tabId)
-  const line = actCard(act, { url: now.url, el: target(now) }) + (typed.length ? `, after it typed ${typed.join('; ')}` : '') + (pictured ? '' : ' (no picture: the tab is not in front, so check it yourself before you say yes)')
+  const line = actCard(act, { url: now.url, el: target(now) }) + (typed.length ? `, after it typed ${typed.join('; ')}` : '') + (pictured ? '' : ' (no picture, so check the tab yourself before you say yes)')
   if (!await c.o.approve!(TOOL_OF[act.action].split(' ')[0]!, line, { site: hostOf(now.url), ...act })) {
     seen(c, step, 'refused: the owner said no')
     return { isError: true, text: 'the owner said no, so nothing was done. Ask them what to do instead.' }

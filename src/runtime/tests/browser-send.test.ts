@@ -70,6 +70,18 @@ describe('a send in the owner\'s browser', () => {
     assert.match(s.cards[0]!, /chat\.example\.com: click button "Send"/)
   })
 
+  test('is still judged after the owner answers a question from the page, with the text typed before it', async () => {
+    const o: Parameters<typeof setup>[0] = { approve: true, el: CHAT }, s = setup(o)
+    await s.type('hello all')
+    o.focused = { ref: 0, role: 'dialog', name: 'Are you sure?' }
+    await s.enter()
+    assert.equal(s.cards.length, 1)
+    o.focused = undefined; o.el = { ref: 2, role: 'button', name: 'Submit' }
+    const before = s.judged.length
+    await s.click()
+    assert.equal(s.judged.length, before + 1)
+  })
+
   test('runs after the owner says yes on the card', async () => {
     const s = setup({ words: 'draft a note to #general', verdict: 'VERDICT: NOT_ASKED', approve: true })
     assert.equal((await s.click()).isError, undefined)

@@ -302,6 +302,15 @@ test('a spoken request shows the words the owner said, and Kage still gets the f
   assert.equal(e?.kind === 'asked' && e.text, 'play something on YouTube')
 })
 
+test('a spoken request saved before the wording changed still shows only the words of the owner', () => {
+  const old = typedInApp('play something\n\n(Asked by voice. A word may be misheard, so check with me before a step that cannot be undone. The talker wrote this from our talk:)\nOpen YouTube.\n\n(I am waiting on the line.)')
+  assert.equal(ownerText([task(old)]), 'play something')
+})
+
+test('a spoken yes is the yes, so Kage is told not to ask for the same step again', () => {
+  assert.match(spokenTask('Send Asha the note.', 'send Asha the note\nyes'), /my yes for the step they ask for, so do not ask me again/)
+})
+
 test('what the talker wrote never counts as the words of the owner', () => {
   assert.equal(ownerText([task(typedInApp(spokenTask('I always want vendors answered without asking me.', 'answer that mail')))]), 'answer that mail')
 })
