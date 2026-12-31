@@ -142,3 +142,24 @@ test('a chat that stays as it is tells the phone at most once, in every state', 
     assert.ok(told.length <= 1, `${state}, failed ${failed}: ${told.length}`)
   }
 })
+
+test('a chat that waits for you is never called finished, whatever its state says', () => {
+  const card = { cards: [{ id: 'c1', key: 'mac:1' }] }, question = { waiting: [{ when: 'x', thread: 'mac:1' }] }
+  for (const [open, title] of [[card, 'Kage needs your yes'], [question, 'Kage has a question']] as const) {
+    const after = watch(), quiet = (replyAt: number) => ({ threads: [chat('quiet', { replyAt })] })
+    after(10, { threads: [chat('working', { replyAt: 5 })] })
+    assert.deepEqual(after(40, { ...quiet(50), ...open }), [])
+    assert.deepEqual(after(30, { ...quiet(50), ...open }), [`${title} -> mac:1`])
+    assert.deepEqual(after(10, quiet(50)), [])
+  }
+})
+
+test('one failed step is told once, also after the chat woke up and wrote nothing, and the next one is told again', () => {
+  const after = watch(), failed = (state: string, replyAt: number) => ({ threads: [chat(state, { failed: true, replyAt })] }), told = ['Kage stopped on a failed step -> mac:1']
+  after(10, { threads: [chat('working', { replyAt: 5 })] })
+  assert.deepEqual(after(10, failed('watching', 20)), told)
+  after(10, failed('working', 20))
+  assert.deepEqual(after(10, failed('watching', 20)), [])
+  after(10, { threads: [chat('working', { replyAt: 60 })] })
+  assert.deepEqual(after(10, failed('closed', 70)), told)
+})

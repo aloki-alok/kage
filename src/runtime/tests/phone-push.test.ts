@@ -11,7 +11,7 @@ const address = (name: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/s
 
 function setup(t: TestContext) {
   t.mock.method(console, 'error', () => {})
-  const dir = mkdtempSync(join(tmpdir(), 'kage-push-')), sent: string[] = [], answers: Record<string, number> = {}
+  const dir = mkdtempSync(join(tmpdir(), 'kage-push-')), sent: string[] = [], urgent: string[] = [], answers: Record<string, number> = {}
   const hub = { waiting: [] as object[], cards: [] as object[], threads: [] as object[], notifications: true, asked: 0 }
   const clock = { now: 0 }, listed = new Set(['p1', 'p2'])
   const make = () => phonePush({
@@ -24,12 +24,13 @@ function setup(t: TestContext) {
       const name = endpoint.split('/').at(-1)!
       sent.push(name)
       assert.ok(request.body.length > 100)
+      urgent.push(request.headers.urgency)
       return answers[name] ?? 201
     },
   })
   const push = make()
   async function later(seconds: number) { clock.now += seconds * 1000; await push.look() }
-  return { dir, hub, sent, answers, clock, listed, push, later, make }
+  return { dir, hub, sent, urgent, answers, clock, listed, push, later, make }
 }
 const card = { id: 'c1', key: 'mac:1' }
 
@@ -283,4 +284,38 @@ test('a phone can be removed while its address cannot be read', t => {
   chmodSync(file, 0)
   assert.doesNotThrow(() => s.make().leave('p1'))
   chmodSync(file, 0o600)
+})
+
+test('an old alert that could not go out never replaces a newer one for the same chat', async t => {
+  const s = setup(t), working = { key: 'mac:1', state: 'working', replyAt: 5 }
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.threads = [working]
+  await s.later(10)
+  s.hub.threads = [{ ...working, state: 'quiet', replyAt: 50 }]
+  s.answers['one'] = 503
+  await s.later(40)
+  assert.deepEqual(s.urgent, ['normal'])
+  s.answers['one'] = 201
+  s.hub.cards = [card]
+  s.clock.now += 1000
+  s.hub.threads = [{ ...working, state: 'quiet', replyAt: 50 }]
+  s.answers['one'] = 503
+  for (let i = 0; i < 3; i++) await s.later(9)
+  s.answers['one'] = 201
+  s.urgent.length = 0
+  for (let i = 0; i < 30; i++) await s.later(20)
+  assert.deepEqual(s.urgent, ['high'])
+})
+
+test('an address on the list that is not at a push service is never called', async t => {
+  const s = setup(t), file = join(s.dir, 'phone-alerts.json')
+  s.push.join('p1', address('one'))
+  writeFileSync(file, readFileSync(file, 'utf8').replace('fcm.googleapis.com', 'evil.example'), { mode: 0o600 })
+  const again = s.make()
+  await again.look()
+  s.hub.cards = [card]
+  for (let i = 0; i < 4; i++) { s.clock.now += 15_000; await again.look() }
+  assert.deepEqual(s.sent, [])
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /evil/)
 })
