@@ -23,7 +23,7 @@
  <div class="keys"><a href="../../"><b>[H]</b>HOME</a><a href="../" class="on"><b>[D]</b>DOCS</a><a href="https://github.com/aloki-alok/kage"><b>[G]</b>GITHUB</a></div>
  <div class="tools"><button class="btn" id="sbtn">Search<kbd>/</kbd></button><button class="btn" id="theme" title="Theme (T)">Theme</button></div>
 </div></header>
-<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">07 / CONCEPTS</div><h1>Kage in Chrome</h1><p class="stand">Kage connects to the owner&#39;s browser through a local extension. A shared token authenticates the extension to the hub.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>1 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/kage-in-chrome.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
+<div class="grid hero"><div class="sp"></div><div id="hero"><div class="fade"><div class="eyebrow">07 / CONCEPTS</div><h1>Kage in Chrome</h1><p class="stand">Kage connects to the owner&#39;s browser through a local extension. A shared token authenticates the extension to the hub.</p><dl class="meta"><div><dt>MODE</dt><dd>Explanation</dd></div><div><dt>READ</dt><dd>2 min</dd></div><div><dt>SOURCE</dt><dd><code>docs/concepts/kage-in-chrome.md</code></dd></div></dl></div></div></div><hr class="rule"><div class="grid"><nav class="tree" id="tree"><div class="h">TREE</div>
 <a href="../" class=""><span class="n">00</span><span>How Kage works</span></a>
 <a href="../slack-threads-and-sessions/" class=""><span class="n">01</span><span>Slack threads and sessions</span></a>
 <a href="../who-may-drive-kage/" class=""><span class="n">02</span><span>Who may drive Kage</span></a>
@@ -31,7 +31,7 @@
 <a href="../kagelets/" class=""><span class="n">04</span><span>Kagelets</span></a>
 <a href="../memory-and-skills/" class=""><span class="n">05</span><span>Memory and skills</span></a>
 <a href="../afk-mode/" class=""><span class="n">06</span><span>AFK mode</span></a>
-<a href="../kage-in-chrome/" class="on"><span class="n">07</span><span>Kage in Chrome</span></a>
+<a href="../kage-in-chrome/" class="on"><span class="n">07</span><span>Kage in Chrome</span></a><div class="sub"><a href="#kage-works-behind-you" data-h="kage-works-behind-you"><span>Kage works behind you</span></a></div>
 <a href="../email/" class=""><span class="n">08</span><span>Email</span></a>
 <a href="../whatsapp/" class=""><span class="n">09</span><span>WhatsApp</span></a>
 <a href="../voice-and-calls/" class=""><span class="n">10</span><span>Voice and calls</span></a>
@@ -51,10 +51,15 @@
         DM--&gt;&gt;Hub: Yes or no
     end
     Hub-&gt;&gt;Extension: Act only if site and control still match</template><div class="prose"><p>Only the owner&#39;s own tasks can use browser tools. Teammates, agents, callers, and kagelets cannot reach them.</p>
-<p>Kage can list tabs, read page text, capture the front tab, and inspect controls. Page words always arrive as data.</p>
+<p>Kage can list tabs, read page text, take a picture of a tab, and inspect controls. Page words always arrive as data.</p>
+<h2 id="kage-works-behind-you">Kage works behind you<a class="anchor" href="#kage-works-behind-you">#</a></h2>
+<p>Kage uses your own Chrome profile, so your sign-ins work. It opens its tabs in the background, in a group named Kage, and your tab stays in front. When a page opens another tab or a dialog, Kage gives you your tab back at once. It never sends one of your own tabs to another address: it opens a new one. It can close only the tabs it opened.</p>
+<p>A background page normally stops drawing. Kage keeps its tab drawing for 90 seconds after each step through Chrome&#39;s debugger, so Chrome shows a bar that says Kage is debugging the browser. Press <strong>Cancel</strong> on that bar to stop Kage: every browser step fails for the next minute, and Kage asks you before it goes on.</p>
+<p>A page dialog, such as &quot;Are you sure?&quot;, reaches Kage as text. Kage can dismiss it, but accepting it waits for your yes on a card, because the words often do not say what they do. A plain notice, with only an OK button, needs no card.</p>
+<p>A sign-in window that a site opens as a separate window can still come to the front.</p>
 <p>Only web pages are readable. The block list also excludes every subdomain of a blocked site.</p>
 <p>Most steps run at once: a click, a typed value, a key press, a new address or a new tab. A private approval card comes first when a step cannot be undone, such as paying, deleting, changing access, going public, merging or deploying. A send or post you did not ask for waits for a card too.</p>
-<p>The card names the real site and the control&#39;s current page label. A front tab can also provide a picture.</p>
+<p>The card names the real site and the control&#39;s current page label, with a picture of the control when Chrome can take one.</p>
 <p>Kage checks the site and selected control again after approval. A change to either cancels the action.</p>
 <p>Run <code>kage connector on browser</code> to set it up: it opens Chrome&#39;s Extensions page and prints each click. See <a href="https://github.com/aloki-alok/kage/blob/main/docs/settings.md">the settings reference</a> for browser policy.</p>
 </div><div class="pager"><a class="prev" href="../afk-mode/"><div class="k">← PREVIOUS</div><div class="t">AFK mode</div></a><a class="next" href="../email/"><div class="k">NEXT →</div><div class="t">Email</div></a></div></div></main></div>
