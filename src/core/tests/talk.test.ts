@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech, asks } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -122,6 +122,19 @@ test('a hum is not a turn', () => {
   assert.equal(onlyHum('yes'), false)
 })
 
+test('a nod is only nod words, however often they come, and any other word makes it speech', () => {
+  for (const nod of ['Yeah yeah.', 'OK ok okay', 'haan ji theek hai', 'Achha achha, sahi hai.', 'ठीक है ठीक है', 'uh-huh, right', 'Alright, cool.', 'I see. Got it.', 'thik hai', 'Haanji.', 'हम्म', 'okk']) assert.equal(onlyNods(nod), true, nod)
+  for (const speech of ['', '...', 'yes', 'no', 'wait', 'Okay stop', 'yeah but not that one', 'Right?', 'haan nahi', 'ok to send', 'see']) assert.equal(onlyNods(speech), false, speech)
+})
+
+test('a long hum is read at once, so it never holds up a call', () => {
+  for (const hum of ['mm. '.repeat(22), 'mmmm '.repeat(22), 'mhm'.repeat(22), 'haan ji, '.repeat(24), 'theek hai '.repeat(24), 'okay '.repeat(2000)]) {
+    const began = performance.now()
+    assert.equal(onlyNods(`${hum}stop`), false)
+    assert.ok(performance.now() - began < 100)
+  }
+})
+
 test('sound survives the trip into a wav file and back', () => {
   assert.deepEqual(pcmIn(wav(Buffer.from([1, 2, 3, 4]), 24_000)), Buffer.from([1, 2, 3, 4]))
   assert.equal(pcmIn(Buffer.alloc(20)).length, 0)
@@ -221,4 +234,14 @@ test('each voice on the Mac speaks as itself, with or without a voice computer, 
   assert.equal(new Set(styles.map(s => JSON.stringify(s))).size, 8)
   assert.ok(styles.every(s => s.host === undefined))
   assert.deepEqual(talkVoice({ voice: 'mac-3', language: 'hi_IN' }), { locale: 'hi_IN', style: 2 })
+})
+
+test('in Hindi, "shall I" is a question and "I will" or "I am" is not', () => {
+  for (const said of ['भेज दूँ।', 'भेजूँ।', 'भेजूं।', 'क्लाइंट को बताऊँ।', 'यह उनसे कहूँ।', 'Bhejun.', 'Main karun.', 'Yes or no.']) assert.equal(asks(said), true, said)
+  for (const said of ['मैं अभी भेज दूँगा।', 'मैं चेक करूँगा।', 'मैं बता दूंगा।', 'काम करूंगी।', 'मैं ठीक हूँ।', 'हूं।', 'पूंजी बढ़ गई है।', 'The run ends at noon.']) assert.equal(asks(said), false, said)
+})
+
+test('a nod counts the way the speech reader writes it down', () => {
+  for (const heard of ['Huh.', 'Haa.', 'ha ha.', 'haa thik Hai.', 'Hum.', 'achchha', 'Acha.', 'sahi Hai.', 'ji', 'Uh-huh, yeah.']) assert.equal(onlyNods(heard), true, heard)
+  for (const heard of ['Huh?', 'nahin', 'ruko.', 'Stop.', 'No.', 'PK.', 'Okay, now check my mail.']) assert.equal(onlyNods(heard), false, heard)
 })

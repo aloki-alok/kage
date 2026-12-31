@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type Spoken, type TalkAct, type TalkEvent } from '../../core/talk.ts'
+import { greeting, newsPrompt, onlyHum, onlyNods, sessionNews, spokenParts, timeLine, type SessionLine, type Spoken, type TalkAct, type TalkEvent } from '../../core/talk.ts'
 import { openTarget, type OpenTarget } from '../../core/talk-open.ts'
 import type { Whose } from '../../core/owner-voice.ts'
 import type { Brain } from './brain.ts'
@@ -141,7 +141,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
   return {
     busy: () => replying ?? current?.done,
     quiet: () => call.quiet, silent: () => call.leaving || call.quiet,
-    unanswered: turns.unanswered,
+    unanswered: turns.unanswered, tellingNotAsking: turns.tellingNotAsking,
     tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
     async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
       call.leaving = false
@@ -166,15 +166,15 @@ export function talkLine(o: Parts, note = unlogged) {
     } catch (e) { note('voice check failed', { why: e instanceof Error ? e.message : String(e) }) }
   }
 
-  async function wordsIn(clip: Buffer, talking: Buffer) {
+  async function wordsIn(clip: Buffer, cut: string, talking: Buffer) {
     const both = Promise.all([o.hear(clip), whoSpoke(talking)]), settled = both.then(() => {}, shownToCaller).then(() => { if (hearing === settled) hearing = undefined })
     hearing = settled
-    const [words, whose] = await both, heard = onlyHum(words) ? '' : words
+    const [words, whose] = await both, heard = onlyHum(words) || (onlyNods(words) && talk.tellingNotAsking(cut)) ? '' : words
     return whose?.mine === false ? { heard: '', stranger: Boolean(heard) } : { heard, stranger: false }
   }
 
   async function owned(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal, talking: Buffer) {
-    const { heard, stranger } = await wordsIn(clip, talking)
+    const { heard, stranger } = await wordsIn(clip, cut, talking)
     if (signal.aborted || over.signal.aborted) return
     tell({ heard })
     if (stranger) tell({ note: 'Ignored another voice' })
