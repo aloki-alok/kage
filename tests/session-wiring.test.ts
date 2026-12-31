@@ -29,7 +29,7 @@ const KINDS: [string, Conversation, Task, Lane][] = [
 async function started() {
   const [meeting, sms] = [await freePort(), await freePort()]
   return wiringHub({
-    harness: { maxSessions: 30, jobModel: 'fable' }, sharedTools: ['mcp__shared__look'], owner: { channel: 'whatsapp' }, sessionKeys: { DEMO_KEY: { host: 'api.example.com' } },
+    harness: { maxSessions: 30, jobModel: 'fable' }, sharedTools: ['mcp__shared__look'], owner: { channel: 'whatsapp' }, fastSearch: true, sessionKeys: { DEMO_KEY: { host: 'api.example.com' } },
     dbRead: { routes: { demo: 'true' } }, kagelets: { dailyUsd: 3, dbRead: { command: 'true', maxRows: 7 } },
     connectors: { call: { command: 'true', people: ['ana'] }, voice: { model: 'haiku' }, meeting: { port: meeting }, sms: { from: '+15550000000', publicUrl: 'https://example.com', accountSid: 'AC0FAKE', port: sms } },
   }, { meetingToken: 'meeting-FAKE', twilioAuthToken: 'twilio-FAKE' }, home => {

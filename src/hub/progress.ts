@@ -1,7 +1,7 @@
 import { log } from '../runtime/log.ts'
 
 const EVERY_MS = 3 * 60_000
-const DOING: Record<string, string> = { Read: 'reading files', Grep: 'searching files', Glob: 'searching files', Edit: 'changing files', Write: 'writing files', Bash: 'running a command', WebSearch: 'searching the web', WebFetch: 'reading a web page', Agent: 'waiting for a helper', Task: 'waiting for a helper' }
+const DOING: Record<string, string> = { Read: 'reading files', Grep: 'searching files', Glob: 'searching files', Edit: 'changing files', Write: 'writing files', Bash: 'running a command', WebSearch: 'searching the web', mcp__kage__web_search: 'searching the web', WebFetch: 'reading a web page', Agent: 'waiting for a helper', Task: 'waiting for a helper' }
 
 type Line = { channel: string; ts: string; text: string; from: number; shownAt: number; edited: boolean; doing: string }
 

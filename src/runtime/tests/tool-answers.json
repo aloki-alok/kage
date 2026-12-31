@@ -105,6 +105,23 @@
     }
   },
   {
+    "tools": ["mcp__kage__web_search"],
+    "answers": {
+      "offered, read only | let through | runs": ["owner", "owner, no Slack", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job"],
+      "offered, read only | refused: {voice call} | runs": ["voice"],
+      "offered, read only | refused: {agent task} | runs": ["agent"],
+      "offered, read only | refused: {guest task} | runs": ["guest"],
+      "not offered | let through | runs": ["dream"],
+      "not offered | refused: {never for a kagelet} | no card: {kagelet cannot approve}": ["kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "kagelet's dream"],
+      "let through": ["pane, owner", "pane, trusted", "pane, teammate", "pane, no sender"],
+      "{voice call}": ["pane, voice"],
+      "{agent task}": ["pane, agent"],
+      "{guest task}": ["pane, guest"],
+      "no post": ["counts as"],
+      "open": ["where Kage carries on, a teammate", "where Kage carries on, the owner"]
+    }
+  },
+  {
     "tools": ["mcp__kage__delete_message"],
     "answers": {
       "offered | let through | runs": ["owner", "owner on a call", "owner's job", "trusted", "teammate", "teammate's job", "kagelet, no grant", "kagelet, named tools", "kagelet, all tools", "kagelet, handed work only", "dream", "kagelet's dream"],

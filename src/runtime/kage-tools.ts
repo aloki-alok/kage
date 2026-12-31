@@ -44,6 +44,7 @@ import { profileTools } from './tools/profile-tools.ts'
 import { thoughtTools } from './tools/thought-tools.ts'
 import { appTools, type AppHand } from './tools/app-tools.ts'
 import { googleTools } from './tools/google-tools.ts'
+import { WEB_SEARCH_FIRST, webSearchTools } from './tools/web-search-tools.ts'
 import type { GoogleApi } from './google-api.ts'
 import type { FactKey, Source } from '../core/owner-profile.ts'
 import type { ScreenRecorder } from './screen.ts'
@@ -155,7 +156,7 @@ type SessionOptions = {
   event?: (kind: EventKind, detail: string) => void; sendJudge?: SendJudge; judge?: Judge; decidePolicy?: string | null
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[]; clock?: Clock }
   meetbot?: { join(link: string): string }
-  google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>
+  google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>; webSearch?: typeof fetch
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
   phone?: { people: () => string[]; ownerJob: (id: string) => boolean; dial: (who: string, reason: string) => Promise<string> }
   sms?: SmsCampaigns
@@ -203,10 +204,10 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...thoughtTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...thoughtTools(c), ...appTools(c), ...googleTools(c), ...webSearchTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
   return {
     tools,
-    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()),
+    instructions: [instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false, o.calm?.on()), ...tools.some(x => x.name === 'web_search') ? [WEB_SEARCH_FIRST] : []].join('\n\n'),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
     onTask: (m: Task) => onTask(t, m), resumed: t.asks.resumed, cardDenied: t.asks.cardDenied,
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),

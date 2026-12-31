@@ -69,6 +69,7 @@ const TOOLS = {
   app_look: { card: true },
   app_do: { card: true },
   db_read: { card: false, sideBySide: true },
+  web_search: { card: false, sideBySide: true },
   phone: { card: false },
   sms_campaign: { card: true },
   meeting_join: { card: false },
