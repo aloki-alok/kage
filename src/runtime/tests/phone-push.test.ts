@@ -308,6 +308,22 @@ test('an old alert that could not go out never replaces a newer one for the same
   assert.deepEqual(s.urgent, ['high'])
 })
 
+test('a card that still waits goes out later, also when a newer question in its chat was answered first', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.cards = [card]
+  s.answers['one'] = 503
+  for (let i = 0; i < 3; i++) await s.later(10)
+  s.hub.waiting = [{ when: 'x', thread: 'mac:1' }]
+  for (let i = 0; i < 3; i++) await s.later(10)
+  s.hub.waiting = []
+  s.answers['one'] = 201
+  s.sent.length = 0
+  for (let i = 0; i < 20; i++) await s.later(20)
+  assert.deepEqual(s.sent, ['one'])
+})
+
 test('an address on the list that is not at a push service is never called', async t => {
   const s = setup(t), file = join(s.dir, 'phone-alerts.json')
   s.push.join('p1', address('one'))
