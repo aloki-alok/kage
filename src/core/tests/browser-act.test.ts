@@ -74,6 +74,8 @@ test('picking an option that cannot be undone asks the owner, and typing the sam
   const pick = (text: string) => ({ action: 'type', ref: 1, text }) as const
   const menu = { ref: 1, role: 'combobox', name: 'Actions', dropdown: true }
   assert.ok(majorAct(pick('Delete account'), menu))
+  for (const gap of ['\n', '\u2028', '\uFEFF', '  ']) assert.ok(majorAct(pick(`Send${gap}money`), menu), JSON.stringify(gap))
+  assert.ok(majorAct(pick('Notes'), { ...menu, name: 'Delete project' }))
   assert.equal(majorAct(pick('Rename'), menu), undefined)
   assert.equal(majorAct(pick('Delete account'), { ref: 1, role: 'combobox', name: 'Search' }), undefined)
 })
