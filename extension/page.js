@@ -87,7 +87,7 @@ globalThis.__kage ??= (() => {
   const secret = el => el.type === 'password' || SECRET_AUTOCOMPLETE.test(el.getAttribute('autocomplete') ?? '') || SECRET_NAME.test(`${el.name ?? ''} ${el.id ?? ''}`)
   const value = (el, r) => {
     if (secret(el) || (('value' in el) && (styledOne(el) || covered(el)))) return el.value ? '(filled)' : ''
-    if (el.tagName === 'SELECT') return el.selectedOptions[0]?.text ?? ''
+    if (el.tagName === 'SELECT') return el.selectedOptions[0]?.label ?? ''
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'checked' : 'not checked'
     if ('value' in el && r !== 'button' && r !== 'link') return String(el.value)
     if (el.isContentEditable) return clean(el.innerText).slice(0, 500)
@@ -98,6 +98,7 @@ globalThis.__kage ??= (() => {
     const d = { ref: refFor(el), role: r, name: name(el) }
     const v = value(el, r)
     if (v !== undefined) d.value = v
+    if (el.tagName === 'SELECT') d.dropdown = true
     if (el.tagName === 'A' && el.href) { try { d.to = new URL(el.href).hostname } catch { /* not a web address */ } }
     return d
   }
@@ -143,11 +144,12 @@ globalThis.__kage ??= (() => {
     pick(ref, wanted) {
       const el = find(ref)
       if (el?.tagName !== 'SELECT') return { refused: 'that dropdown is no longer on the page: take a new snapshot' }
+      if (el.matches(':disabled')) return { refused: 'that dropdown is turned off on the page' }
       const open = [...el.options].filter(o => !o.disabled && !o.parentElement.disabled)
       const text = clean(wanted)
-      const option = open.find(o => clean(o.text) === text) ?? open.find(o => o.value === wanted)
-      if (!option) return { refused: `the dropdown has no option "${text}": pick one of ${open.map(o => `"${clean(o.text)}"`).join(', ').slice(0, 1000)}` }
-      option.selected = true
+      const option = open.find(o => clean(o.label) === text)
+      if (!option) return { refused: `the dropdown has no option "${text}": pick one of ${open.map(o => `"${clean(o.label)}"`).join(', ').slice(0, 1000)}` }
+      el.selectedIndex = option.index
       el.dispatchEvent(new Event('input', { bubbles: true }))
       el.dispatchEvent(new Event('change', { bubbles: true }))
       return { url: location.href }

@@ -1,6 +1,6 @@
 import { blockedSite } from './browser.ts'
 
-export type Element = { ref: number; role: string; name: string; value?: string; to?: string }
+export type Element = { ref: number; role: string; name: string; value?: string; to?: string; dropdown?: boolean }
 export type Snapshot = { title: string; url: string; elements: Element[] }
 
 const MAX_ELEMENTS = 300
@@ -86,6 +86,7 @@ export const secretName = (label: string) => SECRET.test(label) && !MESSAGE.test
 export const plainName = (s: string) => s.normalize('NFKC').replace(/[\p{Cf}\p{Zl}\p{Zp}\uFE0F\u034F]/gu, '').replace(/\p{Zs}/gu, ' ').trim()
 export const cannotUndoLabel = (label: string) => { const l = plainName(label); return cannotUndo(l) || lookAlike(l) }
 export function majorAct(a: Act, el?: Element, ctx: { typed?: string[] } = {}): string | undefined {
+  if (a.action === 'type' && el?.dropdown) return cannotUndoLabel(a.text) ? `it picks "${plainName(a.text)}" in "${plainName(el.name)}"` : undefined
   if (a.action !== 'click' && !(a.action === 'press' && a.key === 'Enter')) return undefined
   const label = plainName(el?.name ?? '')
   const typed = ctx.typed ?? []
