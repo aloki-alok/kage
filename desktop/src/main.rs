@@ -21,7 +21,6 @@ fn main() {
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
-            let (page, own) = (app.handle().clone(), kage.clone());
             app.manage(kage.clone());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kage")
@@ -32,10 +31,11 @@ fn main() {
                 .disable_drag_drop_handler()
                 .traffic_light_position(LogicalPosition::new(18.0, 28.0))
                 .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
-                .on_new_window(move |url, _| {
-                    open_outside(&page, &url, &own);
+                .on_new_window(|url, _| {
+                    open_in_browser(&url);
                     NewWindowResponse::Deny
                 })
+                .initialization_script(files::SAVE_CHAT_FILES)
                 .on_download(files::save_and_show())
                 .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .on_page_load(move |window, load| {
@@ -58,13 +58,6 @@ fn is_open(kage: &KageOrigin) -> bool {
 fn hide_on_close(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         if is_open(&window.state::<KageOrigin>()) && window.app_handle().hide().is_ok() { api.prevent_close(); }
-    }
-}
-
-fn open_outside(app: &AppHandle, url: &Url, kage: &KageOrigin) {
-    match app.get_webview_window("main") {
-        Some(window) if stays_in_kage(url, kage) && files::is_chat_file(url) => files::save(&window, url),
-        _ => { open_in_browser(url); }
     }
 }
 

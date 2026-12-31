@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use tauri::webview::DownloadEvent;
-use tauri::{Url, Webview, WebviewWindow};
+use tauri::{Url, Webview};
+
+pub const SAVE_CHAT_FILES: &str = include_str!("chat-files.js");
 
 #[derive(Default)]
 struct Saving(Mutex<HashMap<Url, PathBuf>>);
@@ -36,37 +38,12 @@ fn show_in_finder(file: &Path) {
     let _ = Command::new("/usr/bin/open").arg("-R").arg(file).spawn();
 }
 
-pub fn is_chat_file(url: &Url) -> bool {
-    url.path() == "/api/file"
-}
-
-fn name_of(url: &Url) -> String {
-    let file = url.query_pairs().find(|(key, _)| key == "ref").map(|(_, file)| file.into_owned()).unwrap_or_default();
-    file.rsplit('/').next().unwrap_or_default().to_owned()
-}
-
-fn save_script(url: &Url) -> String {
-    let (href, name) = (crate::quoted(url.as_str()), crate::quoted(&name_of(url)));
-    format!("fetch({href}).then(answer => {{ void answer.body?.cancel(); if (answer.ok) Object.assign(document.createElement('a'), {{ href: {href}, download: {name} }}).click() }})")
-}
-
-pub fn save(window: &WebviewWindow, url: &Url) {
-    let _ = window.eval(save_script(url));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn url(text: &str) -> Url {
         Url::parse(text).unwrap()
-    }
-
-    #[test]
-    fn only_a_file_from_a_chat_is_saved_and_a_link_is_not() {
-        assert!(is_chat_file(&url("http://127.0.0.1:8798/api/file?ref=a1")));
-        assert!(!is_chat_file(&url("http://127.0.0.1:8798/chat/dm")));
-        assert!(!is_chat_file(&url("http://127.0.0.1:8798/api/files")));
     }
 
     #[test]
@@ -78,36 +55,5 @@ mod tests {
         assert_eq!(saving.ended(&one).as_deref(), Some(Path::new("/d/one.pdf")));
         assert_eq!(saving.ended(&two).as_deref(), Some(Path::new("/d/two.pdf")));
         assert_eq!(saving.ended(&one), None);
-    }
-
-    #[test]
-    fn a_saved_file_keeps_its_own_name() {
-        let script = |text| save_script(&url(text));
-        assert!(script("http://127.0.0.1:8798/api/file?ref=mac-1%2Freport%20final.pdf").contains("download: \"report final.pdf\""));
-        assert!(script("http://127.0.0.1:8798/api/file?ref=a%2F%22b'%5C.html").contains("download: \"\\\"b'\\\\.html\""));
-        assert!(script("http://127.0.0.1:8798/api/file").contains("download: \"\""));
-    }
-
-    fn clicks_when_kage_answers(status: u16) -> String {
-        let page = format!(
-            "globalThis.document = {{ createElement: () => ({{ click() {{ console.log('saved', this.download) }} }}) }}; globalThis.fetch = async () => new Response('x', {{ status: {status} }}); {}",
-            save_script(&url("http://127.0.0.1:8798/api/file?ref=mac-1%2Freport.pdf"))
-        );
-        let ran = Command::new("node").args(["-e", &page]).output().unwrap();
-        assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
-        String::from_utf8(ran.stdout).unwrap()
-    }
-
-    #[test]
-    fn a_refusal_is_never_saved_under_the_name_of_the_file() {
-        assert_eq!(clicks_when_kage_answers(200), "saved report.pdf\n");
-        assert_eq!(clicks_when_kage_answers(404), "");
-        assert_eq!(clicks_when_kage_answers(413), "");
-    }
-
-    #[test]
-    fn a_file_address_goes_into_the_page_as_one_string() {
-        let script = save_script(&url("http://127.0.0.1:8798/api/file?ref=a%22b'c"));
-        assert!(script.contains("href: \"http://127.0.0.1:8798/api/file?ref=a%22b%27c\""));
     }
 }
