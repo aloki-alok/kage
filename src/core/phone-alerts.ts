@@ -5,7 +5,7 @@ export type Look = { threads: Thread[]; waiting: { when: string; thread: string 
 export type PhoneAlert = { title: string; body: string; open: string; loud: boolean; ask?: string }
 type Ask = { since: number; seen: number; told: boolean }
 type Work = { since: number; replyAt: number }
-export type Watched = { at: number; asks: Map<string, Ask>; work: Map<string, Work> }
+export type Watched = { at: number; asks: Map<string, Ask>; work: Map<string, Work>; failures: Map<string, number> }
 
 const ANSWERED_AT_THE_COMPUTER_MS = 20_000
 const LONG_WORK_MS = 30_000
@@ -32,18 +32,17 @@ function openAsks({ waiting, cards }: Look) {
   ]
 }
 
-function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert[] {
+function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert | undefined {
   const open = chatOf(thread.key)
-  if (!work || ON_ITS_WAY.has(thread.state)) return []
-  if (thread.failed) return [{ ...ALERT_SAYS.failed, open }]
-  if (thread.state === 'closed') return []
+  if (!work || ON_ITS_WAY.has(thread.state)) return undefined
+  if (thread.failed) return { ...ALERT_SAYS.failed, open }
+  if (thread.state === 'closed') return undefined
   const said = (thread.replyAt ?? 0) > work.replyAt, long = now - work.since >= LONG_WORK_MS
-  return said && long && inTheApp(thread) ? [{ ...ALERT_SAYS.finished, open }] : []
+  return said && long && inTheApp(thread) ? { ...ALERT_SAYS.finished, open } : undefined
 }
 
 function stillOn(work: Work | undefined, thread: Thread, now: number): Work | undefined {
   if (BUSY.has(thread.state)) return work ?? { since: now, replyAt: thread.replyAt ?? 0 }
-  if (thread.failed && thread.state === 'watching') return undefined
   return work && COMES_BACK.has(thread.state) ? { ...work, replyAt: thread.replyAt ?? work.replyAt } : undefined
 }
 
@@ -53,17 +52,21 @@ export function phoneAlerts(before: Watched | undefined, look: Look, now: number
   const muted = new Set(look.threads.filter(t => t.muted).map(t => t.key))
   const heard = (open: string) => !muted.has(open)
   const asks = new Map(before ? [...before.asks].filter(([, ask]) => before.at - ask.seen < OLD_NEWS_MS) : []), send: PhoneAlert[] = []
-  const working = before && now - before.at < OLD_NEWS_MS ? before.work : new Map<string, Work>(), work: Watched['work'] = new Map()
-  for (const { id, open, says } of openAsks(look)) {
+  const working = before && now - before.at < OLD_NEWS_MS ? before.work : new Map<string, Work>(), work: Watched['work'] = new Map(), failures: Watched['failures'] = new Map()
+  const open = openAsks(look), waitsForYou = new Set(open.map(ask => ask.open))
+  for (const { id, open: chat, says } of open) {
     const known = asks.get(id) ?? { since: now, told: !before }
     const due = !known.told && now - known.since >= ANSWERED_AT_THE_COMPUTER_MS
-    if (due && heard(open)) send.push({ ...says, open, ask: id })
+    if (due && heard(chat)) send.push({ ...says, open: chat, ask: id })
     asks.set(id, { since: known.since, seen: now, told: known.told || due })
   }
-  for (const t of look.threads) {
-    const known = working.get(t.key), on = stillOn(known, t, now)
+  for (const thread of look.threads) {
+    const t = waitsForYou.has(chatOf(thread.key)) && !BUSY.has(thread.state) ? { ...thread, state: 'asking' } : thread
+    const known = working.get(t.key), on = stillOn(known, t, now), words = t.replyAt ?? 0
+    const again = t.failed === true && before?.failures.get(t.key) === words, alert = again ? undefined : ended(known, t, now)
     if (on) work.set(t.key, on)
-    send.push(...ended(known, t, now).filter(a => heard(a.open)))
+    if (again || (t.failed && alert)) failures.set(t.key, words)
+    if (alert && heard(alert.open)) send.push(alert)
   }
-  return { next: { at: now, asks, work }, send }
+  return { next: { at: now, asks, work, failures }, send }
 }
