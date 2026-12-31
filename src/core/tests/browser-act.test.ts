@@ -70,6 +70,16 @@ test('only a step that cannot be undone asks the owner: money, deleting, access,
   assert.ok(majorAct({ action: 'press', key: 'Enter' }, { ref: 1, role: 'textbox', name: 'Type DELETE to confirm' }))
 })
 
+test('picking an option that cannot be undone asks the owner, and typing the same word in a text field does not', () => {
+  const pick = (text: string) => ({ action: 'type', ref: 1, text }) as const
+  const menu = { ref: 1, role: 'combobox', name: 'Actions', dropdown: true }
+  assert.ok(majorAct(pick('Delete account'), menu))
+  for (const gap of ['\n', '\u2028', '\uFEFF', '  ']) assert.ok(majorAct(pick(`Send${gap}money`), menu), JSON.stringify(gap))
+  assert.ok(majorAct(pick('Notes'), { ...menu, name: 'Delete project' }))
+  assert.equal(majorAct(pick('Rename'), menu), undefined)
+  assert.equal(majorAct(pick('Delete account'), { ref: 1, role: 'combobox', name: 'Search' }), undefined)
+})
+
 test('going to another site, or a click after typing, runs with no card unless the step itself cannot be undone (#424)', () => {
   const click = { action: 'click', ref: 1 } as const
   const el = (name: string) => ({ ref: 1, role: 'button', name })

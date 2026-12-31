@@ -20,7 +20,7 @@ async def main():
     shutil.copytree(ROOT / 'extension', EXT, ignore=shutil.ignore_patterns('tests'))
     env_file = home / '.config' / 'kage' / 'env'
     env_file.write_text(f'KAGE_NAME=kage\nKAGE_BROWSER_PORT={hub_port}\n')
-    env = {**os.environ, 'HOME': str(home)}
+    env = {**os.environ, 'HOME': str(home), 'KAGE_ENV': str(env_file)}
     env.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(Path(os.environ['HOME']) / '.cache' / 'ms-playwright'))
     stubs = home / 'bin'
     stubs.mkdir()

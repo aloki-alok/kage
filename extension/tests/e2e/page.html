@@ -7,6 +7,7 @@
 </style>
 <p id="out">nothing</p><p id="sub"></p>
 <label>Name <input id="name"></label>
+<label for="role">Role</label> <select id="role" onchange="out.textContent = 'role ' + this.value + ', name ' + document.getElementById('name').value"><option value="">Pick one</option><option value="m">Maintainer</option><option value="o">Owner</option><option value="x" disabled>Closed</option></select>
 <label>Secret <input type="password" value="hunter2"></label>
 <button onclick="out.textContent = 'Hello ' + document.getElementById('name').value + (event.isTrusted ? ' (trusted)' : ' (synthetic)')">Say hello</button>
 <button onclick="const m = document.querySelector('kage-mark'); out.textContent = m && getComputedStyle(m).display !== 'none' ? 'kage mark: shown, ' + getComputedStyle(m).pointerEvents : 'kage mark: none'">Check mark</button>
