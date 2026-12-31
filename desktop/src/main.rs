@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+mod files;
 mod notifications;
 mod signin;
 use signin::signed_in_url;
@@ -19,6 +21,7 @@ fn main() {
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
+            app.manage(kage.clone());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kage")
                 .inner_size(1240.0, 820.0)
@@ -32,6 +35,9 @@ fn main() {
                     open_in_browser(&url);
                     NewWindowResponse::Deny
                 })
+                .initialization_script(files::SAVE_CHAT_FILES)
+                .on_download(files::save_and_show())
+                .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .on_page_load(move |window, load| {
                     if load.event() == PageLoadEvent::Finished && is_starting_page(load.url()) {
                         open_signed_in(window, resources.clone(), kage.clone(), load.url().fragment() == Some(USE_THIS_APP));
@@ -40,8 +46,19 @@ fn main() {
                 .build()?;
             Ok(())
         })
+        .on_window_event(hide_on_close)
         .run(tauri::generate_context!())
         .expect("Kage could not open its window");
+}
+
+fn is_open(kage: &KageOrigin) -> bool {
+    kage.lock().is_ok_and(|origin| origin.is_some())
+}
+
+fn hide_on_close(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        if is_open(&window.state::<KageOrigin>()) && window.app_handle().hide().is_ok() { api.prevent_close(); }
+    }
 }
 
 #[tauri::command]
@@ -80,6 +97,7 @@ fn notification_chat(opened: Option<String>) -> Option<String> {
 fn focus_chat(app: &AppHandle, key: &str) {
     if let Ok(mut pending) = PENDING.lock() { *pending = Some(key.to_owned()); }
     if let Some(window) = app.get_webview_window("main") {
+        let _ = app.show();
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -173,6 +191,12 @@ mod tests {
         assert!(!stays_in_kage(&url("https://127.0.0.1:8798/"), &kage));
         assert!(!stays_in_kage(&url("http://localhost:8798/"), &kage));
         assert!(!stays_in_kage(&url("https://example.com/"), &kage));
+    }
+
+    #[test]
+    fn closing_the_window_quits_until_kage_is_signed_in() {
+        assert!(!is_open(&KageOrigin::default()));
+        assert!(is_open(&signed_in_at("http://127.0.0.1:8798")));
     }
 
     fn make_checkout(root: PathBuf, usable: bool) -> PathBuf {
