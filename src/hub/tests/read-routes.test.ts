@@ -15,5 +15,6 @@ test('a session gets the fast web search only when the owner turned it on, and a
     assert.deepEqual(webSearchFor(key, { fastSearch: false } as never), {}, key)
     assert.ok('webSearch' in webSearchFor(key, { fastSearch: true } as never), key)
   }
+  assert.equal((webSearchFor('C0TEST1:1.1', { fastSearch: true } as never) as { webSearch: unknown }).webSearch, (webSearchFor('mac:m1', { fastSearch: true } as never) as { webSearch: unknown }).webSearch, 'every session shares one search, so one failure spares them all')
   assert.deepEqual(webSearchFor('voice:1', { fastSearch: true } as never), {})
 })

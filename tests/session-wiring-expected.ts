@@ -14,7 +14,7 @@ const given = {
   onAck: 'fn',
   onChange: 'fn',
   waSelf: 'fn',
-  webSearch: 'fn',
+  webSearch: ['fetch', 'rests'],
   profile: ['block', 'defer', 'flush', 'forget', 'get', 'park', 'prefill', 'set', 'spoke'],
   title: 'Kage',
   owner: 'fn',
