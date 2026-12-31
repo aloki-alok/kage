@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { checkBehindTheOwner } from './behind.ts'
 import { connectBrowser } from '../../../src/connectors/browser.ts'
 import { elementsResult, type Snapshot } from '../../../src/core/browser-act.ts'
 import type { Page, Tab } from '../../../src/core/browser.ts'
@@ -63,14 +64,16 @@ check('a crop of the control comes back as a PNG', crop.png.startsWith('data:ima
 const opened = await b.call('open', { url: t.url }) as { tabId: number }
 const after = await b.call('tabs', {}) as Tab[]
 const mine = after.find(x => x.id === opened.tabId)!
-check("a tab Kage opens is in front in the owner's window, in the Kage group",
-  mine.active && mine.windowId === t.windowId, JSON.stringify(after.map(x => [x.id, x.windowId, x.active])))
+check("a tab Kage opens is behind the owner's tab, in the owner's window",
+  !mine.active && after.find(x => x.id === t.id)!.active && mine.windowId === t.windowId, JSON.stringify(after.map(x => [x.id, x.windowId, x.active])))
 await new Promise(r => setTimeout(r, 1500))
 const snap2 = await b.call('snapshot', { tabId: opened.tabId }) as Snapshot
 const sent2 = snap2.elements.find(e => e.name === 'Send')!
 check('a tab Kage opened can be acted in at once', ((await b.call('crop', { tabId: opened.tabId, ref: sent2.ref })) as { png: string }).png.startsWith('data:image/png'))
 const again = await b.call('open', { url: t.url }) as { tabId: number }
 check("Kage's next tab opens in the same window", (await b.call('tabs', {}) as Tab[]).find(x => x.id === again.tabId)!.windowId === mine.windowId)
+
+await checkBehindTheOwner({ call: b.call, check, base: new URL('.', t.url).href, owners: t.id })
 
 const frozen = await b.call('open', { url: t.url.replace('page.html', 'freeze.html') }) as { tabId: number }
 await new Promise(r => setTimeout(r, 1000))

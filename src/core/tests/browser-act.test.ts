@@ -129,3 +129,28 @@ test("a click that shuts someone out, weakens a login, breaks a key or makes som
   for (const n of ['Disable notifications', 'Turn off dark mode', 'Block quote', 'Code block', 'Archive', 'Send', 'Publish', 'Unsubscribe', 'Sign out', 'Log out', 'Public', 'Make a copy', 'Key', 'API keys', 'Keyboard', 'Rotate image', 'Rotate', 'Bank account', 'Suspended users', 'Blocked accounts', 'User', 'Disconnect', 'Confirm', 'Roll back view', 'Enable two-factor authentication', 'Make public profile preview', 'Make a copy of public template', 'Make room for public transport', 'Disable key repeat', 'Disable keyboard shortcuts', 'Disable user tracking', 'Block account settings', 'Rotate key frames', 'Unpublish date', 'Log out all tabs', 'Archive this project', 'Publish to web settings', 'Block @mentions', 'Block user settings', 'Disable user notifications'])
     assert.equal(majorAct(click, el(n)), undefined, n)
 })
+
+test('a menu name or a view setting that only shares a word with a one-way step asks nothing, and the step itself still asks', () => {
+  const click = { action: 'click', ref: 1 } as const
+  const el = (name: string) => ({ ref: 1, role: 'button', name })
+  for (const n of ['Remove filter', 'Remove all filters', 'Reset filters', 'Reset zoom', 'Reset view', 'Payment history', 'Payment methods', 'Purchase history', 'Refund policy', 'Transfer history', 'Deleted items', 'Recently deleted', 'Show deleted files', 'Merge requests', 'Merged', 'Subscribers', 'Upgrade options', 'Checkout settings'])
+    assert.equal(majorAct(click, el(n)), undefined, n)
+  for (const n of ['Remove', 'Remove filter and data', 'Remove user', 'Reset', 'Reset password', 'Payment', 'Pay', 'Purchase', 'Refund', 'Transfer', 'Transfer ownership', 'Delete items', 'Empty deleted items', 'Merge', 'Merge request', 'Subscribe', 'Upgrade', 'Checkout', 'Remove all highlights', 'Reset layout', 'Remove filter (labelled "Delete account")', 'Payment history (styled text: check the picture)', 'R\u0435set view'])
+    assert.ok(majorAct(click, el(n)), n)
+  assert.ok(majorAct(click, el('Payment history'), { typed: ['Repository to delete = kage'] }))
+})
+
+test('accepting any question a page asks needs the owner, however vague it is, and dismissing it never does', () => {
+  const enter = { action: 'press', key: 'Enter' } as const, box = (name: string) => ({ ref: 0, role: 'dialog', name })
+  for (const n of ['Are you sure?', 'Clear all data?', 'Email all 500 customers now?', 'a confirm box']) {
+    assert.ok(majorAct(enter, box(n)), n)
+    assert.equal(majorAct({ action: 'press', key: 'Escape' }, box(n)), undefined, n)
+  }
+})
+
+test('a plain notice from the page is closed with no card, and a page control that calls itself a notice is judged as before', () => {
+  const enter = { action: 'press', key: 'Enter' } as const
+  assert.equal(majorAct(enter, { ref: 0, role: 'notice', name: 'Your file was deleted' }), undefined)
+  assert.ok(majorAct(enter, { ref: 4, role: 'notice', name: 'Delete account' }))
+  assert.ok(majorAct({ action: 'click', ref: 4 }, { ref: 4, role: 'notice', name: 'Delete account' }))
+})

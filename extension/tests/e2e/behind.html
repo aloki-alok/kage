@@ -1,0 +1,18 @@
+<!doctype html>
+<title>Behind the owner</title>
+<style>button { display: block; margin: 8px; height: 30px } #late { min-height: 20px } #wall { position: fixed; right: 0; top: 0; width: 220px; height: 60px; background: #fff }</style>
+<p id="out">nothing</p>
+<button onclick="requestAnimationFrame(() => { const b = document.createElement('button'); b.textContent = 'Next step'; document.body.append(b) })">Draw next</button>
+<button onclick="out.textContent = 'said ' + confirm('Really go?')">Ask first</button>
+<button onclick="out.textContent = 'plain'">Plain</button>
+<a target="_blank" href="page.html?child">Child</a>
+<button onclick="window.open('page.html?script')">Script tab</button>
+<div style="position:relative;display:inline-block"><button onclick="out.textContent = 'faded'">Fading</button><div id="fade" style="position:absolute;inset:0"></div></div>
+<button style="position:fixed;right:5px;top:5px">Under wall</button>
+<div id="wall" role="dialog" aria-label="Cookie wall"></div>
+<div id="late"></div>
+<script>
+  new IntersectionObserver(([seen]) => { if (seen.isIntersecting && !late.firstChild) { const b = document.createElement('button'); b.textContent = 'Lazy'; late.append(b) } }).observe(late)
+  if (location.search === '?leave') addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = 'x' })
+  if (location.search === '?fade') setTimeout(() => fade.remove(), 1000)
+</script>

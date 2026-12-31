@@ -14,7 +14,7 @@ const list: Snapshot = { title: 'Rows', url: 'https://rows.example.com/', elemen
 const opened: Snapshot = { ...list, elements: [...rows, { ref: 13, role: 'button', name: 'Close row' }] }
 const ticked: Snapshot = { ...list, elements: [...rows, { ref: 14, role: 'button', name: '2 new' }] }
 
-function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?: number; label?: string; movesOnCard?: true } = {}) {
+function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?: number; label?: string; movesOnCard?: true; clickOpens?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-browser-answer-')), turn: Task[] = []
   let acted = false, looksAfter = 0, carded = false
   const ops: string[] = []
@@ -25,7 +25,7 @@ function setup(o: { after?: Snapshot; unreadableAfter?: boolean; changesAtLook?:
       if (op === 'describe') return { url: list.url, el: { ...rows[1], ...o.label && { name: o.label } } }
       if (op === 'snapshot') { if (acted && o.unreadableAfter) throw new Error('the tab is gone'); return acted && ++looksAfter >= (o.changesAtLook ?? 0) ? o.after ?? opened : carded && o.movesOnCard ? ticked : list }
       acted = true
-      return op === 'open' ? { tabId: 9 } : {}
+      return op === 'open' ? { tabId: 9 } : op === 'click' && o.clickOpens ? { tabId: o.clickOpens } : {}
     },
   }
   const t = sessionTools({
@@ -52,6 +52,20 @@ describe('the answer to a browser step', () => {
 
   test('with no snapshot first, it lists the page', async () => {
     assert.match((await setup()('browser_click', { target: 2 })).text, /^\[5\] button "Open row 5"$/m)
+  })
+
+  test('a click that opened another tab answers with that tab', async () => {
+    const run = setup({ clickOpens: 12 })
+    const { text } = await run('browser_click', { target: 2 })
+    assert.match(text, /^done: opened as tab 12\./)
+    assert.equal(run.ops.at(-1), 'snapshot 12')
+  })
+
+  test('a tab Kage opened can be closed, and closing needs its number', async () => {
+    const run = setup()
+    assert.equal((await run('browser_tabs', { action: 'close' })).text, 'closed tab 3.')
+    assert.deepEqual(run.ops, ['close'])
+    assert.equal((await run('browser_tabs', { action: 'close', tab: undefined })).isError, true)
   })
 
   test('it waits for a change that comes a second later', async () => {

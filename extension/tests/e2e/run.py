@@ -35,14 +35,12 @@ async def main():
     try:
         async with async_playwright() as p:
             os.environ['HOME'] = str(home)
-            ctx = await p.chromium.launch_persistent_context(str(profile), channel='chromium', headless=True,
-                args=[f'--disable-extensions-except={EXT}', f'--load-extension={EXT}'])
-            page = await ctx.new_page()
-            await page.goto(f'http://127.0.0.1:{page_port}/page.html')
-            await page.bring_to_front()
+            chrome = subprocess.Popen([p.chromium.executable_path, '--headless=new', f'--user-data-dir={profile}', '--no-first-run', '--use-mock-keychain', '--password-store=basic',
+                '--window-size=1280,900', f'--disable-extensions-except={EXT}', f'--load-extension={EXT}', f'http://127.0.0.1:{page_port}/page.html'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             while check.poll() is None:
                 await asyncio.sleep(0.5)
-            await ctx.close()
+            chrome.terminate()
+            chrome.wait(10)
     finally:
         site.terminate()
         if check.poll() is None: check.terminate()

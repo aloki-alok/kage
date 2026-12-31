@@ -1,4 +1,6 @@
 
+import { answerBox, boxOn, childOf, drive, hold, keep, logged, mine, picture, whenTabOpensAnother } from './hold.js'
+
 const MAX_TEXT = 300_000
 
 const ops = {
@@ -6,6 +8,8 @@ const ops = {
     return (await chrome.tabs.query({})).map(t => ({ id: t.id, windowId: t.windowId, active: t.active, title: t.title ?? '', url: t.url ?? '' }))
   },
   async read({ tabId }) {
+    await holdMine(tabId)
+    if (boxOn(tabId)) throw new Error('a dialog is open on the page: take a snapshot to see it')
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: Number(tabId) },
       func: () => ({ title: document.title, url: location.href, text: document.body ? document.body.innerText : '' }),
@@ -14,74 +18,99 @@ const ops = {
     if (!p) throw new Error('the page returned nothing')
     return { ...p, text: p.text.slice(0, MAX_TEXT) }
   },
-  async screenshot({ tabId }) {
-    const t = await chrome.tabs.get(Number(tabId))
-    if (!t.active) throw new Error('that tab is not the front tab of its window, so it cannot be captured without switching to it')
-    const png = await chrome.tabs.captureVisibleTab(t.windowId, { format: 'png' })
-    const [shown] = await chrome.tabs.query({ active: true, windowId: t.windowId })
-    if (shown?.id !== t.id) throw new Error('the owner switched tabs during the capture, so it was thrown away')
-    return { url: shown.url ?? '', png }
-  },
+  async screenshot({ tabId }) { return picture(tabId) },
   async snapshot({ tabId }) {
-    return ready(await inPage(tabId, 'snapshot'))
+    await holdMine(tabId)
+    const box = boxOn(tabId), page = box ? await chrome.tabs.get(Number(tabId)) : undefined
+    return box ? { title: page.title ?? '', url: page.url ?? '', elements: [await boxElement(tabId, box)] } : ready(await inPage(tabId, 'snapshot'))
   },
   async describe({ tabId, ref }) {
+    const box = boxOn(tabId)
+    if (box) return { url: (await chrome.tabs.get(Number(tabId))).url ?? '', focused: await boxElement(tabId, box) }
     return ready(await inPage(tabId, 'describe', [ref]))
   },
   async click({ tabId, ref, expect }, gone) {
     void driving()
-    const at = ready(await inPage(tabId, 'prepare', [ref, false, expect]))
-    tooLate(gone)
+    const at = await aimed(tabId, [ref, false, expect], gone)
     const base = { x: at.x, y: at.y, button: 'left', clickCount: 1 }
-    await cdp(tabId, [['Input.dispatchMouseEvent', { ...base, type: 'mousePressed' }], ['Input.dispatchMouseEvent', { ...base, type: 'mouseReleased' }]])
-    return { url: at.url }
+    await drive(tabId, [['Input.dispatchMouseEvent', { ...base, type: 'mousePressed' }], ['Input.dispatchMouseEvent', { ...base, type: 'mouseReleased' }]])
+    await sleep(CHILD_MS)
+    const child = childOf(tabId)
+    return { url: at.url, ...child && { tabId: child } }
   },
   async type({ tabId, ref, text, expect }, gone) {
     void driving()
-    const at = ready(await inPage(tabId, 'prepare', [ref, true, expect]))
-    tooLate(gone)
+    const at = await aimed(tabId, [ref, true, expect], gone)
     if (at.dropdown) return { url: ready(await inPage(tabId, 'pick', [ref, String(text)])).url }
-    await cdp(tabId, [['Input.insertText', { text: String(text) }]])
+    await drive(tabId, [['Input.insertText', { text: String(text) }]])
     return { url: at.url }
   },
   async press({ tabId, key, expect }, gone) {
     void driving()
     const code = KEYCODES[key]
     if (!code) throw new Error(`unknown key ${key}`)
+    const box = boxOn(tabId)
+    if (box) return pressInBox(tabId, key, expect, box)
+    await hold(tabId)
     const at = ready(await inPage(tabId, 'keyTarget', [expect]))
     tooLate(gone)
     const k = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, ...(key === 'Enter' && { text: '\r' }) }
-    await cdp(tabId, [['Input.dispatchKeyEvent', { ...k, type: 'keyDown' }], ['Input.dispatchKeyEvent', { ...k, type: 'keyUp' }]])
+    await drive(tabId, [['Input.dispatchKeyEvent', { ...k, type: 'keyDown' }], ['Input.dispatchKeyEvent', { ...k, type: 'keyUp' }]])
     return { url: at.url }
   },
   async crop({ tabId, ref }) {
-    const t = await chrome.tabs.get(Number(tabId))
-    if (!t.active) throw new Error('that tab is not the front tab of its window')
-    const b = ready(await inPage(tabId, 'box', [ref]))
-    const shot = await (await fetch(await chrome.tabs.captureVisibleTab(t.windowId, { format: 'png' }))).blob()
-    const img = await createImageBitmap(shot)
-    const pad = 12, k = b.dpr || 1
-    const sx = Math.max(0, (b.x - pad) * k), sy = Math.max(0, (b.y - pad) * k)
-    const sw = Math.min(img.width - sx, (b.w + 2 * pad) * k), sh = Math.min(img.height - sy, (b.h + 2 * pad) * k)
-    if (sw < 1 || sh < 1) throw new Error('the control is outside the visible part of the tab')
-    const canvas = new OffscreenCanvas(sw, sh)
-    canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
-    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
-    let bin = ''
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-    return { url: b.url, png: `data:image/png;base64,${btoa(bin)}` }
+    await hold(tabId)
+    const b = ready(await inPage(tabId, 'box', [ref])), pad = 12
+    return picture(tabId, { x: Math.max(0, b.x - pad), y: Math.max(0, b.y - pad), width: b.w + 2 * pad, height: b.h + 2 * pad })
   },
   async version() { return chrome.runtime.getManifest().version },
   async navigate({ tabId, url }) {
+    if (!(await mine()).includes(Number(tabId))) return ops.open({ url })
+    await hold(tabId)
     await chrome.tabs.update(Number(tabId), { url })
     return { url }
   },
   async open({ url }) {
-    const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] })
-    const tab = await chrome.tabs.create({ url, windowId: w.id, active: true })
-    await intoKageGroup(tab)
+    const w = await logged('no window is open', chrome.windows.getLastFocused({ windowTypes: ['normal'] }))
+    const tab = w ? await chrome.tabs.create({ url, windowId: w.id, active: false }) : (await chrome.windows.create({ url, focused: false })).tabs[0]
+    await adopt(tab)
     return { tabId: tab.id, url }
   },
+  async close({ tabId }) {
+    if (!(await mine()).includes(Number(tabId))) throw new Error('Kage did not open that tab, so it stays open')
+    await chrome.tabs.remove(Number(tabId))
+    return {}
+  },
+}
+
+const CHILD_MS = 150, COVER_TRIES = 5, COVER_WAIT_MS = 200
+async function boxElement(tabId, { kind, message }) {
+  const leaves = kind === 'beforeunload', harmless = kind === 'alert' || (leaves && (await mine()).includes(Number(tabId)))
+  return { ref: 0, role: harmless ? 'notice' : 'dialog', name: message || (leaves ? 'Leave this page? What is not saved is lost' : `a ${kind} box with no text`) }
+}
+async function pressInBox(tabId, key, expect, box) {
+  if (key !== 'Enter' && key !== 'Escape') throw new Error('a dialog is open on the page: press Enter to accept it or Escape to dismiss it')
+  const now = await boxElement(tabId, box)
+  if (expect && (expect.ref !== now.ref || expect.name !== now.name || expect.role !== now.role)) throw new Error('another dialog opened since the last look')
+  await answerBox(tabId, key === 'Enter', box)
+  return {}
+}
+async function adopt(tab) {
+  await keep(tab.id)
+  await intoKageGroup(tab)
+  await logged('a new tab is not held yet', hold(tab.id))
+}
+whenTabOpensAnother(adopt)
+const holdMine = async tabId => { if ((await mine()).includes(Number(tabId))) await logged('the tab is not held', hold(tabId)) }
+async function aimed(tabId, args, gone) {
+  if (boxOn(tabId)) throw new Error('a dialog is open on the page: press Enter to accept it or Escape to dismiss it')
+  await hold(tabId)
+  for (let tries = 1; ; tries++) {
+    const at = await inPage(tabId, 'prepare', args)
+    tooLate(gone)
+    if (!at?.covered || tries === COVER_TRIES) return ready(at)
+    await sleep(COVER_WAIT_MS)
+  }
 }
 
 const run = async (tabId, func, args = []) => (await chrome.scripting.executeScript({ target: { tabId: Number(tabId) }, func, args }))[0]?.result
@@ -90,13 +119,6 @@ async function inPage(tabId, method, args = []) {
   return run(tabId, (m, a) => globalThis.__kage[m](...a), [method, args])
 }
 const ready = at => { if (!at) throw new Error('the page returned nothing'); if (at.refused) throw new Error(at.refused); return at }
-
-async function cdp(tabId, steps) {
-  const target = { tabId: Number(tabId) }
-  await chrome.debugger.attach(target, '1.3')
-  try { for (const [method, params] of steps) await chrome.debugger.sendCommand(target, method, params) }
-  finally { await chrome.debugger.detach(target).catch(() => {}) }
-}
 
 const KEYCODES = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, PageUp: 33, PageDown: 34 }
 

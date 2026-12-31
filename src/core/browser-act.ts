@@ -76,6 +76,11 @@ const UNDOABLE_NOT = new RegExp([
   String.raw`\b(sign|log) ?out (of |from )?(all|every)( other)? (devices|sessions|accounts)\b`, String.raw`\b(sign|log) ?out everywhere\b`, String.raw`\bend all( other)? sessions\b`, String.raw`\barchive (this |the )?(repo|repository)\b`,
   '削除|删除|삭제',
 ].join('|'), 'i')
+const NAMES_A_PLACE = new RegExp([
+  String.raw`(remove|reset) (all )?(filters?|sorting|sort)`, String.raw`reset (the )?(zoom|view)`,
+  String.raw`(payment|purchase|refund|transfer) (history|policy)`, String.raw`payment methods`, String.raw`(upgrade|checkout) (options|settings)`,
+  String.raw`(show |view )?(recently )?deleted( (items|files|messages))?`, String.raw`merge requests`, String.raw`merged( branches)?`, String.raw`subscribers`,
+].map(words => `^${words}$`).join('|'), 'i')
 const LOOK_ALIKE: Record<string, string> = Object.fromEntries([...'аеорсухіјѕԁԛԝАВЕКМНОРСТХУІЈЅαονρτυικΑΒΕΖΗΙΚΜΝΟΡΤΥΧ'].map((c, i) => [c, 'aeopcyxijsdqwABEKMHOPCTXYIJSaovptuikABEZHIKMNOPTYX'[i]!]))
 const skeleton = (s: string) => s.normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/./gu, c => LOOK_ALIKE[c] ?? c)
 const cannotUndo = (s: string) => { const t = skeleton(s); return UNDOABLE_NOT.test(t) || UNDOABLE_NOT.test(t.replace(/\s+/g, '')) }
@@ -85,6 +90,7 @@ const SECRET = /passw|contrase[ñn]a|mot de passe|\bsenha\b|पासवर्�
 export const secretName = (label: string) => SECRET.test(label) && !MESSAGE.test(label)
 export const plainName = (s: string) => s.normalize('NFKC').replace(/[\p{Cf}\p{Zl}\p{Zp}\uFE0F\u034F]/gu, '').replace(/\p{Zs}/gu, ' ').trim()
 export const cannotUndoLabel = (label: string) => { const l = plainName(label); return cannotUndo(l) || lookAlike(l) }
+export const fromThePageItself = (el: Element) => el.ref === 0
 export function majorAct(a: Act, el?: Element, ctx: { typed?: string[] } = {}): string | undefined {
   if (a.action === 'type' && el?.dropdown) {
     const option = plainName(a.text.replace(/\s+/g, ' '))
@@ -92,8 +98,9 @@ export function majorAct(a: Act, el?: Element, ctx: { typed?: string[] } = {}): 
   }
   if (a.action !== 'click' && !(a.action === 'press' && a.key === 'Enter')) return undefined
   const label = plainName(el?.name ?? '')
+  if (el && fromThePageItself(el)) return el.role === 'notice' ? undefined : `it answers yes to the page's question "${label}"`
   const typed = ctx.typed ?? []
-  const why = cannotUndo(label) || lookAlike(label) || label.includes('(styled text') ? label : typed.find(cannotUndo)
+  const why = (cannotUndo(label) && !NAMES_A_PLACE.test(label)) || lookAlike(label) || label.includes('(styled text') ? label : typed.find(cannotUndo)
   if (why === undefined) return undefined
   const after = typed.length ? `, after typing ${typed.join('; ')}` : ''
   return a.action === 'click' ? `it clicks "${label}"${after}` : `Enter in "${label}" may confirm it${after}`
