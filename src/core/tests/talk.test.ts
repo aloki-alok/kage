@@ -240,3 +240,8 @@ test('in Hindi, "shall I" is a question and "I will" or "I am" is not', () => {
   for (const said of ['भेज दूँ।', 'भेजूँ।', 'भेजूं।', 'क्लाइंट को बताऊँ।', 'यह उनसे कहूँ।', 'Bhejun.', 'Main karun.', 'Yes or no.']) assert.equal(asks(said), true, said)
   for (const said of ['मैं अभी भेज दूँगा।', 'मैं चेक करूँगा।', 'मैं बता दूंगा।', 'काम करूंगी।', 'मैं ठीक हूँ।', 'हूं।', 'पूंजी बढ़ गई है।', 'The run ends at noon.']) assert.equal(asks(said), false, said)
 })
+
+test('a nod counts the way the speech reader writes it down', () => {
+  for (const heard of ['Huh.', 'Haa.', 'ha ha.', 'haa thik Hai.', 'Hum.', 'achchha', 'Acha.', 'sahi Hai.', 'ji', 'Uh-huh, yeah.']) assert.equal(onlyNods(heard), true, heard)
+  for (const heard of ['Huh?', 'nahin', 'ruko.', 'Stop.', 'No.', 'PK.', 'Okay, now check my mail.']) assert.equal(onlyNods(heard), false, heard)
+})
