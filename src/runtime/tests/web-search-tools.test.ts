@@ -7,7 +7,7 @@ import { openLedgers } from '../ledger.ts'
 import { sessionTools } from '../kage-tools.ts'
 
 type Sent = { host: string; headers: Record<string, string>; tool: string; args: Record<string, unknown> }
-type Answer = () => Response | Promise<Response>
+type Answer = (signal?: AbortSignal | null) => Response | Promise<Response>
 
 const PARALLEL = 'search.parallel.ai', EXA = 'mcp.exa.ai'
 const said = (text: string, isError = false) => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }], isError } })
@@ -21,7 +21,7 @@ function session(answers: Record<string, Answer> | undefined, as: { kagelet?: st
   const webSearch = answers && (async (url: string | URL | Request, init?: RequestInit) => {
     const host = new URL(String(url)).host, { params } = JSON.parse(String(init?.body))
     sent.push({ host, headers: init?.headers as Record<string, string>, tool: params.name, args: params.arguments })
-    return answers[host]!()
+    return answers[host]!(init?.signal)
   })
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => [],
@@ -51,6 +51,12 @@ for (const [why, first] of Object.entries({ 'is over its limit': status(429), 'r
   })
 }
 
+test('an answer that comes after a progress event in the same stream is read', async () => {
+  const progress = `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } })}\n\n`
+  const s = session({ [PARALLEL]: status(429), [EXA]: () => new Response(`${progress}event: message\ndata: ${said('Node 24')}\n\n`, { status: 200 }) })
+  assert.match((await s.search()).text, /Node 24/)
+})
+
 test('when both fail, the session is sent to the built-in search', async () => {
   const s = session({ [PARALLEL]: status(429), [EXA]: stream('slow down', true) })
   const r = await s.search()
@@ -76,6 +82,12 @@ test('a step the owner stopped asks no search company, and a stop midway asks no
   assert.deepEqual(s.sent.map(x => x.host), [PARALLEL])
 })
 
+test('a stop reaches a search that is still waiting for its answer', async () => {
+  const stop = new AbortController()
+  const s = session({ [PARALLEL]: signal => new Promise((late, no) => { signal?.addEventListener('abort', () => no(new Error('aborted'))); setTimeout(() => late(new Response(said('too late'))), 50); stop.abort() }), [EXA]: stream('x') })
+  assert.match((await s.search({}, stop.signal)).text, /^stopped/)
+})
+
 test('the search company gets the words of the search and a random number, and nothing that names the owner or Kage', async () => {
   const s = session({ [PARALLEL]: status(429), [EXA]: stream('x') })
   await s.search()
@@ -94,14 +106,16 @@ test('a long answer is cut, and says so', async () => {
 })
 
 test('the event log says how a search went and never what it was about', async () => {
-  const s = session({ [PARALLEL]: status(429), [EXA]: stream('x') })
-  await s.search()
-  assert.equal(s.events.length, 1)
-  assert.match(s.events[0]!, /^tool web_search ok/)
-  assert.doesNotMatch(s.events[0]!, /node/i)
+  for (const [second, how] of [[stream('x'), /^tool web_search ok/], [status(429), /^tool web_search failed/]] as const) {
+    const s = session({ [PARALLEL]: status(429), [EXA]: second })
+    await s.search()
+    assert.equal(s.events.length, 1)
+    assert.match(s.events[0]!, how)
+    assert.doesNotMatch(s.events[0]!, /node/i)
+  }
 })
 
-test('only a session with the setting on has the search and is told to use it first; a kagelet and the dream have neither', () => {
+test('only a session handed the search has it and is told to use it first; a kagelet and the dream have neither', () => {
   const on = session({})
   assert.ok(on.tool)
   assert.match(on.instructions, /mcp__kage__web_search/)
