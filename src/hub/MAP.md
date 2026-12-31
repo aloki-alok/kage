@@ -42,7 +42,7 @@ The hub: the long-running process that owns Slack, the dispatcher and the store.
 | `paused-job-asks.ts` | The waiting item of a job the hub paused because it cannot run: added once, closed on resume. |
 | `owner-jobs.ts` | Jobs from the owner's terminal (`kage schedule add`, `rm`, `pause`, `resume`, `tune`), checked where they enter the socket: the same job the `schedule` tool makes, through the same hub calls. A paused job waits in the store with its state until resume. `pause-all` marks what it paused, so `resume-all` brings back only those. |
 | `job-budget.ts` | The daily job budget (`jobs.dailyUsd`): the day's job-lane spend from the costs ledger, read at most once a minute, the scheduler's hold at the budget, and the one DM a day that says so. |
-| `read-routes.ts` | The named read routes in `dbRead.routes`, handed to a Slack session or a Mac chat only, so `db_read` reads a database through the hub. |
+| `read-routes.ts` | The named read routes in `dbRead.routes`, handed to a Slack session or a Mac chat only, so `db_read` reads a database through the hub. Also whether a session gets the fast web search: `fastSearch` is on, and the session is not a call. |
 | `inbox.ts` | `send N` and `skip N` on the list the last daily note showed: posts the draft as Kage in its Slack thread, or drops the item. |
 | `trust.ts` | The trust record in the hub: learns a line from the owner's typed answer to the one open typed ask in a thread, answers `kage trust revoke`. |
 | `app-keep.ts` | Cards and notes kept for the Mac app when the owner picked `app`: each goes to the Slack DM once if it waits 5 minutes unanswered, or when the app closes or the owner goes away, and the kept list survives a restart. |

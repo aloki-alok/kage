@@ -64,7 +64,7 @@ function workOptions(): OptionSpec[] {
     { ...limits.count('jobs.dailyUsd', 'Scheduled work', 0, cap), fallback: undefined }, { ...limits.count('kagelets.dailyUsd', 'One kagelet', 0, cap), fallback: undefined }, { ...limits.count('kagelets.totalDailyUsd', 'All kagelets', 0, cap), fallback: undefined },
     away.on('on', 'Stand in for me', { fallback: true, hint: 'Tell Kage you are stepping away, and it answers simple questions for you. It stops when you say you are back, or after 12 hours if you gave no time.' }), away.pick('model', 'Stand-in model', { choices: MODELS, fallback: 'sonnet' }),
     privacy.on('telemetry.on', 'Send usage counts', { fallback: true, hint: 'Counts and error codes only, never your words.' }), privacy.on('report.enabled', 'Offer bug reports', { fallback: true }), privacy.list('report.redact', 'Words to redact'),
-    privacy.on('askOtherAgents', 'Ask others\' agents', { fallback: true, hint: 'Only agents you listed.' }), updates.on('autoUpdate', 'Update by itself', { fallback: true }),
+    privacy.on('askOtherAgents', 'Ask others\' agents', { fallback: true, hint: 'Only agents you listed.' }), privacy.on('fastSearch', 'Fast web search', { fallback: false, hint: 'Sends the words of a search to Parallel, or to Exa when Parallel does not answer. Off, only Claude searches the web.' }), updates.on('autoUpdate', 'Update by itself', { fallback: true }),
     secret('claude', 'claudeToken', 'Kage\'s Claude token', { starts: 'sk-ant-oat', hint: 'Optional. Without one, your own Claude sign-in is used.' }),
   ]
 }

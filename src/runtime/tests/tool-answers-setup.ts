@@ -61,7 +61,7 @@ const everyTool = (r: Run, turn: () => Task[]): Tools => sessionTools({
   issueLinks: { repos: () => [] } as never, kageletMemory: { propose: never, decide: never, open: () => '', notes: () => [] } as never,
   dbRead: { command: () => undefined, maxRows: 1 }, dbRoutes: { routes: () => ({ main: 'false' }), maxRows: 1 }, kagelets: { list: () => '', manage: never },
   app: { ask: never } as never, settings: { set: () => {} }, approve: never, browser: { call: never, block: [] }, meetbot: { join: () => 'no' },
-  google: { search: never, read: never, upcoming: never }, profile: { block: () => '', set: () => {}, forget: () => {} },
+  google: { search: never, read: never, upcoming: never }, webSearch: never, profile: { block: () => '', set: () => {}, forget: () => {} },
   phone: { people: () => [], ownerJob: () => false, dial: never }, sms: {} as never, screen: { act: never } as never,
   message: () => '', toManager: () => '', tellKagelet: () => '',
 })
