@@ -40,6 +40,7 @@ const ops = {
     void driving()
     const at = ready(await inPage(tabId, 'prepare', [ref, true, expect]))
     tooLate(gone)
+    if (at.dropdown) return { url: ready(await inPage(tabId, 'pick', [ref, String(text)])).url }
     await cdp(tabId, [['Input.insertText', { text: String(text) }]])
     return { url: at.url }
   },

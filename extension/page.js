@@ -138,7 +138,19 @@ globalThis.__kage ??= (() => {
         else if (el.isContentEditable) { const range = document.createRange(); range.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range) }
       }
       showMark(x, y)
-      return { url: location.href, x, y }
+      return { url: location.href, x, y, dropdown: el.tagName === 'SELECT' }
+    },
+    pick(ref, wanted) {
+      const el = find(ref)
+      if (el?.tagName !== 'SELECT') return { refused: 'that dropdown is no longer on the page: take a new snapshot' }
+      const open = [...el.options].filter(o => !o.disabled && !o.parentElement.disabled)
+      const text = clean(wanted)
+      const option = open.find(o => clean(o.text) === text) ?? open.find(o => o.value === wanted)
+      if (!option) return { refused: `the dropdown has no option "${text}": pick one of ${open.map(o => `"${clean(o.text)}"`).join(', ').slice(0, 1000)}` }
+      option.selected = true
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+      return { url: location.href }
     },
     keyTarget(expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }

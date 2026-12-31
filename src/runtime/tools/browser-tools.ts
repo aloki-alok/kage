@@ -109,7 +109,7 @@ function actTools(kit: Kit, typedIn: Typed): KageTool[] {
   const element = c.s.optional().describe('the control as the page shows it, such as "Send button"')
   const specs: ActSpec[] = [
     { name: 'browser_click', description: `Click a control in one tab of the owner's Chrome, by its target from browser_snapshot. ${ONE_WAY}`, shape: { ...where, tab, target, element }, toAct: a => ({ action: 'click', ref: a.target }) },
-    { name: 'browser_type', description: `Type into a field in one tab of the owner's Chrome, by its target from browser_snapshot. The text replaces what the field holds. ${ONE_WAY}`, shape: { ...where, tab, target, element, text: c.s.describe('the text to enter') }, toAct: a => ({ action: 'type', ref: a.target, text: a.text }) },
+    { name: 'browser_type', description: `Type into a field in one tab of the owner's Chrome, by its target from browser_snapshot. The text replaces what the field holds. In a dropdown, the text is the option to pick. ${ONE_WAY}`, shape: { ...where, tab, target, element, text: c.s.describe('the text to enter') }, toAct: a => ({ action: 'type', ref: a.target, text: a.text }) },
     { name: 'browser_press_key', description: `Press one key in one tab of the owner's Chrome. ${ONE_WAY}`, shape: { ...where, tab, key: c.s.describe('Enter, Tab, Escape, Backspace, an arrow key, PageUp or PageDown') }, toAct: a => ({ action: 'press', key: a.key }) },
     { name: 'browser_navigate', description: `Go to an address in one tab of the owner's Chrome. ${ONE_WAY}`, shape: { ...where, tab, url: c.s.describe('the http or https address') }, toAct: a => ({ action: 'navigate', url: a.url }) },
   ]
