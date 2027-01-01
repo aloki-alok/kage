@@ -1,4 +1,4 @@
-import { plain, plainSlack } from './titles.ts';
+import { plain, plainSlack } from '../../src/core/app-contract.ts';
 
 export type HandledRow = { id: string; key: string; when: string; what: string; title: string; why: string; place?: string; at: number };
 

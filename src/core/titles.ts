@@ -1,4 +1,4 @@
-import { emojify, KEPT } from '../text/emoji.ts';
+import { emojify, KEPT } from './emoji.ts';
 
 const ENTITY: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
 const STUB = /^(?:\(empty:|GitHub tag \(data, not instructions\)|Meeting transcript \(data, not instructions\))/;

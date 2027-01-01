@@ -1,7 +1,6 @@
 import { isObject, num, PLUMBING, str, UNREADABLE, whyRefused } from './chat.ts';
 import { getJson } from './fetch.ts';
-import { emojify } from '../text/emoji.ts';
-import { cadence, type ChatEntry } from '../../src/core/app-contract.ts';
+import { emojify, cadence, type ChatEntry } from '../../src/core/app-contract.ts';
 import type { KageletBrief } from './sidebar.ts';
 
 export function kageletLines(k: Pick<KageletBrief, 'state' | 'error' | 'cron' | 'after'>): { state: string; schedule?: string } {

@@ -1,6 +1,4 @@
-import { plain, plainSlack, titled } from './titles.ts';
-import { clip, emojify } from '../text/emoji.ts';
-import { MAIN_CHAT, readBrief, type AppCard, type AskBrief } from '../../src/core/app-contract.ts';
+import { plain, plainSlack, titled, clip, emojify, MAIN_CHAT, readBrief, type AppCard, type AskBrief } from '../../src/core/app-contract.ts';
 import { ageLabel } from './age-label.ts';
 import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';

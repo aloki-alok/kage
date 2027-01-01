@@ -1,8 +1,7 @@
 import type { Runner } from './health.ts';
 import { chatItems, type Note } from './chat.ts';
-import { isCommand, MAIN_ROW, rowId, type Sidebar, type SideRow } from './sidebar.ts';
-import type { AppCard } from '../../src/core/app-contract.ts';
-import { noteSays, type NoticeEvent } from './notify-plan.ts';
+import { MAIN_ROW, rowId, type Sidebar, type SideRow } from './sidebar.ts';
+import { cardRequest, noteSays, type AppCard, type NoticeEvent } from '../../src/core/app-contract.ts';
 
 const chatsOf = (s: Sidebar) => [s.pinned, ...s.chats.flatMap(g => g.rows)];
 const DM_WITH_KAGE = /^D[A-Z0-9]+:$/;
@@ -58,8 +57,8 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar, befor
     return !['work', 'needs', 'queued', 'held'].includes(r.mark) && answered(prev, r);
   });
   return [
-    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: chatKey(r.key), question: r.title })),
-    ...newCards.map((c): NoticeEvent => ({ kind: 'card', key: chatKey(c.key), request: isCommand(c) ? `\`${c.title}\`` : c.title })),
+    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: chatKey(r.key), question: r.what ?? r.title })),
+    ...newCards.map((c): NoticeEvent => ({ kind: 'card', key: chatKey(c.key), request: cardRequest(c) })),
     ...(failed ? [{ kind: 'failed', key: main.key, main: true, title: main.title } as const] : []),
     ...(reply ? [{ kind: 'reply', key: main.key, main: true, title: main.title, preview: main.preview! } as const] : []),
     ...finished.map((r): NoticeEvent => r.mark === 'failed' ? { kind: 'failed', key: r.key, main: false, title: r.title } : { kind: 'reply', key: r.key, main: false, title: r.title, preview: r.preview || r.title }),

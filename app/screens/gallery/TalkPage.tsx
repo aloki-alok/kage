@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAIN_CHAT } from '../../../src/core/app-contract.ts';
+import { MAIN_CHAT, newTitle } from '../../../src/core/app-contract.ts';
 import { Bubble, Prose } from '../../design/Chat.tsx';
 import { useAttachments } from '../../design/useAttachments.ts';
 import { Composer } from '../../design/Composer.tsx';
@@ -16,7 +16,6 @@ import { Waits } from '../WaitCards.tsx';
 import { useWaits } from '../useWaits.ts';
 import { MAIN_ROW, type SideRow } from '../../hub-client/sidebar.ts';
 import { fullSettings, settingsState, sidebar } from './fixtures.ts';
-import { newTitle } from '../../hub-client/titles.ts';
 import { ACCENT, chatIcon } from '../chat-look.ts';
 import type { Talk } from '../useTalk.ts';
 import { SettingsPage } from './FormPages.tsx';

@@ -111,7 +111,10 @@ function threadList({ HUB, OWNER_KEY, secrets, sessionKeys, d, store, threadMeta
 
 export function rowHands(parts: ReadParts) {
   const { ledgers, placeOf, hands } = parts
-  const waitingSoon = lately(5_000, text => waitingRows(text, placeOf)),
+  const waitingSoon = lately(5_000, text => {
+    const mask = masker({ ownerKey: parts.OWNER_KEY, secrets: parts.secrets }, parts.sessionKeys())
+    return waitingRows(text, placeOf).map(row => ({ ...row, what: mask(row.what) }))
+  }),
     handledSoon = lately(5_000, text => handledRows(text, placeOf, Date.now()))
   return {
     threads: () => threadList(parts),

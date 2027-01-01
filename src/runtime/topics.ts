@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { clipWords } from '../core/text.ts'
 import { topicOf } from '../core/board.ts'
 import { chatEntries } from '../core/chat.ts'
 
@@ -26,9 +27,7 @@ export function topicReader(project: string) {
 const identity = (s: string) => s
 const PREVIEW_MOST = 90
 export function previewCut(line: string) {
-  const kept = line.slice(0, PREVIEW_MOST)
-  const half = /(?<![\w:]):[a-z0-9_+-]*$/.exec(kept)
-  return half && /^[a-z0-9_+-]*:/.test(line.slice(PREVIEW_MOST)) ? kept.slice(0, half.index).trimEnd() : kept
+  return clipWords(line, PREVIEW_MOST)
 }
 const LOOK_MS = 100, NEXT_LOOK_MS = 500
 function shareOf(now: () => number) {

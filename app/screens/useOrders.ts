@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { newOrders, type AppOrder } from '../../src/core/app-contract.ts';
 import { setCues } from '../host/cues.ts';
 import { setPace } from '../host/pace.ts';
-import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
+import { readPref, setPreviews, writePref } from '../host/prefs.ts';
 import { chooseTheme } from '../host/theme.ts';
 import type { Section } from './settings-sections.ts';
 
@@ -17,7 +17,7 @@ function follow(order: AppOrder, to: Moves) {
       return;
     case 'theme': return chooseTheme(order.value);
     case 'sounds': return setCues(order.value);
-    case 'previews': return writePref(ALERT_PREVIEWS, order.value ? 'on' : undefined);
+    case 'previews': return setPreviews(order.value);
     case 'sidebar': return to.showList(order.value);
     case 'speed': return setPace(order.value);
     case 'unread': return writePref(`kage.seen.${order.key}`, '0');

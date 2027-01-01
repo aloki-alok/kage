@@ -116,6 +116,11 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
 | `release.ts` | The next version and the release notes from merged PR titles. |
 | `phone-actions.ts` | What a paired phone may ask the app for (ADR 0033): every action, field, question, request kind and talk step, refused unless listed. |
+| `emoji-data.ts` | Slack emoji names and glyphs. |
+| `LICENSE-emoji` | The source and terms for the emoji data. |
+| `emoji.ts` | Show emoji names as glyphs, keep code and links intact, and clip text. |
+| `titles.ts` | Strip Slack marks and choose a chat title from its name, topic or place. |
+| `notify-plan.ts` | The words, sound, buttons and chat to open for Mac and phone alerts. |
 | `phone-alerts.ts` | When a paired phone is alerted (ADR 0038): a question or card still open after 20 seconds, long work that ended, work that failed, and never a muted chat. |
 | `phone-devices.ts` | The paired phones: add, check a token, rename, remove, and read the stored list. Only token hashes are kept, and a damaged list lets nobody in. |
 | `phone-knock.ts` | Who may reach the phone listener at all: the owner's own Tailscale login, the exact Host and Origin, never a Funnel request. |

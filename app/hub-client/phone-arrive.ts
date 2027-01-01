@@ -61,7 +61,7 @@ function blocked(facts: PhoneFacts): PhoneScreen | undefined {
 }
 
 function allowed(alerts: PhoneFacts['alerts']): PhoneScreen {
-  if (alerts === 'unasked') return { id: 'alerts', title: 'Get told when Kage needs you', lead: 'Your phone asks next. Lock screens show only the chat\u2019s name.', main: { label: 'Allow notifications', do: 'allow-alerts' }, other: { label: 'Not now', do: 'skip-alerts' } };
+  if (alerts === 'unasked') return { id: 'alerts', title: 'Get told when Kage needs you', lead: 'Your phone asks next. Alerts can show text on your lock screen. Turn off Message previews in Settings to hide it.', main: { label: 'Allow notifications', do: 'allow-alerts' }, other: { label: 'Not now', do: 'skip-alerts' } };
   const lead = alerts === 'denied' ? 'Your notifications are off. You can turn them on in your phone\u2019s settings.' : 'Kage is ready on this phone.';
   return { id: 'all-set', title: 'All set', lead, main: { label: 'Start typing', do: 'start' } };
 }

@@ -1,13 +1,11 @@
 import { there } from './computer.ts';
-import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, NOTE_KINDS, ownWords, emojify, type Note, type NoteKind, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson, timedOut } from './fetch.ts';
-import { ownWords } from './titles.ts';
-import { emojify } from '../text/emoji.ts';
 import { nobodyBehind } from './health.ts';
 import { APP_GONE, NOT_RUNNING, NO_ANSWER, SIGNED_OUT, appWords, unanswered, wentWrong } from './words.ts';
 
-export { fetchText };
+export { fetchText, type Note };
 
 export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; walked?: string[]; prev?: string; files?: Facts };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
@@ -70,9 +68,6 @@ export function thinking(items: readonly ChatItem[], working: boolean, sent?: { 
   return working && !(last?.kind === 'work' && last.state === 'live');
 }
 
-export const NOTE_KINDS = ['incident', 'setup', 'update', 'result', 'notice'] as const;
-export type NoteKind = (typeof NOTE_KINDS)[number];
-export type Note = { at: number; text: string; kind: NoteKind; reason?: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 

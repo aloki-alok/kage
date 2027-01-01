@@ -1,8 +1,10 @@
-export const ALERT_PREVIEWS = 'kage.alertPreviews';
+const ALERT_PREVIEWS = 'kage.alertPreviews';
+export const previewsOn = () => readPref(ALERT_PREVIEWS) !== 'off';
+export const setPreviews = (on: boolean) => writePref(ALERT_PREVIEWS, on ? 'on' : 'off');
 
 export function readPref(key: string): string | undefined {
   try {
-    return localStorage.getItem(key) ?? undefined;
+    return globalThis.localStorage?.getItem(key) ?? undefined;
   } catch (e) {
     if (e instanceof DOMException) return undefined;
     throw e;
