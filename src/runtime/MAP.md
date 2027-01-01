@@ -75,6 +75,8 @@ Where sessions run, and the hub's state on disk. Search this page for a word fro
 | `phone-world.ts` | Finds Tailscale and asks it about this computer without blocking the bridge, and keeps the answer for a short time. |
 | `phone-words.ts` | Every sentence the phone switch shows the owner. |
 | `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and `phones.on`: what the owner asked for, a route that may be left, and the computer's name. |
+| `phone-push.ts` | Alerts to a paired phone while the app is closed (ADR 0038): the phones that asked, a look every 10 seconds at what waits, one alert per phone, a retry for ten minutes. |
+| `web-push.ts` | One Web Push message: the encryption of RFC 8291 and the signature of RFC 8292, with Node's own crypto. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `core-files.ts` | The core the Mac app puts in `Application Support/Kage`: clone to a temporary name, check against a list of every file, size and right to run, rename, then point `current` at it. |

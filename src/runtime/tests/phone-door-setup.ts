@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appBridge } from '../app-bridge.ts'
 import { appToken } from '../owner-key.ts'
+import type { PushPost } from '../phone-push.ts'
 import { call, fakeHub, KEY } from './app-bridge-setup.ts'
 
 export const NAME = 'box.tail1.ts.net'
@@ -157,13 +158,13 @@ export function inTurn(...ports: number[]) {
   return () => ports[drawn++ % ports.length]!
 }
 
-type World = { phonePort?: number; pick?: () => number; watchMs?: number; onMs?: number; shares?: string; noApp?: boolean; talk?: Parameters<typeof appBridge>[0]['talk'] }
+type World = { phonePort?: number; pick?: () => number; watchMs?: number; onMs?: number; shares?: string; noApp?: boolean; alertMs?: number; post?: PushPost; hub?: (q: Record<string, unknown>) => object; talk?: Parameters<typeof appBridge>[0]['talk'] }
 
-export async function world(t: Cleanup, { phonePort, pick, watchMs = 100_000, onMs = 10_000, shares, noApp = false, talk }: World = {}) {
+export async function world(t: Cleanup, { phonePort, pick, watchMs = 100_000, onMs = 10_000, shares, noApp = false, alertMs = 100_000, post, hub: says = q => ({ type: q.type, ok: true }), talk }: World = {}) {
   const { dir, files, dist } = folders()
-  const tailscale = fakeTailscale(shares ?? join(dir, 'tailscale-home'), shares === undefined), hub = fakeHub(dir, q => ({ type: q.type, ok: true }))
+  const tailscale = fakeTailscale(shares ?? join(dir, 'tailscale-home'), shares === undefined), hub = fakeHub(dir, says)
   const clock = { now: 1_000_000 }, free = [await freePort(), await freePort(), await freePort()]
-  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { ...phonePort ? { port: phonePort } : { pick: pick ?? inTurn(...free) }, bin: () => noApp ? undefined : tailscale.bin, retryMs: 100, watchMs, onMs }, ...talk && { talk } })
+  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { ...phonePort ? { port: phonePort } : { pick: pick ?? inTurn(...free) }, bin: () => noApp ? undefined : tailscale.bin, retryMs: 100, watchMs, onMs, alertMs, ...post && { post } }, ...talk && { talk } })
   let bridge = start(), port = await bridge.listening, door = 0
   t.after(() => { bridge.close(); hub.close() })
 

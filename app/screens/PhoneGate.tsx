@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PhoneAction, PhoneFacts, PhoneScreen } from '../hub-client/phone-arrive.ts';
 import { doorCalls, phoneJoin, type Joining } from '../hub-client/phone-join.ts';
 import { DOWNLOAD } from '../hub-client/phone-setup.ts';
+import { stayJoined } from '../host/phone-alerts.ts';
 import { readPref, writePref } from '../host/prefs.ts';
+import { alertDoor } from '../hub-client/alert-door.ts';
 import { App } from './App.tsx';
 import { PhoneArrive } from './PhoneArrive.tsx';
 import styles from './PhoneSetup.module.css';
@@ -57,7 +59,8 @@ function useJoin() {
 }
 
 export function PhoneGate() {
-  const { state, act, shut } = useJoin();
+  const { state, act, shut } = useJoin(), inside = state.kind === 'in';
+  useEffect(() => inside ? stayJoined(alertDoor) : undefined, [inside]);
   if (state.kind === 'checking') return <div className={styles.late}><PhoneArrive screen={CONNECTING} onAct={act} /></div>;
   if (state.kind === 'in') return <App onShut={shut} />;
   return <PhoneArrive screen={state.screen} onAct={act} />;

@@ -9,7 +9,7 @@ type Heard = (event: object) => void;
 type Computer = (path: string) => Promise<Response>;
 
 function worker(computer: Computer, pages: object[] = [], opened: string[] = []) {
-  const files = new Map<string, string>(), heard = new Map<string, Heard>(), asked: string[] = [];
+  const files = new Map<string, string>(), heard = new Map<string, Heard>(), asked: string[] = [], shown: { title: string; tag?: string; silent?: boolean; renotify?: boolean; data?: { open?: string } }[] = [];
   const at = (key: string | { url: string }) => new URL(typeof key === 'string' ? key : key.url, HOME).pathname;
   const shell = {
     match: async (key: string | { url: string }) => (files.has(at(key)) ? new Response(files.get(at(key))) : undefined),
@@ -20,7 +20,7 @@ function worker(computer: Computer, pages: object[] = [], opened: string[] = [])
   const call = (request: string | { url: string }) => { asked.push(at(request)); return computer(at(request)); };
   vm.runInNewContext(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'), {
     caches: { open: async () => shell }, fetch: call, Response, URL, URLSearchParams, Set, Promise, setTimeout: (run: () => void) => setTimeout(run, 5),
-    self: { location: { origin: HOME }, clients: { claim() {}, matchAll: async () => pages, openWindow: async (path: string) => { opened.push(path); } }, skipWaiting() {}, addEventListener: (name: string, run: Heard) => heard.set(name, run) },
+    self: { registration: { showNotification: async (title: string, how: object) => { shown.push({ title, ...how }); } }, location: { origin: HOME }, clients: { claim() {}, matchAll: async () => pages, openWindow: async (path: string) => { opened.push(path); } }, skipWaiting() {}, addEventListener: (name: string, run: Heard) => heard.set(name, run) },
   });
   async function open(path: string, mode = 'no-cors', method = 'GET') {
     const after: Promise<unknown>[] = [];
@@ -36,7 +36,12 @@ function worker(computer: Computer, pages: object[] = [], opened: string[] = [])
     heard.get('notificationclick')!({ notification: { close() {}, data: { open: chat } }, waitUntil: (p: Promise<unknown>) => { after = p; } });
     await after;
   }
-  return { files, asked, open, tap };
+  async function push(alert: object) {
+    let after: Promise<unknown> | undefined;
+    heard.get('push')!({ data: { json: () => alert }, waitUntil: (p: Promise<unknown>) => { after = p; } });
+    await after;
+  }
+  return { files, asked, open, tap, push, shown };
 }
 
 const serving = (hash: string): Computer => async path => (path === '/' ? new Response(page(hash)) : path === `/assets/index-${hash}.js` ? new Response(`code ${hash}`) : new Response('no such file', { status: 404 }));
@@ -92,4 +97,24 @@ test('a tap on a notification opens its chat, on the page that is open or on a n
   assert.equal(new URL(opened[0]!, HOME).searchParams.get('tapped'), 'C0TEST1:1.1&x=y');
   await worker(serving('a'), [], opened).tap();
   assert.equal(opened[1], '/');
+});
+
+test('an alert that reaches a closed app is shown, one per chat, and tapping it opens that chat', async () => {
+  const opened: string[] = [], { push, tap, shown } = worker(serving('old'), [], opened);
+  await push({ title: 'Kage needs your yes', body: 'Review the request in Kage.', open: 'mac:1', silent: false });
+  assert.deepEqual(shown.map(({ title, tag, silent, renotify }) => ({ title, tag, silent, renotify })), [{ title: 'Kage needs your yes', tag: 'mac:1', silent: false, renotify: true }]);
+  await tap(shown[0]!.data!.open);
+  assert.deepEqual(opened, ['/?tapped=mac%3A1']);
+});
+
+test('an alert makes no sound while Kage is already open in front of you, and a quiet one never does', async () => {
+  const loud = { title: 'Kage needs your yes', body: 'x', open: 'mac:1', silent: false };
+  for (const [visibilityState, silent] of [['visible', true], ['hidden', false]] as const) {
+    const { push, shown } = worker(serving('new'), [{ visibilityState }]);
+    await push(loud);
+    assert.deepEqual([shown[0]!.silent, shown[0]!.renotify], [silent, !silent], visibilityState);
+  }
+  const { push, shown } = worker(serving('new'));
+  await push({ ...loud, silent: true });
+  assert.deepEqual([shown[0]!.silent, shown[0]!.renotify], [true, false]);
 });

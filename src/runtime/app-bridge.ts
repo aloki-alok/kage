@@ -11,6 +11,7 @@ import { LIMITS, SAFE_HEADERS, jsonHiding, listenOn, timedServer, type Clock, ty
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 import { appPhone } from './phone.ts'
+import type { PushPost } from './phone-push.ts'
 import type { Bin } from './phone-world.ts'
 import { findTailscale } from './tailscale.ts'
 import type { AppRunner } from './app-run.ts'
@@ -18,7 +19,7 @@ import { appTalk } from './talk/index.ts'
 
 export type { Limits }
 
-type Phone = { port?: number; first?: number; bin: Bin; retryMs?: number; watchMs?: number; onMs?: number }
+type Phone = { port?: number; first?: number; bin: Bin; retryMs?: number; watchMs?: number; onMs?: number; alertMs?: number; post?: PushPost }
 type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; beatEveryMs?: number; run?: AppRunner; talk?: Pick<Parameters<typeof appTalk>[0], 'room' | 'settings' | 'open'>; limits?: Limits; phone?: Phone }
 
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
@@ -96,7 +97,7 @@ export function appBridge(o: Bridge) {
     fields: (route, body) => actionFields(route.action, body),
     deny: (_, res, status, why) => json(res, status, { error: why }),
   })
-  const phone = appPhone({ retryMs: 3000, watchMs: 60_000, onMs: 10_000, ...o.phone ?? { bin: findTailscale }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
+  const phone = appPhone({ retryMs: 3000, watchMs: 60_000, onMs: 10_000, alertMs: 10_000, ...o.phone ?? { bin: findTailscale }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
 
   async function answer(req: IncomingMessage, res: ServerResponse, clock: Clock, route: AppRoute) {
     if (isShared(route)) return local(req, res, clock, route)
@@ -125,6 +126,7 @@ export function appBridge(o: Bridge) {
         if (no) return json(res, no.status, { error: no.why })
         return phone.handle(req, res, route.verb)
       }
+      case 'alerts': return json(res, 404, { error: 'only a paired phone asks for alerts here' })
       case 'oauth': return oauthCallback(o, res, route.reply)
     }
   }

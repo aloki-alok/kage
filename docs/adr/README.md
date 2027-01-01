@@ -44,3 +44,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0034](0034-slack-is-one-connector-and-kage-runs-without-it.md) | Slack is one connector, and Kage runs without it | Accepted |
 | [0035](0035-the-mac-app-installs-the-core-outside-itself.md) | The Mac app installs the core outside itself, and never beside a terminal install | Accepted |
 | [0037](0037-one-rule-decides-what-runs-again.md) | One rule decides what runs again after a run is cut | Accepted |
+| [0038](0038-a-closed-phone-hears-through-its-own-push-service.md) | A closed phone hears of what waits through its own push service | Accepted |

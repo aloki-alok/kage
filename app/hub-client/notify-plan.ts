@@ -1,6 +1,7 @@
 import type { Note } from './chat.ts';
 import { plainSlack } from './titles.ts';
 import { clip } from '../text/emoji.ts';
+import { ALERT_SAYS } from '../../src/core/app-contract.ts';
 
 export type NoticeEvent =
   | { kind: 'ask'; key: string; question: string }
@@ -61,10 +62,10 @@ function notePlan(note: Note, previews: boolean) {
 
 function said(event: NoticeEvent, previews: boolean): Omit<NoticePlan, 'threadId' | 'open'> {
   switch (event.kind) {
-    case 'ask': return { title: named('Kage has a question', event.question, previews), body: 'Your answer is needed to continue.', ...loud('Answer') };
-    case 'card': return { title: named('Kage needs your yes', lowerFirst(event.request), previews), body: 'Review the request in Kage.', ...loud('Review') };
-    case 'failed': return { title: event.main ? 'Kage stopped on a failed step' : named('Kage stopped', event.title, previews, 'Kage stopped on a failed step'), body: `Check the failed step in ${event.main ? 'the main chat' : 'this chat'}.`, ...loud('Open') };
-    case 'reply': return { title: event.main ? 'Kage finished your request' : named('Kage finished', event.title, previews, 'Kage finished a task'), body: (previews && snippet(event.preview)) || 'Open the chat to read it.', ...quiet };
+    case 'ask': return { title: named(ALERT_SAYS.ask.title, event.question, previews), body: ALERT_SAYS.ask.body, ...loud('Answer') };
+    case 'card': return { title: named(ALERT_SAYS.card.title, lowerFirst(event.request), previews), body: ALERT_SAYS.card.body, ...loud('Review') };
+    case 'failed': return { title: event.main ? ALERT_SAYS.failed.title : named('Kage stopped', event.title, previews, ALERT_SAYS.failed.title), body: event.main ? 'Check the failed step in the main chat.' : ALERT_SAYS.failed.body, ...loud('Open') };
+    case 'reply': return { title: event.main ? 'Kage finished your request' : named('Kage finished', event.title, previews, ALERT_SAYS.finished.title), body: (previews && snippet(event.preview)) || ALERT_SAYS.finished.body, ...quiet };
     case 'note': return notePlan(event.note, previews);
     case 'runner': return { title: 'Kage cannot run Claude Code', body: 'Open Kage for instructions.', ...loud('Open') };
   }

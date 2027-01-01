@@ -6,14 +6,16 @@ import { readBody } from '../connectors/webhook.ts'
 import { appAnswers, isShared, type Answering } from './app-answers.ts'
 import { SAFE_HEADERS, listenOn, parsedJson, timedServer, type Clock } from './app-reply.ts'
 import type { PhoneBook } from './phone-book.ts'
+import type { phonePush } from './phone-push.ts'
 import type { computerWatch } from './phone-world.ts'
 
 const PHONE_COOKIE = '__Host-kage_phone'
 const COOKIE_SECONDS = 60 * 24 * 3600
 const PAIR_BYTES = 1024
+const ALERT_BYTES = 4096
 
 type Phones = { gate(): 'phones-off' | 'phones-stuck' | undefined; settled(): Promise<unknown> }
-type Door = { book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch>; phones: Phones }
+type Door = { book: PhoneBook; alerts: ReturnType<typeof phonePush>; answering: Answering; computer: ReturnType<typeof computerWatch>; phones: Phones }
 
 const cookie = (token: string) => `${PHONE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_SECONDS}`
 const pathOf = (req: IncomingMessage) => URL.parse(req.url ?? '/', 'http://phone.invalid')?.pathname ?? ''
@@ -60,6 +62,14 @@ async function pair(o: Door, req: IncomingMessage, res: ServerResponse, login: s
   return json(res, 200, { state: reply.kind })
 }
 
+async function alertsFor(o: Door, req: IncomingMessage, res: ServerResponse, phone: string, joins: boolean) {
+  const { json } = o.answering
+  if (!joins) return json(res, 200, { key: o.alerts.key() })
+  const body = await readBody(req, ALERT_BYTES)
+  if (!o.book.still(phone)) return refuse(req, res, 'not-paired')
+  return o.alerts.join(phone, parsedJson(body?.toString('utf8') ?? '')) ? json(res, 200, { joined: true }) : json(res, 400, { error: 'Kage cannot send alerts to that address' })
+}
+
 function doorAnswers(o: Door) {
   const who = new WeakMap<IncomingMessage, string>()
   const answer = appAnswers(o.answering, {
@@ -84,6 +94,7 @@ function doorAnswers(o: Door) {
     if (!device || token === undefined) {
       return req.method === 'GET' && route.kind === 'file' ? answer(req, res, clock, route) : pair(o, req, res, came.login)
     }
+    if (route.kind === 'alerts') return alertsFor(o, req, res, device.id, route.joins)
     if (!isShared(route) || (route.kind !== 'act' && !phoneMay(route).ok)) return refuse(req, res, 'computer-only')
     who.set(req, device.id)
     o.book.hold(device.id, res)
