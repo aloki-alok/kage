@@ -1,4 +1,5 @@
-import { taskAsOther, type Task } from './gate.ts'
+import { taskAsOther } from './gate.ts'
+import type { Task } from './task.ts'
 import { noChannelTag, quoted } from './text.ts'
 
 const NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini CLI', opencode: 'opencode', other: 'A coding agent' }

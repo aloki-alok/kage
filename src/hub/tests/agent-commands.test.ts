@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chatEntries } from '../../core/chat.ts'
-import { senderOf, type Task } from '../../core/gate.ts'
+import { senderOf } from '../../core/gate.ts'
+import type { Task } from '../../core/task.ts'
 import { agentCommands } from '../agent-commands.ts'
 
 type Sent = { chat: string; place: string; task: Task }
