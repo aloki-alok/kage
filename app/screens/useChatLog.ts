@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } from '../hub-client/chat.ts';
 import { onReached } from '../hub-client/reached.ts';
-import { forChat, keepAsking } from './chat-poll.ts';
+import { forChat, keepAsking, readOn } from './chat-poll.ts';
 
 export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean; retrying?: boolean };
 
@@ -36,7 +36,7 @@ export function useChatLog(key: string, keep = false): ChatState & { earlier: ()
     log.current = start.log;
     setState(start);
     async function pull(stopped: () => boolean): Promise<number> {
-      const read = await fetchChatPage(key, log.current && { after: log.current.next });
+      const read = await readOn({ log: log.current, page: at => fetchChatPage(key, at) });
       if (stopped()) return failures;
       if (read.kind !== 'page') {
         setState(s => ({ ...s, log: log.current, problem: read, retrying: false }));

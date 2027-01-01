@@ -1,3 +1,6 @@
+import type { ChatCursor } from '../../src/core/app-contract.ts';
+import type { ChatLog, ChatRead } from '../hub-client/chat.ts';
+
 const EVERY_MS = 1_000;
 const SLOWEST_MS = 30_000;
 
@@ -24,3 +27,7 @@ export function keepAsking(ask: (stopped: () => boolean) => Promise<number>) {
 }
 
 export const forChat = <S extends { of?: string }>(held: S, key: string): Partial<S> => (held.of === key ? held : {});
+
+type Reading = { log: ChatLog | undefined; page: (at?: ChatCursor) => Promise<ChatRead> };
+
+export const readOn = ({ log, page }: Reading): Promise<ChatRead> => page(log && { after: log.next });
