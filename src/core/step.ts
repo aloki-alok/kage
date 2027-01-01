@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { MAX_COMMAND, TOO_LONG, heldCommand } from './held.ts'
+import { isRootRead } from './root-reads.ts'
 import { INTERPRETERS, commandWords, executedFiles } from './shell-words.ts'
 
 export type Step = { command: string; scripts: { path: string; sha: string; dir: string | undefined; also?: true }[]; bodies: { path: string; text: string; inline?: true }[]; hidden: boolean; unread: string[]; decoded: string[]; ran: { ran: string; args: string[]; remote: boolean }[] }
@@ -123,7 +124,6 @@ const REMOTE_CHANGE = /^(rm|rmdir|unlink|shred|truncate|mv|chmod|chown|chgrp|use
 const READ_FORM = (r: Step['ran'][number]) => (/^ip6?tables$/.test(r.ran) && /^(-L|-S|--list)$/.test(r.args[0] ?? '')) || (r.ran === 'ufw' && r.args[0] === 'status')
 const TEMP_ONLY = (r: Step['ran'][number]) => /^(rm|unlink)$/.test(r.ran) && r.args.filter(x => !x.startsWith('-')).every(x => /^\/tmp\//.test(x) && !x.includes('..'))
 const ACCESS_FILE = />>?\s*[^\s>]*(authorized_keys|sudoers)\b/
-const SUDO_READ = /\bsudo\s+(-\S+\s+)*(?=(journalctl|cat|tail|head|less|grep|zgrep|zcat|ls|du|df|ss|lsof|ps|find|docker\s+(ps|logs|inspect|stats|images)|systemctl\s+(status|show|list-units|list-timers|is-active))\b(?![^;&|\n]*(--vacuum|--rotate|--flush|--relinquish|\s-K\b|--kill|-delete|-exec|-ok\b)))/g
 const UPGRADE_FLAG = /^(-[ui]|--(init|update)(=|$))/
 function upgradesModule(command: string): boolean {
   return command.replace(/\\\n/g, ' ').split(/[;|&\n]/).some(part => {
@@ -147,7 +147,7 @@ function ranFloor(r: Step['ran'][number]): string | undefined {
   return PATTERN_TOOLS.has(r.ran) ? undefined : r.args.map(a => sqlFloor(a) ?? (INTERPRETERS.has(r.ran) ? literalFloor(a) : undefined)).find(Boolean)
 }
 
-export const heldStep = (command: string) => heldCommand(command.replace(SUDO_READ, ''))
+export const heldStep = (command: string) => heldCommand(command, isRootRead)
 
 export function floorOf(step: Step, unreadAsks = true): string | undefined {
   if (step.command.length > MAX_COMMAND) return TOO_LONG

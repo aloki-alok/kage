@@ -1,4 +1,4 @@
-import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, positional, readings, unwrap, type Cmd } from './shell-words.ts'
+import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, mostFilled, positional, readings, unwrap, type Cmd, type Filled } from './shell-words.ts'
 import { execCommand, fedFromOutside, inlineCode, isShellTool, readsCode, sqlValues, sshCommand } from './shell-stdin.ts'
 
 const PROTECTED = new Set(['main', 'master', 'production', 'prod', 'release', 'stable'])
@@ -151,14 +151,19 @@ function codeStep(code: string, inner: (line: string) => string | undefined): st
   return undefined
 }
 
-function runnerStep(tool: string, rest: string[], c: Cmd, depth: number): string | undefined {
+const FILLS = /[$`]/
+const asSent = (openHeredoc: string) => openHeredoc.replace(/\\([\\$`\n])/g, (_, c: string) => c === '\n' ? '' : c)
+const hiding = (f?: Filled) => f === 'lost' || f === 'masked' ? f : undefined
+const filledBy = (filled?: Filled): Cmd | undefined => filled && { argv: [], piped: false, filled }
+function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRead: RootRead): string | undefined {
   const { argv, piped, heredoc } = c
-  const inner = (x: string, from?: Cmd) => depth >= DEPTH ? DEEP : check(x, depth + 1, from)
+  const inner = (x: string, from?: Cmd) => depth >= DEPTH ? DEEP : check(x, depth + 1, rootRead, from)
+  const fed = (x: string) => inner(x, filledBy(hiding(c.filled))) ?? (c.openHeredoc ? inner(asSent(x), filledBy(hiding(c.filled) ?? 'one value')) : undefined)
   const unseen = heredoc === undefined && fedFromOutside(c) && !argv.some(a => base(a) === 'xargs')
   if (tool === 'ssh') {
     const r = sshCommand(rest)
     if (!r.length || (SHELLS.has(base(r[0]!)) && !r.some(a => /^-[a-z]*c[a-z]*$/.test(a)))) {
-      if (heredoc !== undefined) return inner(heredoc) ?? (r.length ? inner(r.join(' '), c) : undefined)
+      if (heredoc !== undefined) return fed(heredoc) ?? (r.length ? inner(r.join(' '), c) : undefined)
       return r.length ? piped || argv.includes('<') || argv.includes('<<<') ? 'a script run on another machine' : undefined : unseen ? UNSEEN : undefined
     }
     return inner(r.join(' '), c)
@@ -167,31 +172,33 @@ function runnerStep(tool: string, rest: string[], c: Cmd, depth: number): string
   if (unseen && readsCode(tool, rest)) return UNSEEN
   if (SHELLS.has(tool)) {
     const i = rest.findIndex(a => /^-[a-z]*c[a-z]*$/.test(a))
-    return i >= 0 && rest[i + 1] ? inner(rest[i + 1]!, c) : heredoc !== undefined ? inner(heredoc) : undefined
+    return i >= 0 && rest[i + 1] ? inner(rest[i + 1]!, c) : heredoc !== undefined ? fed(heredoc) : undefined
   }
   if (INTERPRETERS.has(tool) && /(^|\/)manage\.py$/.test(rest[0] ?? '') && /^(migrate|flush|loaddata|sqlflush)$/.test(rest[1] ?? '')) return WRITE
   const typed = [valuesOf(rest, ['-c', '-e', '--eval']).join('\n'), ...inlineCode(tool, rest), heredoc !== undefined && readsCode(tool, rest) ? heredoc : '']
-  return typed.map(code => codeStep(code, line => inner(line))).find(Boolean)
+  return typed.map(code => codeStep(code, line => depth >= DEPTH ? DEEP : check(line, depth + 1, () => false))).find(Boolean)
 }
 
+type RootRead = (c: Cmd) => boolean
 const DEEP = 'a command nested too deep to read'
-function judge(c: Cmd, from: Cmd | undefined, depth: number): string | undefined {
-  const all = readings(c, from)
+function judge(c: Cmd, from: Cmd | undefined, depth: number, rootRead: RootRead): string | undefined {
+  const unseen = hiding(from?.filled) ?? (from?.filled && [...c.argv, c.heredoc ?? '', c.own ?? ''].some(a => FILLS.test(a)) ? 'lost' : undefined)
+  const all = readings(unseen ? { ...c, filled: mostFilled(c.filled, unseen) } : c, from)
   if (!all) return DEEP
-  for (const r of all) { const held = step(r, depth); if (held) return held }
+  for (const r of all) { const held = step(r, depth, rootRead); if (held) return held }
   return undefined
 }
 
-function step(c: Cmd, depth: number): string | undefined {
+function step(c: Cmd, depth: number, rootRead: RootRead): string | undefined {
   const { argv } = c
   if (argv.some((_, i) => argv[i - 1] === '>' && sys(argv[i]!))) return 'a write to a system folder'
   const { tool, rest } = unwrap(argv)
-  if (tool === 'sudo' || tool === 'doas') return 'a command as root'
+  if (tool === 'sudo' || tool === 'doas') return rootRead(c) ? undefined : 'a command as root'
   if (/^(cp|mv|install|ln|rsync)$/.test(tool) && positional(rest).length > 1 && sys(positional(rest).at(-1)!)) return 'a write to a system folder'
   if ((/^(rm|rmdir|unlink|truncate|touch|mkdir|tee|chmod|chown)$/.test(tool) || (tool === 'sed' && rest.some(a => /^-[a-zA-Z]*i/.test(a) || a.startsWith('--in-place')))) && positional(rest).some(sys)) return 'a write to a system folder'
-  if (tool === 'ssh' || tool === 'eval' || SHELLS.has(tool) || INTERPRETERS.has(tool) || isShellTool(tool, rest)) return runnerStep(tool, rest, c, depth)
+  if (tool === 'ssh' || tool === 'eval' || SHELLS.has(tool) || INTERPRETERS.has(tool) || isShellTool(tool, rest)) return runnerStep(tool, rest, c, depth, rootRead)
   const words = execCommand(tool, rest)
-  const within = words && (depth >= DEPTH ? DEEP : judge({ argv: words, piped: false }, c, depth + 1))
+  const within = words && (depth >= DEPTH ? DEEP : judge({ argv: words, piped: false, filled: c.filled }, c, depth + 1, rootRead))
   if (within) return within
   if (tool === 'rm') return rest.some(a => /^-[a-zA-Z]*[rRf]/.test(a) || a === '--recursive' || a === '--force') ? 'a forced or recursive delete' : undefined
   if (tool === 'find') return rest.includes('-delete') || rest.some((a, i) => (a === '-exec' || a === '-execdir') && base(rest[i + 1] ?? '') === 'rm') ? 'a forced or recursive delete' : undefined
@@ -219,11 +226,11 @@ function step(c: Cmd, depth: number): string | undefined {
   return undefined
 }
 
-function check(line: string, depth: number, from?: Cmd): string | undefined {
+function check(line: string, depth: number, rootRead: RootRead, from?: Cmd): string | undefined {
   const subs: string[] = []
-  for (const c of commands(line, subs)) { const held = judge(c, from, depth); if (held) return held }
-  for (const s of subs) { const held = depth < DEPTH ? check(s, depth + 1) : DEEP; if (held) return held }
+  for (const c of commands(line, subs)) { const held = judge(c, from, depth, rootRead); if (held) return held }
+  for (const s of subs) { const held = depth < DEPTH ? check(s, depth + 1, rootRead, filledBy(from?.filled)) : DEEP; if (held) return held }
   return undefined
 }
 
-export const heldCommand = (command: string): string | undefined => command.length > MAX_COMMAND ? TOO_LONG : check(command, 0)
+export const heldCommand = (command: string, rootRead: RootRead = () => false): string | undefined => command.length > MAX_COMMAND ? TOO_LONG : check(command, 0, rootRead)

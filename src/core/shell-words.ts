@@ -1,23 +1,28 @@
 import { SQL_TOOL, execCommand, fedFromOutside, inherit, inlineCode, isShellTool, readsCode, sshCommand } from './shell-stdin.ts'
 
 export const DEPTH = 4
-export type Cmd = { argv: string[]; piped: boolean; heredoc?: string; bg?: true; own?: string }
+const FILLED = ['one value', 'shown', 'lost', 'masked'] as const
+export type Filled = typeof FILLED[number]
+export const mostFilled = (a?: Filled, b?: Filled) => FILLED.findLast(f => f === a || f === b)
+export type Cmd = { argv: string[]; piped: boolean; heredoc?: string; bg?: true; own?: string; filled?: Filled; openHeredoc?: true }
 
 const REDIRECTS = new Set(['>', '<', '<<', '<<<'])
 const TAKES_WORD = new Set(['>', '<', '<<<'])
 
-type Lex = { line: string; subs: string[]; out: Cmd[]; argv: string[]; w: string | undefined; piped: boolean; delims: { word: string; strip: boolean; quoted: boolean; into?: Cmd }[] }
+type Lex = { line: string; subs: string[]; out: Cmd[]; argv: string[]; w: string | undefined; piped: boolean; filled?: Filled; delims: { word: string; strip: boolean; quoted: boolean; into?: Cmd }[] }
 
-const word = (x: Lex) => { if (x.w !== undefined) x.argv.push(x.w); x.w = undefined }
+const fill = (x: Lex, how: Filled) => { x.filled = mostFilled(x.filled, how) }
+const word = (x: Lex) => { if (x.w !== undefined) x.argv.push(x.w); if (REDIRECTS.has(x.w ?? '')) fill(x, 'masked'); x.w = undefined }
 function end(x: Lex, pipe: boolean, bg = false) {
   word(x)
   if (x.argv.length) {
-    const c: Cmd = { argv: x.argv, piped: x.piped, ...bg && { bg: true as const } }
+    const c: Cmd = { argv: x.argv, piped: x.piped, ...bg && { bg: true as const }, ...x.filled && { filled: x.filled } }
     x.out.push(c)
     for (const d of x.delims) d.into ??= c
   } else if (bg && x.out.length) x.out[x.out.length - 1]!.bg = true
   x.argv = []
   x.piped = pipe
+  x.filled = undefined
 }
 function sub(x: Lex, open: number): number {
   const { line } = x
@@ -31,9 +36,11 @@ function doubleQuoted(x: Lex, i: number): number {
   const { line } = x
   let s = ''
   for (i++; i < line.length && line[i] !== '"'; i++) {
-    if (line[i] === '\\' && i + 1 < line.length) s += line[++i]
+    if (line[i] === '$') fill(x, /^\$(@|\{(!|[^}]*@))/.test(line.slice(i, i + 200)) ? 'shown' : 'one value')
+    if (line[i] === '\\' && line[i + 1] === '\n') i++
+    else if (line[i] === '\\' && i + 1 < line.length) s += line[++i]
     else if (line[i] === '$' && line[i + 1] === '(') { const j = sub(x, i + 1); s += line.slice(i, j + 1); i = j }
-    else if (line[i] === '`') { const j = line.indexOf('`', i + 1); x.subs.push(line.slice(i + 1, j < 0 ? undefined : j)); i = j < 0 ? line.length : j }
+    else if (line[i] === '`') { const j = line.indexOf('`', i + 1); x.subs.push(line.slice(i + 1, j < 0 ? undefined : j)); i = j < 0 ? line.length : j; fill(x, 'lost') }
     else s += line[i]
   }
   x.w = (x.w ?? '') + s
@@ -49,6 +56,15 @@ function expansions(subs: string[], body: string) {
   }
 }
 
+function lineEnd(line: string, from: number, joins: boolean): number {
+  for (let j = from; j < line.length; j++) {
+    if (line[j] === '\n') return j
+    if (joins && line[j] === '\\') j++
+  }
+  return line.length
+}
+
+const markOpen = (c?: Cmd) => { if (c) c.openHeredoc = true }
 function newline(x: Lex, i: number): number {
   const { line } = x
   let at = i + 1
@@ -57,13 +73,13 @@ function newline(x: Lex, i: number): number {
   for (const d of x.delims) {
     const lines: string[] = []
     while (at < line.length) {
-      const nl = line.indexOf('\n', at), l = line.slice(at, nl < 0 ? undefined : nl)
-      at = nl < 0 ? line.length : nl + 1
+      const end = lineEnd(line, at, !d.quoted), l = line.slice(at, end)
+      at = end + 1
       if ((d.strip ? l.replace(/^\t+/, '') : l) === d.word) break
       lines.push(l)
     }
     const body = lines.join('\n'), last = ending ? x.out.at(-1) : undefined
-    if (!d.quoted) expansions(x.subs, body)
+    if (!d.quoted) { expansions(x.subs, body); markOpen(last); markOpen(d.into) }
     if (last) last.heredoc = last.heredoc === undefined ? body : `${last.heredoc}\n${body}`
     if (d.into && d.into !== last) d.into.own = d.into.own === undefined ? body : `${d.into.own}\n${body}`
   }
@@ -95,9 +111,9 @@ export function commands(line: string, subs: string[]): Cmd[] {
     else if (c === '#' && x.w === undefined) { const j = line.indexOf('\n', i); i = j < 0 ? line.length : j - 1 }
     else if (c === '\n') i = newline(x, i)
     else if (c === ' ' || c === '\t') word(x)
-    else if (c === '$' && line.startsWith('((', i + 1)) { const j = line.indexOf('))', i); x.w = (x.w ?? '') + line.slice(i, j < 0 ? undefined : j + 2); i = j < 0 ? line.length : j + 1 }
+    else if (c === '$' && line.startsWith('((', i + 1)) { fill(x, 'lost'); const j = line.indexOf('))', i); x.w = (x.w ?? '') + line.slice(i, j < 0 ? undefined : j + 2); i = j < 0 ? line.length : j + 1 }
     else if (c === '|' && line[i + 1] !== '|') { end(x, true); if (line[i + 1] === '&') i++ }
-    else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { const bg = c === '&' && line[i + 1] !== '&' && line[i + 1] !== '>' && !'<>|'.includes(line[i - 1] ?? ''); if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false, bg) }
+    else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { const bg = c === '&' && line[i + 1] !== '&' && line[i + 1] !== '>' && !'<>|'.includes(line[i - 1] ?? ''); if ('$`'.includes(c) || (c === '(' && x.argv.length) || (c === '&' && line[i + 1] === '>')) fill(x, 'lost'); if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false, bg) }
     else if (line.startsWith('<<<', i)) { word(x); x.argv.push('<<<'); i += 2 }
     else if (c === '<' && line[i + 1] === '<') i = heredocStart(x, i)
     else if ((c === '>' || c === '<') && line[i + 1] === '&') { if (/^\d$/.test(x.w ?? '')) x.w = undefined; word(x); i++; while (/[0-9-]/.test(line[i + 1] ?? '')) i++ }
@@ -107,7 +123,7 @@ export function commands(line: string, subs: string[]): Cmd[] {
       if (line[i + 1] === c || (c === '>' && line[i + 1] === '|')) i += c === '<' ? 2 : 1
       x.argv.push(c)
     }
-    else x.w = (x.w ?? '') + c
+    else { if (c === '$') fill(x, 'shown'); x.w = (x.w ?? '') + c }
   }
   end(x, false)
   return x.out
