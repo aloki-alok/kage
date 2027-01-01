@@ -57,7 +57,8 @@ function turnReader(key: string, opening: string, { fileOf, endsOf }: ReturnType
       return []
     }
     if (userLineWith(raw, APPROVAL_ANSWER)) { begins(at); return [OWNER_ANSWERED] }
-    if (userLineWith(raw, TASK_TAG) && (endAfter(starts.at(-1)!)?.at ?? at) < at) mine = false
+    const over = endAfter(starts.at(-1)!)
+    if (over && over.at <= at && userLineWith(raw, TASK_TAG)) mine = false
     return mine ? repliesIn(raw) : []
   }
   return () => {

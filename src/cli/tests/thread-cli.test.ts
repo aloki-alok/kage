@@ -26,7 +26,7 @@ const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
 type Run = { status: number | null; stdout: string; stderr: string }
 const task = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'C0TEST1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C0TEST1', ts: '5.5' } })
 const line = (o: object) => JSON.stringify(o) + '\n'
-const taskLine = (text: string) => line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
+const taskLine = (text: string, at = new Date().toISOString()) => line({ type: 'user', timestamp: at, message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
 const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'mcp__kage__reply', input: { channel: 'C0TEST1', thread_ts: '5.5', text, ...waiting && { waiting, waiting_on: 'owner' } } }] } })
 
 type Reads = Pick<Parameters<typeof listenForSessions>[2], 'chat' | 'search' | 'cards' | 'answering' | 'waiting'>
@@ -55,6 +55,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
     endRun: (who = 'C0TEST1:5.5', detail = 'ok') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail, transcript: join(project, 'sess-a.jsonl') }); l.close() },
     stopHub: () => { hub.close() },
+    lastEnd: () => { const l = openLedgers(dir); try { return l.eventsAfter(0, 1000).at(-1)!.at } finally { l.close() } },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
       const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '', ...OWN_TERMINAL, ...at.shell } })
@@ -483,7 +484,8 @@ test('a wait leaves out the replies to a later message in the same chat', async 
   const w = world(t, (_, text, w) => {
     w.transcript(taskLine(text) + replyLine('the build is green'))
     w.endRun()
-    w.transcript(taskLine('something else') + replyLine('that is the other answer', 'Other?'))
+    const endedAt = w.lastEnd()
+    w.transcript(taskLine('something else', endedAt) + replyLine('that is the other answer', 'Other?'))
     return { ok: true }
   })
   const r = await sendAndWait(w)
