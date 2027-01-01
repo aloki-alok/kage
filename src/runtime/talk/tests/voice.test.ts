@@ -31,6 +31,16 @@ test('the voice on this Mac speaks, and a computer that gave up leaves it runnin
   assert.deepEqual(asked, ['warm hi_IN', 'close'])
 })
 
+test('with Hindi and English both on, the Mac voice warms up and speaks each sentence in its own language', async () => {
+  const asked: string[] = []
+  const near = { warm: async (locale?: string) => { asked.push(`warm ${locale}`) }, say: async (_: string, locale: string | undefined) => Buffer.from(`${locale}`), close: () => {} }
+  const mac = await voiceFor({ locale: 'mul_IN' }, { room: '/tmp', near, quit: new AbortController().signal, note: () => {} })
+  const heard: string[] = []
+  for (const text of ['Sure.', 'ठीक है।']) for await (const c of mac.speak(text, new AbortController().signal, { locale: 'mul_IN' })) heard.push(c.toString())
+  assert.deepEqual(heard, ['en_IN', 'hi_IN'])
+  assert.deepEqual(asked, ['warm en_IN'])
+})
+
 test('a computer that answers is the voice', async () => {
   const s = setup(async () => remote)
   assert.equal(await s.ask(), remote)

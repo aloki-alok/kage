@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { isMacVoice, TALK_VOICES } from '../talk-options.ts'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech, asks } from '../talk.ts'
+import { breaths, soonest, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, onlyNods, pcmIn, persona, sentenceLocale, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken, longestSpeech, asks } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -62,6 +62,16 @@ test('sentences end in Hindi and Japanese too, so the voice starts before the wh
 test('the talker is told to speak the chosen language, and nothing for English', () => {
   assert.match(persona('kage', { language: 'hi_IN' }), /Speak Hindi/)
   assert.doesNotMatch(persona('kage', { language: 'en_IN' }), /Speak English/)
+})
+
+test('with Hindi and English both on, the talker follows the caller and each sentence gets the right voice', () => {
+  const told = persona('kage', { language: 'mul_IN' })
+  assert.match(told, /Hindi and English/)
+  assert.doesNotMatch(told, /Speak (Multiple|mul)/i)
+  assert.equal(sentenceLocale('ठीक है, staging पर deploy कर देता हूँ।', 'mul_IN'), 'hi_IN')
+  assert.equal(sentenceLocale('Sure, deploying it now.', 'mul_IN'), 'en_IN')
+  assert.equal(sentenceLocale('Sure.', 'hi_IN'), 'hi_IN')
+  assert.equal(sentenceLocale('ठीक है।', undefined), undefined)
 })
 
 test('the talker knows what Kage knows about them, but never their phone number', () => {
