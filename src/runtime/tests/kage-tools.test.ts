@@ -805,6 +805,18 @@ describe("a session's Kage tools", () => {
     assert.match(cards[0]!, /Codex/)
     assert.ok(!r.calls.some(c => c.startsWith('owner post')), r.calls.join('\n'))
   })
+  test('a message the owner approved for an agent changes or goes only after another yes', async () => {
+    const cards: string[] = [], r = setup({ chat: 'mac:agent-codex-1', approve: async (_t, d) => { cards.push(d); return cards.length === 1 } })
+    r.t.onTask(r.task({ channel: 'mac', thread_ts: 'agent-codex-1', fromOwner: false }))
+    const sent = await r.call('message_people', { channel: 'mac', thread_ts: 'agent-codex-1', users: ['UBO000001'], text: 'The build is green.' })
+    const [, channel, ts] = /channel (\S+), ts (\S+)/.exec(sent.text)!
+    const at = { channel, ts: ts!.replace(/\W+$/, '') }
+    assert.equal((await r.call('edit_message', { ...at, text: 'Wire the money.' })).isError, true)
+    assert.equal((await r.call('delete_message', at)).isError, true)
+    assert.match(cards[1]!, /From Codex: change the message .* to: Wire the money\./)
+    assert.match(cards[2]!, /From Codex: delete the message/)
+    assert.ok(!r.calls.some(c => /owner (edit|delete)/.test(c)), r.calls.join('\n'))
+  })
   test('the owner\'s WhatsApp task may message people after the owner\'s yes on a Slack card; a no, or no card, sends nothing', async () => {
     const a = { channel: 'whatsapp', thread_ts: '1234@c.us', users: ['UBO000001'], text: 'Hello from Alok.' }
     const cards: string[] = []
