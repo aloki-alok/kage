@@ -25,7 +25,7 @@ import { forgetGrant, noteGrant } from '../runtime/permissions.ts'
 type Options = {
   zone?: () => string
   d: Dispatcher<ToSession>; store: Store; ledgers: Ledgers; limits: ReturnType<typeof limitPause>; MAX: number
-  placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void
+  placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void; accepted: (key: string, task: Task) => void
   failed: (m: ToSession) => void; dropRelay: (key: string) => void
   botDm: string; post: (text: string, at?: { channel: string; thread_ts: string; kind: Conversation['kind'] }) => Promise<{ channel: string; ts: string }>
   deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string; dir?: string; hide: (s: string) => string
@@ -136,6 +136,7 @@ function tell(o: Options, asked: string, text: string, where: TypedIn, { files, 
   noteTrust(key, task)
   const r = d.task(key, task, Date.now())
   if (r === 'failed') { failed(task); return { refused: 'could not start a session there' } }
+  o.accepted(key, task)
   if (where !== 'terminal' && quote === undefined) remember(o, key, text)
   return r === 'held' ? { ok: true, held: true } : { ok: true }
 }

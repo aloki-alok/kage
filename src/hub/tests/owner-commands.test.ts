@@ -60,7 +60,7 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; dir?: str
     zone: () => 'UTC', hide: (s: string) => s,
     ledgers: { add: (n: string, row: string[]) => { if (n === 'promises') promises.push(row) }, text: (n: string) => n === 'promises' ? promises.map(r => ['at', ...r].join('\t')).join('\n') : o.waiting ?? `2026-11-01T00:00:00.000Z\topen\tCTEST1:1.1\t\tq1\n` },
     limits: { paused: () => paused, counts: { limitHits: 0 } }, MAX: 4, placeOf: (k: string) => `#${k}`,
-    closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`),
+    closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`), accepted: () => {},
     failed: () => calls.push('failed'), dropRelay: (key: string) => calls.push(`drop ${key}`), botDm: 'DTEST', post: async () => ({ channel: 'X', ts: '1' }), dir: o.dir,
     newId: () => 'm2', mainPlace: 'DM with Kage', deliver: (c: object, task: unknown, place: string) => { calls.push(`deliver ${JSON.stringify(c)} ${place}`); tasks.push(task); return o.result ?? 'sent' },
   } as never)
@@ -306,7 +306,7 @@ test('a thread named from its open question hides a private value before the nam
     botDm: 'DTEST', hide: (s: string) => s.replaceAll(value, '[secret]'), placeOf: () => 'a thread',
     ledgers: { text: () => `2026-01-01T00:00:00.000Z\topen\tCTEST1:9.9\t\t${what}\n`, add: () => {} },
     store: { conversation: () => undefined, seen: (_k: string, _c: object, place: string) => void places.push(place) },
-    limits: { paused: () => undefined }, closedTo: () => {}, noteTrust: () => {}, d: { task: () => 'sent' }, MAX: 4,
+    limits: { paused: () => undefined }, closedTo: () => {}, noteTrust: () => {}, accepted: () => {}, d: { task: () => 'sent' }, MAX: 4,
   } as never)
   c.tell('CTEST1:9.9', 'yes', 'card')
   assert.equal(places.length, 1)

@@ -242,7 +242,7 @@ let waSelf: string | undefined
 const refreshWaSelf = () => { const at = waha(); if (at) void wahaSelf(at.url, at.key).then(id => { waSelf = id ?? waSelf }) }
 refreshWaSelf()
 const threadMeta = hubThreadMeta({ DIR, PROJECT, store, ledgers, d, stopThread, ownerChat: () => { refreshWaSelf(); return waSelf } })
-const commands = ownerCommands({ hide, zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
+const commands = ownerCommands({ hide, zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, accepted: handoff.accepted, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
 openAppSocket({
   HUB, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, secrets, conn, waha, slack, off, health, d, store, ledgers, deferred, live, notes, keepNote, owner, appKeep, appOpen, hands, waitingInbox,
   commands, threadMeta, stopThread, failed, topics, previews, faileds, sessionKeys, placeOf, ownerVerdict, google, profile, browser, kag, github, voice, email, jobs, replies, jobHands, limits, runnerNow, trust, updates,

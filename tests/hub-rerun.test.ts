@@ -65,8 +65,9 @@ describe('the real hub with a fake Claude', { concurrency: true }, () => {
     const told = await hub.act('tell', { key: chat, text: 'say are you there' })
     assert.ok(!told.refused, JSON.stringify(told))
     const after = await restart(() => writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, autoUpdate: false, report: { enabled: false } })))
-    await after.said('echo: say are you there', 30_000, chat)
-    assert.equal((await after.replies(chat)).filter(r => r.includes('are you there')).length, 1)
+    const asked = async () => (await after.get<{ entries: { kind: string; text?: string }[] }>(`/api/chat?key=${encodeURIComponent(chat)}`)).entries.filter(e => e.kind === 'asked' && e.text === 'say are you there').length
+    await until('answer to the follow-up', 30_000, async () => (await after.replies(chat)).length === 2, after.log)
+    assert.equal(await asked(), 1)
   }))
 
   test('runs a turn again after its process dies, and resumes one a restart cut', { timeout: 150_000 }, () => withHub(() => {}, async (hub, restart, _store, dir) => {
