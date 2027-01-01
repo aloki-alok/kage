@@ -15,15 +15,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.356",
-    "@aws-sdk/client-s3": "3.1196.0",
-    "@aws-sdk/client-sesv2": "3.1196.0",
-    "@aws-sdk/client-sqs": "3.1196.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@aws-sdk/client-s3": "3.1198.0",
+    "@aws-sdk/client-sesv2": "3.1198.0",
+    "@aws-sdk/client-sqs": "3.1198.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@slack/socket-mode": "^3.2.1",
     "@slack/web-api": "^8.8.0",
-    "mailauth": "8.2.3",
-    "mailparser": "3.15.15",
+    "mailauth": "8.2.5",
+    "mailparser": "3.15.17",
     "zod": "^4.6.7"
   },
   "devDependencies": {
