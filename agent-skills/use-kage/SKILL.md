@@ -31,7 +31,7 @@ If `KAGE_SESSION` is set, you are already inside Kage. Use your own tools, and s
    | `failed` | The turn broke. | Read `replies` for what it did before that, and tell the user. |
    | `sent` or `held` | You did not wait. | Read the chat later. |
 
-4. Read the chat later with `kage thread read <key> --json`.
+4. Read the chat later with `kage thread read <key> --json`. `entries` holds the replies. `question` or `needsYes` shows what waits for the user. Here `state` is the state of the chat: `working` or `starting` means that Kage is not finished, and `quiet` or `closed` means that no turn runs now.
 5. Continue in the same chat with `kage thread send --wait --json <key> '<message>'`. Start a new chat only for a new task.
 
 ## Find earlier work
