@@ -578,6 +578,27 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.match(await callKage(t.sdk.runs.at(-1)!, 'post_as_kage', { channel: 'C1', thread_ts: '5.5', to: 'CTEST9', text: 'hello' }), /posted as Kage/)
     t.s.runner.stop('C1:5.5')
   })
+  test("after the owner takes a chat into the terminal and back, a message Claude read there does not run twice, unless it was read in a teammate's turn", async () => {
+    for (const [fromOwner, after] of [[true, []], [false, ['also check the disk']]] as const) {
+      const t = setup({ transcript: true })
+      t.d.task('C1:5.5', t.task({ fromOwner, content: 'check the logs' }), 0)
+      await tick()
+      const run = t.sdk.runs[0]!
+      run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+      await tick()
+      t.d.task('C1:5.5', t.task({ content: 'also check the disk' }), 1)
+      await tick()
+      run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'started' })
+      await tick()
+      t.d.hold('C1:5.5')
+      t.d.release('C1:5.5', 2)
+      t.d.task('C1:5.5', t.task({ content: 'back again' }), 3)
+      await tick()
+      const said = t.sdk.runs.slice(1).flatMap(r => r.said).join('\n')
+      assert.deepEqual(['also check the disk', 'back again'].filter(words => said.includes(words)), [...after, 'back again'])
+      t.s.runner.stop('C1:5.5')
+    }
+  })
   test("the owner's message folded into a teammate's turn runs again as the owner's own turn once that turn ends", async () => {
     const t = setup({ transcript: true, restartMs: 60_000 })
     t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: check the logs' }), 0)

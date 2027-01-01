@@ -83,11 +83,16 @@ function onFirstOutput({ key, s, resumed }: Live, t: Turn, m: SDKMessage) {
 
 const startOf = (t: Turn, resumed: boolean) => t.ran ? 'warm' : resumed ? 'resumed' : 'new'
 
-const tellReached = (o: Hub['o'], marked: Task[]) => { if (marked.length) o.onReached?.(marked) }
+const runsAgain = (s: Session, t: Task) => s.sender !== 'owner' && senderOf(t) === 'owner'
+function tellReached(o: Hub['o'], s: Session, marked: Task[]) {
+  if (!marked.length) return
+  o.onReached?.(marked)
+  o.hub().read(marked.filter(t => !runsAgain(s, t)))
+}
 
 function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
-  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
+  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, s, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
   for (const b of m.message.content) {
     if (b.type === 'tool_use') s.tools.add(b.id)
     if (b.type === 'tool_result') { s.tools.delete(b.tool_use_id); o.steps?.ended(key, b.tool_use_id) }
@@ -114,11 +119,11 @@ function onPost({ o }: Hub, t: Turn, m: SDKMessage) {
   }
 }
 
-function taken(o: Hub['o'], x: Session['turn'][number]) {
+function taken(o: Hub['o'], s: Session, x: Session['turn'][number]) {
   x.waits = false
   if (!x.mid) return
   x.begun = true
-  tellReached(o, markReached([x], 'claude'))
+  tellReached(o, s, markReached([x], 'claude'))
 }
 
 function onState({ o }: Hub, live: Live, t: Turn, m: SDKMessage) {
@@ -128,7 +133,7 @@ function onState({ o }: Hub, live: Live, t: Turn, m: SDKMessage) {
   if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
-  if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) taken(o, x)
+  if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) taken(o, s, x)
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started
 }
 

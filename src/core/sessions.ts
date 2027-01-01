@@ -69,9 +69,7 @@ export class Dispatcher<M> {
     if (this.#live.has(key) && !this.resumable(key)) this.#close(key)
     const send = this.#conns.get(key)
     if (send) {
-      this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
-      send(msg)
-      this.#opts.onSent?.(key, msg)
+      this.#hand(key, msg, send)
       return 'sent'
     }
     if (!this.#pending.has(key)) this.#startedAt.set(key, now)
@@ -79,6 +77,16 @@ export class Dispatcher<M> {
     if (this.#held.has(key)) return 'held'
     if (this.#live.has(key)) return 'starting'
     return this.#admit(key, now)
+  }
+
+  #hand(key: string, msg: M, send: (m: M) => void) {
+    this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
+    send(msg)
+    this.#opts.onSent?.(key, msg)
+  }
+
+  read(messages: readonly M[]) {
+    for (const [key, unread] of this.#midTurn) this.#midTurn.set(key, unread.filter(m => !messages.includes(m)))
   }
 
   quietEverywhere = (now: number): boolean => this.unquiet(now).length === 0
@@ -217,12 +225,10 @@ export class Dispatcher<M> {
   connect(key: string, send: (m: M) => void): boolean {
     if (!this.#live.has(key)) return false
     this.#conns.set(key, send)
-    for (const m of this.#pending.get(key) ?? []) { send(m); this.#opts.onSent?.(key, m) }
+    for (const m of this.#pending.get(key) ?? []) this.#hand(key, m, send)
     this.#pending.delete(key)
     return true
   }
-
-  read(_messages: readonly M[]) {}
 
   disconnect(key: string, send: (m: M) => void) {
     if (this.#conns.get(key) !== send) return
