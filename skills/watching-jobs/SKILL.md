@@ -55,6 +55,7 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
 3. In the owner's DM, when the reply tool has an `about` field, set it on every post. `customers_hurt` and `needs_owner` post at once, so use them only when that is true now. `news` and `all_fine` wait for the daily roundup, so the first sentence must make sense alone.
 4. If the change needs nothing from the owner, post nothing.
+5. When you are asked what an alert means and the cause is a false alarm in a rule you may change, fix the rule in the same turn and report the fix, because an explanation alone costs the asker a second message. If the fix needs a yes, name the one exact step that ends it.
 
 ## Tell the asker how it wakes
 

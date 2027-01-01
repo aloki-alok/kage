@@ -11,6 +11,7 @@ description: Use before you say a change is done, live, fixed, merged, scheduled
 4. Retry a write only after a read shows it did not run. A retry on a write that ran does it twice.
 5. A status can hide the outcome. A done or completed state may not mean the intended result, so read the content (the transcript, the row, the output) before you say it did.
 6. A risk found by searching code is a guess. Trace each path, check real data for real cases, then label each risk real, possible or not real.
+7. The report that closes a piece of work names the state of each pull request, where the work is tracked, who or what reviewed it, and what is left, because the reader has to come back and ask for any of these that is missing. Leave out the ones that do not apply.
 
 ## Causes and baselines
 
