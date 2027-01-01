@@ -4,9 +4,9 @@ const plain = (key: ArrayBuffer | null | undefined) => btoa(String.fromCharCode(
 
 export async function joinAlerts(door: AlertDoor): Promise<boolean> {
   if (!('PushManager' in window) || Notification.permission !== 'granted') return false;
-  const key = await door.key();
-  if (!key) return false;
   try {
+    const key = await door.key();
+    if (!key) return false;
     const { pushManager } = await navigator.serviceWorker.ready;
     const kept = await pushManager.getSubscription();
     const fits = kept !== null && plain(kept.options.applicationServerKey) === key;
@@ -17,4 +17,11 @@ export async function joinAlerts(door: AlertDoor): Promise<boolean> {
     console.error('This phone could not sign up for alerts', error);
     return false;
   }
+}
+
+export function stayJoined(door: AlertDoor): () => void {
+  const join = () => { if (!document.hidden) void joinAlerts(door); };
+  join();
+  document.addEventListener('visibilitychange', join);
+  return () => document.removeEventListener('visibilitychange', join);
 }

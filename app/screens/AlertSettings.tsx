@@ -18,8 +18,8 @@ import type { SettingsState } from './useSettings.ts';
 type Change = SettingsState['change'];
 type Page = { view: SettingsView; change: Change; onSaved: () => void };
 
-function PhonePermissionRow({ who, phone }: { who: string; phone: boolean }) {
-  const check = useNotificationSetup(false, who, phone);
+function PhonePermissionRow({ who, phone, on }: { who: string; phone: boolean; on: boolean }) {
+  const check = useNotificationSetup(false, who, phone, on);
   return (
     <FormRow label="Notifications" tone={check.blocked ? 'trouble' : undefined} description={(check.blocked || check.test !== 'idle') && check.hint}>
       {check.showSettings && <Button size="small" onClick={check.settings}>Open Settings</Button>}
@@ -53,7 +53,7 @@ export function DeviceAlerts({ on, who }: { on: boolean; who: string }) {
   return (
     <FormGroup title="This device" note={on ? undefined : `Notifications are off on ${there('this computer')}.`}>
       <PreviewsRow />
-      <PhonePermissionRow who={who} phone={phone} />
+      <PhonePermissionRow who={who} phone={phone} on={on} />
     </FormGroup>
   );
 }

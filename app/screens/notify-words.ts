@@ -1,4 +1,4 @@
-type Notified = { status: string; native: boolean; test: 'idle' | 'busy' | 'sent' | 'failed' | 'settingsFailed'; preview: boolean; phone: boolean; who: string; closed?: boolean };
+type Notified = { status: string; native: boolean; test: 'idle' | 'busy' | 'sent' | 'failed' | 'settingsFailed'; preview: boolean; phone: boolean; who: string; closed?: boolean; on?: boolean };
 
 const ON_PHONE: Record<string, string> = {
   denied: 'Allow notifications for Kage in your phone’s settings.',
@@ -16,8 +16,8 @@ function onPhone(status: string, test: Notified['test'], who: string, closed: bo
   return status === 'default' ? `Allow notifications when asked. ${who} will send one test notification.` : ON_PHONE[status];
 }
 
-export function notifyWords({ status, native, test, preview, phone, who, closed = false }: Notified): string {
-  const said = phone && !native && !preview ? onPhone(status, test, who, closed) : undefined;
+export function notifyWords({ status, native, test, preview, phone, who, closed = false, on = true }: Notified): string {
+  const said = phone && !native && !preview ? onPhone(status, test, who, closed && on) : undefined;
   if (said) return said;
   if (preview) return 'Preview only. No notification will be sent.';
   if (test === 'settingsFailed') return 'Open System Settings → Notifications → Kage.';

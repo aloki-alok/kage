@@ -40,3 +40,8 @@ test('a phone is told if notifications reach it with Kage closed, or only while 
   }
   assert.doesNotMatch(notifyWords({ status: 'granted', test: 'idle', native: false, preview: false, phone: false, who: 'Kage' }), /only while/);
 });
+
+test('a phone is not told that alerts reach it while notifications are off on the computer', () => {
+  const said = notifyWords({ status: 'granted', test: 'sent', native: false, preview: false, phone: true, who: 'Kage', closed: true, on: false });
+  assert.doesNotMatch(said, /with Kage closed/);
+});

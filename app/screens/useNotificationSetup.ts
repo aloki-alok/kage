@@ -6,7 +6,7 @@ import { notifyWords } from './notify-words.ts';
 
 type Test = 'idle' | 'busy' | 'sent' | 'failed' | 'settingsFailed';
 
-export function useNotificationSetup(preview = false, who = 'Kage', phone = false) {
+export function useNotificationSetup(preview = false, who = 'Kage', phone = false, on = true) {
   const native = notifyPermission() === 'native';
   const [status, setStatus] = useState('unknown');
   const [test, setTest] = useState<Test>('idle');
@@ -38,5 +38,5 @@ export function useNotificationSetup(preview = false, who = 'Kage', phone = fals
   const blocked = ['denied', 'quiet', 'unsupported', 'legacy'].includes(status);
   const showSettings = native && !preview && status !== 'legacy' && (blocked || test === 'failed' || test === 'sent');
   const label = test === 'sent' ? 'Send again' : status === 'default' ? 'Allow and test' : 'Send a test';
-  return { test, send, settings, blocked, showSettings, label, hint: notifyWords({ status, native, test, preview, phone, who, closed }), native };
+  return { test, send, settings, blocked, showSettings, label, hint: notifyWords({ status, native, test, preview, phone, who, closed, on }), native };
 }

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { joinAlerts } from '../phone-alerts.ts';
+import { joinAlerts, stayJoined } from '../phone-alerts.ts';
 
 type Kept = { options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => object };
 const bytes = (text: string) => new Uint8Array(Buffer.from(text)).buffer;
 
-function phone(over: { permission?: string; kept?: string; refuse?: boolean; noPush?: boolean } = {}) {
+function phone(over: { permission?: string; kept?: string; refuse?: boolean; noPush?: boolean; noKey?: boolean; turnedAway?: boolean } = {}) {
   const did: string[] = [], sent: object[] = [];
   const made = (key: string): Kept => ({ options: { applicationServerKey: bytes(key) }, unsubscribe: async () => { did.push(`drop ${key}`); return true; }, toJSON: () => ({ endpoint: `https://push.example/${key}` }) });
   const pushManager = {
@@ -20,8 +20,8 @@ function phone(over: { permission?: string; kept?: string; refuse?: boolean; noP
   Object.assign(globalThis, { window: { ...!over.noPush && { PushManager: class {} } }, Notification: { permission: over.permission ?? 'granted' } });
   Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker: { ready: Promise.resolve({ pushManager }) } }, configurable: true });
   const door = {
-    key: async () => Buffer.from('new').toString('base64url'),
-    join: async (address: object) => { sent.push(address); return true; },
+    key: async () => over.noKey ? undefined : Buffer.from('new').toString('base64url'),
+    join: async (address: object) => { sent.push(address); return !over.turnedAway; },
   };
   return { did, sent, door };
 }
@@ -47,4 +47,30 @@ test('a phone that did not allow notifications, or has no push service, is not s
     assert.equal(await joinAlerts(door), false, JSON.stringify(over));
     assert.deepEqual(sent, []);
   }
+});
+
+test('a phone that the computer turns away is not told that alerts reach it', async () => {
+  assert.equal(await joinAlerts(phone({ turnedAway: true }).door), false);
+});
+
+test('a phone leaves its address alone when the computer has no key to give', async () => {
+  const { door, did, sent } = phone({ kept: 'old', noKey: true });
+  assert.equal(await joinAlerts(door), false);
+  assert.deepEqual([did, sent], [[], []]);
+});
+
+test('a computer that fails to answer does not break the page', async () => {
+  const { door } = phone();
+  assert.equal(await joinAlerts({ ...door, key: async () => { throw new Error('no answer'); } }), false);
+});
+
+test('a phone signs up again each time Kage comes back to the front, until the page is left', async () => {
+  const { door, sent } = phone({ kept: 'new' });
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  Object.assign(globalThis, { document: page });
+  const turn = async (hidden: boolean) => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')); await new Promise(done => setTimeout(done, 5)); return sent.length; };
+  const leave = stayJoined(door);
+  assert.deepEqual([await turn(true), await turn(false), await turn(true), await turn(false)], [1, 2, 2, 3]);
+  leave();
+  assert.equal(await turn(false), 3);
 });
