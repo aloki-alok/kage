@@ -617,27 +617,57 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.doesNotMatch(t.sdk.runs.slice(1).flatMap(r => r.said).join('\n'), /resumed after the restart/)
     t.s.runner.stop('C1:5.5')
   })
-  test("the owner's message that runs again as the owner's own turn is not run a third time after the terminal", async () => {
-    const t = setup({ transcript: true })
-    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: check the logs' }), 0)
-    await tick()
-    const run = t.sdk.runs[0]!
-    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
-    await tick()
-    t.d.task('C1:5.5', t.task({ content: 'also check the disk' }), 1)
-    await tick()
-    run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'completed' })
-    run.emit({ type: 'result', total_cost_usd: 1 })
-    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
-    await tick()
-    const own = t.sdk.runs.length
-    assert.match(t.sdk.runs.flatMap(r => r.said).join('\n'), /runs now with the owner's tools/)
-    t.d.hold('C1:5.5')
-    t.d.release('C1:5.5', 2)
-    t.d.task('C1:5.5', t.task({ content: 'back again' }), 3)
-    await tick()
-    assert.doesNotMatch(t.sdk.runs.slice(own).flatMap(r => r.said).join('\n'), /also check the disk/)
-    t.s.runner.stop('C1:5.5')
+  test("the owner's message sent again as the owner's own turn is kept by the terminal until Claude reads it, and then not run again", async () => {
+    for (const [read, times] of [[false, 1], [true, 0]] as const) {
+      const t = setup({ transcript: true })
+      t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: check the logs' }), 0)
+      await tick()
+      const run = t.sdk.runs[0]!
+      run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+      await tick()
+      t.d.task('C1:5.5', t.task({ content: 'also check the disk' }), 1)
+      await tick()
+      run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'completed' })
+      run.emit({ type: 'result', total_cost_usd: 1 })
+      run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+      await tick(40)
+      const now = t.sdk.runs.at(-1)!
+      assert.match(String(now.said.at(-1)), /runs now with the owner's tools/)
+      if (read) now.emit({ type: 'command_lifecycle', command_uuid: now.uuids.at(-1), state: 'started' })
+      await tick()
+      const before = t.sdk.runs.length
+      t.d.hold('C1:5.5')
+      t.d.release('C1:5.5', 2)
+      t.d.task('C1:5.5', t.task({ content: 'back again' }), 3)
+      await tick()
+      const said = t.sdk.runs.slice(before).flatMap(r => r.said).join('\n')
+      assert.equal(said.split('also check the disk').length - 1, times)
+      assert.match(said, /back again/)
+      t.s.runner.stop('C1:5.5')
+    }
+  })
+  test('a message still unread when Claude died is kept once, not twice, when a terminal takes the chat after it came back', async () => {
+    for (const handedBack of [true, false]) {
+      const t = setup({ transcript: true, ...handedBack && { onRerun: (key: string, cut: Task[], unread: Task[]) => { for (const x of [...cut, ...unread]) t.d.task(key, x, 2) } } })
+      t.d.task('C1:5.5', t.task({ content: 'check the logs' }), 0)
+      await tick()
+      const run = t.sdk.runs[0]!
+      run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+      await tick()
+      t.d.task('C1:5.5', t.task({ content: 'not read before the crash' }), 1)
+      await tick()
+      t.sdk.crash(0, 'claude exited with code 1')
+      await tick(40)
+      const before = t.sdk.runs.length
+      assert.ok(before > 1)
+      t.d.hold('C1:5.5')
+      t.d.release('C1:5.5', 3)
+      t.d.task('C1:5.5', t.task({ content: 'back again' }), 4)
+      await tick()
+      const said = t.sdk.runs.slice(before).flatMap(r => r.said).join('\n')
+      assert.equal(said.split('not read before the crash').length - 1, 1, `handed back: ${handedBack}`)
+      t.s.runner.stop('C1:5.5')
+    }
   })
   test("the owner's message folded into a teammate's turn runs again as the owner's own turn once that turn ends", async () => {
     const t = setup({ transcript: true, restartMs: 60_000 })

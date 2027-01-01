@@ -2,7 +2,7 @@ import { threadKind } from '../core/ledgers.ts'
 import type { Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { log, logKey } from './log.ts'
 import { channelTag, type Inbox } from './sdk-inbox.ts'
-import { lowest, lowestSender, senderOf } from '../core/gate.ts'
+import { lowest, lowestSender, OWNER_AGAIN, senderOf } from '../core/gate.ts'
 import type { Limit } from './limit-pause.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from './protocol.ts'
@@ -10,8 +10,8 @@ import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import { silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
-import { mayRerun } from '../core/rerun.ts'
-import { sendAsOwners, tellReached } from './sdk-reading.ts'
+import { markReached, mayRerun } from '../core/rerun.ts'
+import { turnBegan } from './sdk-unread.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 import { turnOutcome, type TurnFacts } from '../core/events.ts'
 import { answersInThread } from '../core/blocks.ts'
@@ -26,13 +26,14 @@ type Turn = { blocked: boolean; posting: Map<string, { settles: boolean }>; spok
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const MAX_EXITS = 5
+const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
 const limitNote = (t: Turn): Limit => ({ kind: t.limit!, ...(t.limit === 'rate_limit' && t.resetsAt && { until: t.resetsAt }), ...(t.limit === 'rate_limit' && t.window && { window: t.window }) })
 
-function sendAgain(o: Hub['o'], live: Live) {
+function sendAgain(live: Live) {
   if (live.unseen && live.s.turn.length) return
   live.unseen = false
   for (const t of live.s.held.splice(0)) live.send(t)
-  sendAsOwners(o, live.s.again.splice(0), live.send)
+  for (const t of live.s.again.splice(0)) live.send(ownerAgain(t))
 }
 
 export async function follow(h: Hub, live: Live) {
@@ -83,9 +84,11 @@ function onFirstOutput({ key, s, resumed }: Live, t: Turn, m: SDKMessage) {
 
 const startOf = (t: Turn, resumed: boolean) => t.ran ? 'warm' : resumed ? 'resumed' : 'new'
 
+const tellReached = (o: Hub['o'], marked: Task[]) => { if (marked.length) o.onReached?.(marked) }
+
 function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
-  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, s, s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude')
+  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
   for (const b of m.message.content) {
     if (b.type === 'tool_use') s.tools.add(b.id)
     if (b.type === 'tool_result') { s.tools.delete(b.tool_use_id); o.steps?.ended(key, b.tool_use_id) }
@@ -112,11 +115,11 @@ function onPost({ o }: Hub, t: Turn, m: SDKMessage) {
   }
 }
 
-function taken(o: Hub['o'], s: Session, x: Session['turn'][number]) {
+function taken(o: Hub['o'], x: Session['turn'][number]) {
   x.waits = false
-  if (!x.mid) return
   x.begun = true
-  tellReached(o, s, [x], 'claude')
+  if (!x.mid) return
+  tellReached(o, markReached([x], 'claude'))
 }
 
 function onState({ o }: Hub, live: Live, t: Turn, m: SDKMessage) {
@@ -124,9 +127,9 @@ function onState({ o }: Hub, live: Live, t: Turn, m: SDKMessage) {
   if (m.type === 'system' && m.subtype === 'compact_boundary') t.compactions++
   if (m.type === 'system' && m.subtype === 'status' && m.compact_result === 'failed') t.compactFailed = true
   if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
-  if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(o, live) }
+  if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') { live.unseen = false; turnBegan(s) } if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
-  if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) taken(o, s, x)
+  if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) taken(o, x)
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started
 }
 
@@ -241,7 +244,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
   t.cause = t.spoke = t.heard = t.offline = t.apiError = t.compactFailed = undefined
   t.compactions = 0
   t.ran = true
-  if (!live.sawState) { s.state = 'idle'; sendAgain(o, live) }
+  if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 
 function keepUnread({ s, full }: Live) {
@@ -303,5 +306,5 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   const gone = new Set(lost.map(x => channelTag(x.task)))
   const queued = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))
   const unread = cutRead(o, key, s, t, queued)
-  setTimeout(() => { if (s.stopped) return; live.reopen(unread); for (const m of s.held.splice(0)) s.run!.send(m); if (s.turn.every(x => senderOf(x.task) === 'owner')) sendAsOwners(o, s.again.splice(0), s.run!.send) }, s.ownerTools && !live.full ? 0 : o.restartMs ?? 3000)
+  setTimeout(() => { if (s.stopped) return; live.reopen(unread); for (const m of s.held.splice(0)) s.run!.send(m); if (s.turn.every(x => senderOf(x.task) === 'owner')) for (const a of s.again.splice(0)) s.run!.send(ownerAgain(a)) }, s.ownerTools && !live.full ? 0 : o.restartMs ?? 3000)
 }

@@ -19,6 +19,7 @@ import type { RunnerCause } from '../core/runner-health.ts'
 import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Runner } from '../core/runners.ts'
+import { unreadIn } from './sdk-unread.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
 import type { Review } from './kagelets/review.ts'
@@ -226,6 +227,8 @@ function ownFactsOf(o: SdkOptions, key: string, id: string) {
   return { ownFacts, limits: ownFacts ? o.ownerLimits() : undefined }
 }
 
+const busyNow = (s: Session | undefined) => !!s && (s.state !== 'idle' || (inBackground(s.work, Date.now()) && 'background'))
+
 export function sdkSessions(o: SdkOptions) {
   const sessions = new Map<string, Session>()
   const h: Hub = { o, sessions, picks: new Map(), spent: new Map() }
@@ -256,12 +259,9 @@ export function sdkSessions(o: SdkOptions) {
       s.run?.q.close()
       sessions.delete(key)
     },
+    unread: key => unreadIn(sessions.get(key)),
     lastActivity: key => sessions.get(key)?.last ?? 0,
-    busy(key) {
-      const s = sessions.get(key)
-      if (!s) return false
-      return s.state !== 'idle' || (inBackground(s.work, Date.now()) && 'background')
-    },
+    busy: key => busyNow(sessions.get(key)),
   }
   const turnOf = (key: string) => { const s = sessions.get(key); return s && !s.stopped && s.state !== 'idle' ? s.turn[0]?.uuid : undefined }
   const ownerTurn = (key: string) => turnOf(key) !== undefined && sessions.get(key)!.sender === 'owner'

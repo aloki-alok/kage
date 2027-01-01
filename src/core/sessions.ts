@@ -57,7 +57,9 @@ export class Dispatcher<M> {
     if (this.#live.has(key) && !this.resumable(key)) this.#close(key)
     const send = this.#conns.get(key)
     if (send) {
-      this.#hand(key, msg, send)
+      this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
+      send(msg)
+      this.#opts.onSent?.(key, msg)
       return 'sent'
     }
     if (!this.#pending.has(key)) this.#startedAt.set(key, now)
@@ -65,16 +67,6 @@ export class Dispatcher<M> {
     if (this.#held.has(key)) return 'held'
     if (this.#live.has(key)) return 'starting'
     return this.#admit(key, now)
-  }
-
-  #hand(key: string, msg: M, send: (m: M) => void, unread: M[] = []) {
-    this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : unread.length ? [...unread, msg] : [])
-    send(msg)
-    this.#opts.onSent?.(key, msg)
-  }
-
-  read(messages: readonly M[]) {
-    for (const [key, unread] of this.#midTurn) this.#midTurn.set(key, unread.filter(m => !messages.includes(m)))
   }
 
   quietEverywhere = (now: number): boolean => this.unquiet(now).length === 0
@@ -130,7 +122,7 @@ export class Dispatcher<M> {
     if (this.#live.has(key)) {
       const kind = this.#busyKind(key)
       cut = [...this.#perms.values()].includes(key) ? 'asking' : kind === true ? 'busy' : kind ? 'watching' : undefined
-      const queued = cut ? this.#midTurn.get(key) ?? [] : []
+      const queued = this.#unread(key, !!cut)
       if (queued.length) this.#pending.set(key, [...queued, ...this.#pending.get(key) ?? []])
       this.#close(key, true)
       for (const m of queued) this.#opts.onKept?.(key, m)
@@ -158,7 +150,7 @@ export class Dispatcher<M> {
       : [...this.#perms.values()].includes(key) ? 'asking' : undefined
     if (running && !cut) { this.#ending.add(key); return { ok: true, ending: true, ...(running === 'asking' && { asking: true as const }), dropped: [] } }
     this.#ending.delete(key)
-    const queued = running ? this.#midTurn.get(key) ?? [] : []
+    const queued = this.#unread(key, !!running)
     return { ok: true, ...(running && { cut: running }), dropped: [...queued, ...this.end(key, true)] }
   }
 
@@ -182,6 +174,8 @@ export class Dispatcher<M> {
       max: this.#opts.max,
     }
   }
+
+  #unread = (k: string, running: boolean): M[] => this.#runner.unread?.(k) ?? (running ? this.#midTurn.get(k) ?? [] : [])
 
   #last = (k: string) => Math.max(this.#touched.get(k) ?? 0, this.#runner.lastActivity(k))
 
@@ -214,7 +208,7 @@ export class Dispatcher<M> {
   connect(key: string, send: (m: M) => void): boolean {
     if (!this.#live.has(key)) return false
     this.#conns.set(key, send)
-    for (const m of this.#pending.get(key) ?? []) this.#hand(key, m, send, this.#midTurn.get(key))
+    for (const m of this.#pending.get(key) ?? []) { send(m); this.#opts.onSent?.(key, m) }
     this.#pending.delete(key)
     return true
   }

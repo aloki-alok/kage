@@ -14,11 +14,8 @@ export function freshRun({ reached: _, resumed: __, rerun: ___, since: ____, ...
   return task
 }
 
-type InTurn = { task: Task; waits?: boolean; mid?: boolean; read?: boolean; begun?: boolean }
-export const readIn = (turn: InTurn[]): Task[] => turn.filter(x => !x.waits && (!x.mid || x.read || x.begun)).map(x => x.task)
-
-export function markReached(turn: InTurn[], how: Reached): Task[] {
-  const marked = readIn(turn).filter(t => t.reached !== 'tools' && t.reached !== how)
+export function markReached(turn: { task: Task; waits?: boolean; mid?: boolean; read?: boolean; begun?: boolean }[], how: Reached): Task[] {
+  const marked = turn.filter(x => !x.waits && (!x.mid || x.read || x.begun) && x.task.reached !== 'tools' && x.task.reached !== how).map(x => x.task)
   for (const t of marked) t.reached = how
   return marked
 }
