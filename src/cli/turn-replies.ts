@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import type { AppCard } from '../core/app-contract.ts'
 import { outcomeOf, whoOf } from '../core/events.ts'
+import { APPROVAL_ANSWER } from '../core/task.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
 import { openReadOnly } from '../runtime/sqlite.ts'
 import { HUB_GONE } from '../runtime/hub-client.ts'
@@ -38,16 +39,19 @@ function tailOf() {
 }
 
 function turnReader(key: string, opening: string, { fileOf, endOf }: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
-  let readAt: string | undefined
+  let readAt: string | undefined, answers = 0
+  const lineAt = (raw: string) => new Date(stepTime(raw) ?? Date.now()).toISOString()
   const repliesSince = (raw: string) => {
+    if (readAt && userLineWith(raw, APPROVAL_ANSWER)) { readAt = lineAt(raw); answers += raw.split(APPROVAL_ANSWER).length - 1 }
     if (readAt) return repliesIn(raw)
-    if (userLineWith(raw, opening)) readAt = new Date(stepTime(raw) ?? Date.now()).toISOString()
+    if (userLineWith(raw, opening)) readAt = lineAt(raw)
     return []
   }
   return () => {
-    const ended = readAt ? endOf(key, readAt) : undefined
+    const since = readAt, ended = since ? endOf(key, since) : undefined
     const files = new Set([fileOf(key), ...ended?.transcript ? [ended.transcript] : []])
-    return { replies: [...files].flatMap(added).flatMap(repliesSince), ended: ended ?? (readAt ? endOf(key, readAt) : undefined) }
+    const replies = [...files].flatMap(added).flatMap(repliesSince)
+    return { replies, answers, ended: since === readAt ? ended : undefined }
   }
 }
 
@@ -57,7 +61,7 @@ function failureOf(ended?: End) {
 }
 
 function waitingCards(key: string, place: string) {
-  const announced = new Set<string>()
+  const announced = new Set<string>(), held = new Set<string>()
   let cards: AppCard[] = []
   return async () => {
     const answer = await askHub<{ rows?: AppCard[] }>({ type: 'cards' }, CARDS_WAIT_MS).catch(keepWaiting)
@@ -65,8 +69,9 @@ function waitingCards(key: string, place: string) {
     for (const card of cards.filter(c => !announced.has(c.id))) {
       console.error(`${place} waits for the owner to answer: ${card.title}`)
       announced.add(card.id)
+      if (card.held) held.add(card.id)
     }
-    return cards
+    return { cards, answered: [...held].filter(id => !cards.some(c => c.id === id)).length }
   }
 }
 
@@ -76,19 +81,21 @@ const askedLine = (key: string, place: string, question: string) => callingAgent
 
 async function printTurn({ out, key, place, opening, span, timeoutMs }: Turn, ends: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
   const said: string[] = [], next = turnReader(key, opening, ends, added), cardsNow = waitingCards(key, place), deadline = Date.now() + timeoutMs
-  let question: string | undefined
+  let question: string | undefined, answersSeen = 0
   const finish = async (state: 'done' | 'asks' | 'failed' | 'timeout', more: object = {}) => {
     if (state === 'failed' || state === 'timeout') process.exitCode = 1
     if (out.json) await printJson({ key, state, replies: said, question, ...more }, out.jq)
   }
   for (;;) {
-    const cards = await cardsNow(), { replies, ended } = next(), failure = failureOf(ended)
+    const { cards, answered } = await cardsNow(), { replies, answers, ended } = next(), failure = failureOf(ended)
+    if (answers > answersSeen) { answersSeen = answers; question = undefined }
     for (const reply of replies) {
       said.push(reply.text)
       if (!out.json) console.log(reply.text)
       question = reply.asksOwner || question
     }
-    if (failure || (!cards.length && (ended || question))) {
+    const settled = !cards.length && answers >= answered
+    if (failure || (settled && (ended || question))) {
       if (failure) console.error(`${place} failed: ${failure}.`)
       else if (question) console.error(askedLine(key, place, question))
       return finish(failure ? 'failed' : question ? 'asks' : 'done')

@@ -53,7 +53,9 @@ test('from a Codex shell Kage answers Codex by name, sends a risky step to the o
     assert.ok(!verdict.refused, JSON.stringify(verdict))
     const result = await risky
     assert.equal(result.status, 0, result.err)
-    assert.equal(JSON.parse(result.out).state, 'done')
+    const answer = JSON.parse(result.out) as { state: string; replies: string[] }
+    assert.equal(answer.state, 'done')
+    assert.deepEqual(answer.replies, ['card answered deny', 'after the owner said yes'])
 
     const own = await kage(at.env, {}, 'thread', 'start', '--wait', '--timeout', '30s', 'say from my terminal')
     assert.equal(own.status, 0, own.err)

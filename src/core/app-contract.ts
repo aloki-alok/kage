@@ -71,7 +71,7 @@ export type ChatEntry =
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
   | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number; shots?: string[] }
 
-export type AppCard = { id: string; key: string; tool: string; preview: string; at: number; always: boolean; title: string; kind?: string; place?: string }
+export type AppCard = { id: string; key: string; tool: string; preview: string; at: number; always: boolean; title: string; kind?: string; place?: string; held?: true }
 
 export type AppRoute =
   | { kind: 'refuse'; status: 400 | 404 | 405 | 421; why: string }

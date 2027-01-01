@@ -159,7 +159,7 @@ export function detailHands(parts: ReadParts) {
   const { DIR, OWNER_KEY, secrets, config, ledgers, store, kag, commands, placeOf, deferred, live, appKeep, notes, sessionKeys, slack } = parts
   return {
     permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }),
-    cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }),
+    cards: cardList({ open: () => [...deferred.open(Date.now()).map(c => ({ ...c, held: true as const })), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }),
     notes: () => {
       appKeep.shown()
       return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })()

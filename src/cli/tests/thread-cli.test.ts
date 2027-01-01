@@ -431,6 +431,23 @@ for (const gone of ['stops', 'gives no list of cards'] as const) test(`a wait go
   assert.equal(r.stdout, 'the build is green\n')
 })
 
+for (const early of [true, false]) test(`a wait goes on after the owner answers a held step, answered ${early ? 'before' : 'after'} the turn that asked ends`, async t => {
+  let open = true
+  const w = world(t, (_, text, w) => {
+    const answer = () => { open = false }
+    w.transcript(taskLine(text) + replyLine('I asked the owner.', 'May I push?'))
+    setTimeout(() => { if (early) answer(); w.endRun() }, 900)
+    if (!early) setTimeout(answer, 1_800)
+    setTimeout(() => w.transcript(taskLine('Approval answer: The owner said yes to the card for Bash. Run it.') + replyLine('Pushed.')), 2_600)
+    setTimeout(() => w.endRun(), 3_200)
+    return { ok: true }
+  }, { cards: () => open ? cards().map(c => ({ ...c, held: true as const })) : [] })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '8s', '--json', key, 'build'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { key, state: 'done', replies: ['I asked the owner.', 'Pushed.'] })
+})
+
 test('a failed turn is failed even with a card left open', async t => {
   const w = world(t, (_, text, w) => {
     w.transcript(taskLine(text) + replyLine('started'))

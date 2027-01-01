@@ -88,6 +88,11 @@ async function turn(content: string) {
     const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'git push --force origin main' }, tool_use_id: `toolu_${randomUUID().slice(0, 12)}` })
     return reply(`card answered ${answer.behavior}`)
   }
+  const answered = /Approval answer: The owner said (yes|no) to the card/.exec(content)
+  if (answered) {
+    await new Promise(done => setTimeout(done, 1500))
+    return reply(`after the owner said ${answered[1]}`)
+  }
   if (content.includes('PLEASE-HOLD')) await new Promise(done => setTimeout(done, 5000))
   if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', brief: { about: 'The colour of the test button.', now: 'Two colours fit.', pick: 'Red, because it is easier to see.' }, options: ['Red', 'Blue'] })
   return reply(`echo: ${/say [a-z ]+[a-z]/.exec(content)?.[0] ?? 'ok'}`)
