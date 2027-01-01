@@ -97,12 +97,19 @@ export const askedIn = (c: ToolContext, a: { channel: string; thread_ts: string 
 
 export async function changeRefusal(c: ToolContext, a: { channel: string; ts: string; text?: string }): Promise<Result | undefined> {
   const post = c.sentForPeople.get(`${a.channel}:${a.ts}`)
-  if (!post || post.foot.asked) return undefined
+  if (!post) return undefined
+  const agent = starterOf(c.o.chat)
+  if (agent) return changeCard(c, agent, a)
+  if (post.foot.asked) return undefined
   const asks = c.ownerAsks()
   if (!c.turnIsOwners() || (post.onlyOnOwnerAsk && !asks.length)) return { isError: true, text: 'refused: the owner asked for that message, so only their own task may change it' }
   if (!asks.some(t => t.meta.channel === 'whatsapp')) return undefined
-  return a.text === undefined ? cardForPhone(c, 'delete_message', `delete the message ${a.ts} in ${a.channel}`, a) : cardForPhone(c, 'edit_message', `change the message ${a.ts} in ${a.channel} to: ${a.text}`, a)
+  return changeCard(c, 'WhatsApp', a)
 }
+
+const changeCard = (c: ToolContext, source: string, a: { channel: string; ts: string; text?: string }) => a.text === undefined
+  ? cardFor(c, source, 'delete_message', `delete the message ${a.ts} in ${a.channel}`, a)
+  : cardFor(c, source, 'edit_message', `change the message ${a.ts} in ${a.channel} to: ${a.text}`, a)
 
 type AsOwnerArgs = { channel: string; thread_ts: string; to: string; to_thread_ts?: string; text: string }
 
