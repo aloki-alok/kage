@@ -177,6 +177,8 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }, hidden: 
   return { top, load };
 }
 
+const UNREAD = 'sent, not read yet';
+
 type BodyProps = { state: ChatState & { earlier: () => void; retry: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined; rest?: ReactNode };
 
 export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark, rest }: BodyProps) {
@@ -224,8 +226,8 @@ export function Body({ state, items, working, pending, queued = [], open, onOpen
       })}
       {quiet}
       {after}
-      {queued.map((sent, i) => <div key={`queued-${i}`} className={styles.pending}><Bubble>{emojify(sent.text)}{' '}<span className={styles.pendingTag}>waiting to send</span></Bubble></div>)}
-      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{' '}{(pending.sending || working || queued.length > 0) && <span className={styles.pendingTag}>{pending.sending ? 'sending' : 'waiting to send'}</span>}</Bubble></div>}
+      {queued.map((sent, i) => <div key={`queued-${i}`} className={styles.pending}><Bubble>{emojify(sent.text)}{' '}<span className={styles.pendingTag}>{UNREAD}</span></Bubble></div>)}
+      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{' '}{(pending.sending || working || queued.length > 0) && <span className={styles.pendingTag}>{pending.sending ? 'sending' : UNREAD}</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} data-follows-end />
