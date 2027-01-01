@@ -805,6 +805,20 @@ describe("a session's Kage tools", () => {
     assert.match(cards[0]!, /Codex/)
     assert.ok(!r.calls.some(c => c.startsWith('owner post')), r.calls.join('\n'))
   })
+  for (const [tool, args] of [
+    ['message_people', { users: ['UBO000001'], text: 'The build is green.' }],
+    ['post_as_owner', { to: 'C9AAA', text: 'The build is green.' }],
+  ] as const) test(`${tool} in a chat an agent started needs a yes on the owner's own turn too`, async () => {
+    const at = { channel: 'mac', thread_ts: 'agent-codex-1' }, cards: string[] = []
+    const r = setup({ chat: 'mac:agent-codex-1', approve: async (_t, d) => { cards.push(d); return false } })
+    r.t.onTask(r.task({ ...at, fromOwner: false }))
+    r.t.onTask(r.task({ ...at, fromOwner: true }))
+    r.turn.push(r.task({ ...at, fromOwner: true }))
+    const said = await r.call(tool, { ...at, ...args })
+    assert.match(said.text, /The owner said no/)
+    assert.match(cards.join('\n'), /^From Codex: .*The build is green\.$/)
+    assert.ok(!r.calls.some(c => /owner (post|edit|delete)/.test(c)), r.calls.join('\n'))
+  })
   test('a message the owner approved for an agent changes or goes only after another yes', async () => {
     const cards: string[] = [], r = setup({ chat: 'mac:agent-codex-1', approve: async (_t, d) => { cards.push(d); return cards.length === 1 } })
     r.t.onTask(r.task({ channel: 'mac', thread_ts: 'agent-codex-1', fromOwner: false }))

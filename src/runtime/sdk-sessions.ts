@@ -176,10 +176,11 @@ function sendTo({ o }: Hub, live: Live) {
     s.allHere = typedHere(m) && s.allHere !== false
     if (answered) s.asked = Date.now()
     const lifts = from === 'owner' && !starterOf(key)
-    if (lifts && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
-    s.ownerTools ||= lifts; s.ownerThread ||= lifts; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
+    s.ownerTools ||= lifts; s.ownerThread ||= lifts
+    if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.held.push(m); return }
+    s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
-    const profile = from === 'owner' && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
+    const profile = lifts && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
