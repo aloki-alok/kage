@@ -61,27 +61,26 @@ function failureOf(ended?: End) {
   return outcome && outcome !== 'ok' && outcome !== 'nothing_posted' ? outcome : undefined
 }
 
-type CardsNow = { rows: AppCard[]; unfinished: string[] }
+type CardsNow = { rows: AppCard[]; answering: string[] }
 const askCards = async (): Promise<CardsNow | undefined> => {
   const answer = await askHub<Partial<CardsNow>>({ type: 'cards' }, CARDS_WAIT_MS).catch(keepWaiting)
-  return Array.isArray(answer?.rows) ? { rows: answer.rows, unfinished: answer.unfinished ?? [] } : undefined
+  return Array.isArray(answer?.rows) ? { rows: answer.rows, answering: answer.answering ?? [] } : undefined
 }
 
 function waitingCards(key: string, place: string, before: ReadonlySet<string>) {
   const announced = new Set<string>()
-  let open: AppCard[] = [], unfinished = false, raisedHeld = false
+  let open: AppCard[] = [], answerRuns = false
   return async () => {
     const now = await askCards()
     if (now) {
       open = now.rows.filter(c => c.key === key && !(c.held && before.has(c.id)))
-      unfinished = now.unfinished.includes(key)
-      raisedHeld ||= open.some(c => c.held)
+      answerRuns = now.answering.includes(key)
     }
     for (const card of open.filter(c => !announced.has(c.id))) {
       console.error(`${place} waits for the owner to answer: ${card.title}`)
       announced.add(card.id)
     }
-    return { open, answerRuns: raisedHeld && unfinished, raisedHeld }
+    return { open, answerRuns }
   }
 }
 
@@ -91,20 +90,20 @@ const askedLine = (key: string, place: string, question: string) => callingAgent
 
 async function printTurn({ out, key, place, opening, span, timeoutMs }: Turn, { ends: from, added, before }: Watch) {
   const replies: string[] = [], next = turnReader(key, opening, from, added), cardsNow = waitingCards(key, place, before), deadline = Date.now() + timeoutMs
-  let question: string | undefined
+  let question: string | undefined, ownerAnswered = false
   const finish = async (state: 'done' | 'asks' | 'failed' | 'timeout', more: object = {}) => {
     if (state === 'failed' || state === 'timeout') process.exitCode = 1
     if (out.json) await printJson({ key, state, replies, question, ...more }, out.jq)
   }
   for (;;) {
-    const { open, answerRuns, raisedHeld } = await cardsNow(), { said, ends } = next()
+    const { open, answerRuns } = await cardsNow(), { said, ends } = next()
     for (const reply of said) {
-      if (reply === OWNER_ANSWERED) { question = undefined; continue }
+      if (reply === OWNER_ANSWERED) { ownerAnswered = true; question = undefined; continue }
       replies.push(reply.text)
       if (!out.json) console.log(reply.text)
       question = reply.asksOwner || question
     }
-    const failure = failureOf(raisedHeld ? ends.at(-1) : ends[0])
+    const failure = failureOf(ownerAnswered ? ends.at(-1) : ends[0])
     if (failure || (!open.length && !answerRuns && (ends.length || question))) {
       if (failure) console.error(`${place} failed: ${failure}.`)
       else if (question) console.error(askedLine(key, place, question))

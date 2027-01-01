@@ -19,6 +19,7 @@ export type Task = {
   source?: string
   job?: string
   checkAt?: number
+  ownerAnswer?: true
   agent?: { app: string; tag?: string; person?: string }
   trusted?: string
   outsider?: string

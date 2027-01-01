@@ -43,7 +43,7 @@ export function sessionHandoff(o: Sessions) {
     toSession,
     accepted,
     handBack,
-    answered: (key: string, answer: Task) => handBack(key, [{ ...freshRun(answer), ...answer.meta.channel === 'mac' && { id: randomUUID() } }]),
+    answered: (key: string, answer: Task) => handBack(key, [{ ...freshRun(answer), ownerAnswer: true, ...answer.meta.channel === 'mac' && { id: randomUUID() } }]),
     handed,
     sent(key: string, task: Task) {
       handed(task)

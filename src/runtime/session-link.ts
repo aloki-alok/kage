@@ -79,7 +79,7 @@ type Options = Replies & {
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
   connectors?: () => (Omit<ReturnType<typeof connectorRows>[number], 'name'> & { name: string })[]
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
-  cards?: () => AppCard[]; unfinished?: () => string[]
+  cards?: () => AppCard[]; answering?: () => string[]
   notes?: () => OwnerNote[]
   kageletInfo?: (name: string) => KageletInfo | { refused: string }
   spend?: () => { today: number; turns: number; average?: number }
@@ -215,7 +215,7 @@ const COMMANDS: Record<string, Command> = {
   }),
   permissions: owner(({ o }, c) => answer(c, 'permissions', o.permissions ? { rows: o.permissions.list() } : { refused: 'this hub cannot list permissions' })),
   'permission-remove': owner(({ o }, c, m) => void (o.permissions && typeof m.id === 'string' ? o.permissions.remove(m.id) : Promise.resolve({ ok: false as const, why: 'say which permission to remove' })).then(r => answer(c, 'permission-remove', r.ok ? { text: 'removed' } : { refused: r.why }), () => answer(c, 'permission-remove', { refused: 'Kage could not remove it.' }))),
-  cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [], ...o.unfinished && { unfinished: o.unfinished() } })),
+  cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [], ...o.answering && { answering: o.answering() } })),
   notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
   kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),
   spend: read(({ o }, c) => answer(c, 'spend', o.spend?.() ?? { today: 0, turns: 0 })),
