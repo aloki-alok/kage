@@ -81,7 +81,7 @@ const FIRST_LINE: [string, number, string][] = [
   ['away off now', 2, 'Usage: kage away on [--until HH:MM] [a note], or kage away off'],
   ['post dm', 2, 'Usage: kage post <dm, or a thread: its place, key or Slack link in quotes> <text>'],
   ['schedule rm --nope', 2, "Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\""],
-  ['tell --timeout soon C1:5.5 hi', 2, 'Usage: kage thread send [--wait] [--timeout 30m] <place> <message, or - to read it from stdin>'],
+  ['tell --timeout soon C1:5.5 hi', 2, 'Usage: kage thread send [--wait] [--timeout 30m] [--json] [--jq <filter>] <place> <message, or - to read it from stdin>'],
   ['kagelet-act run', 2, 'Usage: kage kagelet run <kagelet> [--json]'],
 ]
 
@@ -100,7 +100,7 @@ test('bad arguments that are only read once the hub is there', async t => {
   assert.match((await w.run('schedule nonsense')).err, /^Usage:\n {2}kage schedule add/)
   assert.equal((await dead.run('schedule nonsense')).code, 2)
   assert.equal((await dead.run('schedule rm')).code, 2)
-  assert.deepEqual(await w.run('tell'), fail('Usage: kage thread send [--wait] [--timeout 30m] <place> <message, or - to read it from stdin>', 2))
+  assert.deepEqual(await w.run('tell'), fail('Usage: kage thread send [--wait] [--timeout 30m] [--json] [--jq <filter>] <place> <message, or - to read it from stdin>', 2))
   assert.deepEqual(await dead.run('tell'), NOT_RUNNING)
   assert.deepEqual(await w.run('relay nonsense'), fail('Usage: kage relay allow <place or key> | allow channel <#name or channel id> | deny <same> | list', 2))
   assert.deepEqual(await dead.run('relay nonsense'), NOT_RUNNING)

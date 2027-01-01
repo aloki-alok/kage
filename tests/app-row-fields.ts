@@ -21,6 +21,6 @@ const kagelet: Decided<KageletRow> = {
   costToday: 'safe', avg7: 'safe', result: 'hide', by: 'safe', why: 'hide', model: 'safe', modelWhy: 'hide', standing: 'safe', running: 'safe',
 }
 
-const card: Decided<AppCard> = { id: 'safe', key: 'safe', tool: 'safe', preview: 'hide', at: 'safe', always: 'safe', title: 'hide', kind: 'safe', place: 'hide' }
+const card: Decided<AppCard> = { id: 'safe', key: 'safe', tool: 'safe', preview: 'hide', at: 'safe', always: 'safe', held: 'safe', title: 'hide', kind: 'safe', place: 'hide' }
 
 export const ROW_FIELDS = { thread, job, kagelet, card }

@@ -30,12 +30,12 @@ describe('kage <noun> <verb> runs', () => {
   test('a group with no verb, or a verb with no target, is bad usage: exit 2 and the verbs it takes', () => {
     const bare = kage('thread')
     assert.equal(bare.status, 2)
-    assert.match(bare.stderr, /kage thread takes list, follow, attach, start, send, stop, rename, pin, unpin, mute, unmute, archive, restore, delete\./)
+    assert.match(bare.stderr, /kage thread takes list, read, search, follow, attach, start, send, stop, rename, pin, unpin, mute, unmute, archive, restore, delete\./)
     assert.equal(kage('thread', 'stop').status, 2)
     assert.equal(kage('kagelet', 'logs').status, 2)
   })
   test('a command that needs the hub exits 3 when Kage is not running, with the line on stderr', () => {
-    for (const args of [['thread', 'send', 'dm', 'hi'], ['thread', 'stop', 'dm'], ['relay', 'list'], ['trust', 'list']]) {
+    for (const args of [['thread', 'read', 'dm'], ['thread', 'search', 'fern'], ['thread', 'start', '--json', 'hi'], ['thread', 'send', 'dm', 'hi'], ['thread', 'stop', 'dm'], ['relay', 'list'], ['trust', 'list']]) {
       const r = kage(...args)
       assert.equal(r.status, 3, `${args.join(' ')}: ${r.stderr}`)
       assert.match(r.stderr, /I'm not running\. Start me with kage start\./)
@@ -61,12 +61,12 @@ describe('kage <noun> <verb> runs', () => {
     const script = kage('completion', 'bash').stdout
     const complete = (...words: string[]) => spawnSync('bash', ['-uc', `${script}\nCOMP_WORDS=(${words.map(w => `'${w}'`).join(' ')}); COMP_CWORD=${words.length - 1}; _kage; printf '%s\\n' "\${COMPREPLY[@]}"`], { encoding: 'utf8' }).stdout.trim().split('\n')
     assert.deepEqual(complete('kage', 'thr'), ['thread'])
-    assert.deepEqual(complete('kage', 'thread', '').sort(), ['archive', 'attach', 'delete', 'follow', 'list', 'mute', 'pin', 'rename', 'restore', 'send', 'start', 'stop', 'unmute', 'unpin'])
+    assert.deepEqual(complete('kage', 'thread', '').sort(), ['archive', 'attach', 'delete', 'follow', 'list', 'mute', 'pin', 'read', 'rename', 'restore', 'search', 'send', 'start', 'stop', 'unmute', 'unpin'])
     assert.ok(complete('kage', '').includes('doctor'))
   })
   test('kage completion zsh and fish print their scripts, and anything else is bad usage', () => {
-    assert.match(kage('completion', 'zsh').stdout, /bashcompinit/)
-    assert.match(kage('completion', 'fish').stdout, /complete -c kage -f -n "__fish_seen_subcommand_from thread" -a "list follow attach start send stop rename pin unpin mute unmute archive restore delete"/)
+    assert.match(kage('completion', 'zsh').stdout, /bashcompinit[\s\S]*list read search/)
+    assert.match(kage('completion', 'fish').stdout, /complete -c kage -f -n "__fish_seen_subcommand_from thread" -a "list read search follow attach start send stop rename pin unpin mute unmute archive restore delete"/)
     assert.equal(kage('completion', 'tcsh').status, 2)
   })
   test('kagelet stop never falls through to a thread', () => {

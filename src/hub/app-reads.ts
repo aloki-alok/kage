@@ -8,6 +8,7 @@ import { kageletInfo, spendNow } from '../runtime/app-details.ts'
 import { cardList, chatReader, masker, noteList } from '../runtime/chat-page.ts'
 import type { hubFiles } from '../runtime/config-files.ts'
 import type { deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
+import { openTurns } from '../runtime/open-turns.ts'
 import { kageletListRows, kageletsDir, readKagelets } from '../runtime/kagelets/files.ts'
 import type { openLedgers } from '../runtime/ledger.ts'
 import { messageSearch } from '../runtime/message-search.ts'
@@ -159,7 +160,8 @@ export function detailHands(parts: ReadParts) {
   const { DIR, OWNER_KEY, secrets, config, ledgers, store, kag, commands, placeOf, deferred, live, appKeep, notes, sessionKeys, slack } = parts
   return {
     permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }),
-    cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }),
+    answering: () => openTurns(store).left().filter(t => t.task.ownerAnswer).map(t => t.key),
+    cards: cardList({ open: () => [...deferred.open(Date.now()).map(c => ({ ...c, held: true as const })), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }),
     notes: () => {
       appKeep.shown()
       return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })()

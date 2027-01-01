@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { heldCommand } from '../core/held.ts'
-import type { Task } from '../core/task.ts'
+import { APPROVAL_ANSWER, type Task } from '../core/task.ts'
 import type { Saved } from './store.ts'
 
 const NAME = 'deferred-approvals'
@@ -97,7 +97,7 @@ export function answerDeferred(a: ReturnType<typeof deferredApprovals>, send: (k
   const text = behavior === 'allow' ? `The owner said yes to the card for ${c.tool}. Run that same call again now, with the same input.` : `The owner said no to the card for ${c.tool}. Do not run it. Tell the thread you stopped.`
   const { onComputer: _, ...task } = c.task
   const quoted = behavior === 'allow' && c.tool === 'Bash' ? ` The call: ${JSON.stringify(actingInput(c.tool, c.input))}` : ''
-  send(c.key, { ...task, content: `Approval answer: ${text}${quoted}` })
+  send(c.key, { ...task, content: `${APPROVAL_ANSWER} ${text}${quoted}` })
   if (behavior === 'allow') always?.(c)
   return true
 }

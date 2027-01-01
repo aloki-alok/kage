@@ -41,7 +41,7 @@ Run|config get|<key>|One setting in full: its value, its default and what it doe
 Run|config set|<key> <value>|Change one setting in config.json|kage config set harness.maxSessions 6
 Run|config reload||Read the settings files again with no restart: who may tag Kage changes at once|kage config reload
 Run|status|[--json]|One look at the hub (version, uptime, spend, starts by cause), every session and every kagelet|kage status
-Run|logs|[lines, -f or kagelet]|Follow the hub log live, with the steps of every session (tools, replies), like tail -f. A number prints that many lines and exits. With a kagelet: its last runs, newest first, with cost, ok or failed, and its report|kage logs 200
+Run|logs|[lines [--json], -f or kagelet]|Follow the hub log live, with the steps of every session (tools, replies), like tail -f. A number prints that many lines and exits. With a kagelet: its last runs, newest first, with cost, ok or failed, and its report|kage logs 200
 Set up|completion|<bash, zsh or fish>|Print the tab completion script for your shell. Add eval "$(kage completion zsh)" to ~/.zshrc, or the same for bash; for fish, kage completion fish > ~/.config/fish/completions/kage.fish|kage completion zsh
 Run|run||Run the hub in the foreground for a supervisor other than launchd or systemd (Docker: --init); output goes to kage logs|kage run
 Run|cost|[days]|What each thread spent, most first, and the models it ran on (1 day unless you say)|kage cost 7
@@ -64,10 +64,12 @@ Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this compute
 Watch|mem show|[--sort memory or cpu] [--limit n] [--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
 Watch|mem watch|[--sort memory or cpu] [--limit n] [--interval 5s]|The same screen as mem show, redrawn every interval (5 s unless set) until Ctrl-C. It needs a terminal|kage mem watch --sort cpu
 Watch|thread list|[--all] [--json]|Every thread Kage has, newest first: place, key, live state and last activity, and any title, pin, mute or archive you set. Archived threads show only with --all|kage thread list
+Watch|thread read|<place> [--last <n>] [--json] [--jq <filter>]|Read the last 20 messages in a chat. JSON includes steps, live state, the open question and permissions waiting for you|kage thread read dm --last 4 --json
+Watch|thread search|<words> [--json] [--jq <filter>]|Find chats that mention all the words, newest matches first|kage thread search staging build
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
-Watch|thread start|[--wait] [--timeout 30m] <message or ->|Start a new chat with Kage and print its key. --wait prints the replies and returns when the turn ends or it asks you something. - reads the message from stdin. In the shell of a coding agent the chat carries the name of the agent, and a step that needs a yes waits for you|kage thread start --wait check why the last deploy failed
-Watch|thread send|[--wait] [--timeout 30m] <place> <message or ->|Tell a thread something as you; its session takes it after the current turn. --wait prints its replies and returns when the turn ends or it asks you something. - reads the message from stdin|kage thread send support use the staging db
+Watch|thread start|[--wait] [--timeout 30m] [--json] [--jq <filter>] <message or ->|Start a new chat with Kage and print its key. --wait prints the replies and returns when the turn ends or it asks you something. - reads the message from stdin. In the shell of a coding agent the chat carries the name of the agent, and a step that needs a yes waits for you|kage thread start --wait check why the last deploy failed
+Watch|thread send|[--wait] [--timeout 30m] [--json] [--jq <filter>] <place> <message or ->|Tell a thread something as you; its session takes it after the current turn. --wait prints its replies and returns when the turn ends or it asks you something. - reads the message from stdin|kage thread send support use the staging db
 Watch|thread stop|<thread> [--now]|End one thread session (link, place or key) once its turn ends, or now with --now|kage thread stop support
 Watch|thread rename|<thread> <title>|Give a thread a title of your own, at most 80 characters. The Slack thread keeps its name|kage thread rename support Billing questions
 Watch|thread pin|<thread>|Keep a thread at the top of the list in the app|kage thread pin support
@@ -271,6 +273,12 @@ cmd_version() {
 }
 
 cmd_logs() {
+  if [[ $# -gt 1 ]]; then
+    [[ $1 =~ ^[0-9]+$ && $2 == --json && $# == 2 ]] || usage "Usage: kage logs <lines> [--json]"
+    [[ -f $LOG ]] || die "No hub log yet: $LOG"
+    tail -n "$1" "$LOG" | node src/cli/log-rows.ts
+    return
+  fi
   kage_name
   if [[ -z "${1:-}" || "${1:-}" == -f ]]; then [[ -f $LOG ]] || die "No hub log yet: $LOG"; exec node src/cli/watch.ts --hub; fi
   local n="$1"; [[ $n =~ ^[0-9]+$ ]] || die "kage logs follows the log live. Give a number, like kage logs 200, to print that many lines and exit"
@@ -439,7 +447,7 @@ case "${1:-}" in
       *) verbs config ;;
     esac ;;
   status) cmd_status "${@:2}" ;;
-  logs) if [[ ${2:-} =~ ^[a-z] ]]; then old_form "logs <kagelet>" "kagelet logs <kagelet>"; node src/cli/kagelet-logs.ts "$2"; else cmd_logs "${2:-}"; fi ;;
+  logs) if [[ ${2:-} =~ ^[a-z] ]]; then old_form "logs <kagelet>" "kagelet logs <kagelet>"; node src/cli/kagelet-logs.ts "$2"; else cmd_logs "${@:2}"; fi ;;
   cost) node src/cli/cost.ts "${@:2}" ;;
   talks) node src/cli/talks.ts "${@:2}" ;;
   stats) node src/cli/stats.ts "${@:2}" ;;
@@ -458,6 +466,7 @@ case "${1:-}" in
       *) verbs mem ;;
     esac ;;
   thread) case "${2:-}" in
+      read|search) node src/cli/thread-read.ts "${@:2}" ;;
       list) node src/cli/threads.ts "${@:3}" ;;
       follow) node src/cli/watch.ts "${@:3}" ;;
       attach) node src/cli/attach.ts "${@:3}" ;;
