@@ -26,7 +26,7 @@ const disk = () => join(mkdtempSync(join(tmpdir(), 'kage-crash-')), 'kage.db')
 const flush = () => new Promise(r => setTimeout(r, 5))
 class Stop extends Error {}
 
-function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'after-send' | 'in-replay' | 'hung'; known?: boolean; off?: string } = {}) {
+function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'after-send' | 'in-replay' | 'hung'; known?: boolean; off?: string; closed?: boolean } = {}) {
   const store = openStore(path), turns = openTurns(store)
   const sent: Task[] = [], told: string[] = []
   const say = (_t: Task, text: string) => { told.push(text) }
@@ -44,7 +44,7 @@ function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'af
     replay: r => replayOf()!(r.source, r.payload), settle: (tasks, done) => { if (!done) turns.closed(tasks); retries.settled(tasks) }, redeliver: (key, t) => { handoff.toSession(key, t) }, handed: t => handoff.handed(t), stop: t => ends.cut([t], 'limit'),
   })
   const handoff = sessionHandoff({
-    closedTo: () => false, busy: () => false, limits, noteTrust: () => {}, rotate: (_key, t) => t, tracked: () => true, turns, started: () => {}, removeJob: id => { store.removeSchedule(id) },
+    closedTo: () => !!o.closed, busy: () => false, limits, noteTrust: () => {}, rotate: (_key, t) => t, tracked: () => true, turns, started: () => {}, removeJob: id => { store.removeSchedule(id) },
     dispatch: (key, t) => {
       if (o.dies === 'before-send') throw new Stop()
       const delivery = o.delivery ?? 'sent'
@@ -275,6 +275,28 @@ test('a chat that is stopped in a pause drops the approved step of its job, and 
   one.limits.turn(KEY, [one.sent[0]!, job()], { kind: 'rate_limit', until: NOW + 60_000 }, NOW)
   assert.deepEqual(texts(one.limits.drop(KEY)), [SAID_YES[0]])
   assert.deepEqual(one.limits.paused(NOW)?.held, 1)
+})
+
+test('a retried step is no longer left once it went out, also when its retry came from an older version or failed', () => {
+  const MIN = 60_000, old = task('', { ...inApp, ownerAnswer: true, id: 'u1', content: SAID_YES[0]! })
+  const sent = life(disk())
+  sent.store.save('lost-runs', { u1: { key: 'mac:chat', task: old, since: NOW, tries: 1, touched: NOW, at: NOW + 5 * MIN } })
+  assert.deepEqual(stepsLeft(sent.store), ['mac:chat'])
+  sent.retries.tick(NOW + 5 * MIN)
+  assert.equal(sent.sent.length, 1)
+  sent.turns.closed(sent.sent)
+  sent.retries.settled(sent.sent)
+  assert.deepEqual(stepsLeft(sent.store), [])
+  const failed = life(disk(), { delivery: 'failed' })
+  failed.retries.add(KEY, [{ ...job(), ownerAnswer: true, id: 'u2' }], NOW)
+  failed.retries.tick(NOW + 5 * MIN)
+  assert.deepEqual(stepsLeft(failed.store), [])
+})
+
+test('an answer in a closed chat does not stay as a step that is left', () => {
+  const l = life(disk(), { closed: true })
+  l.handoff.answered(KEY, yesTo(job()))
+  assert.deepEqual([l.sent, stepsLeft(l.store)], [[], []])
 })
 
 test('a step approved before an update, kept under its old name, runs once and is closed', async () => {
