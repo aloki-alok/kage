@@ -28,7 +28,7 @@ function again(o: Options, { key, task }: Lost): Task {
   return task.scheduled && !task.reached ? task : asCounted(task, o.note?.(key, task) ?? '', 'offline')
 }
 
-export const lostTasks = (store: Pick<Store, 'load'>) => Object.values((store.load(SAVED) ?? {}) as Record<string, Lost>)
+export const lostTasks = (store: Pick<Store, 'load'>) => Object.values((store.load(SAVED) ?? {}) as Record<string, Lost>).filter(run => run.at !== undefined)
 
 export function lostRuns(o: Options) {
   const all = () => (o.store.load(SAVED) ?? {}) as Record<string, Lost>
