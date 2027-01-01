@@ -5,7 +5,7 @@ import { trustTable } from '../core/trust.ts'
 import { openLedgers } from '../runtime/ledger.ts'
 import { trustLinesIn } from '../runtime/trust-store.ts'
 import { askHub, DB, DIR, needHub, notRunning, refusal, unlessDead } from './home.ts'
-import { ownerOnly } from './hub-ask.ts'
+import { ownerOnly, ownerSaysYes } from './hub-ask.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const USAGE = 'Usage: kage trust list | asks | add <teammate id> <kind> <reach> | revoke <id>'
@@ -26,6 +26,7 @@ if (action === 'list') {
   else console.log(askReportText(report))
 } else if ((action === 'revoke' || action === 'add') && arg) {
   ownerOnly('a session cannot change the trust record.')
+  ownerSaysYes('change what Kage may do without asking')
   needHub()
   try {
     const r = await askHub<{ ok?: true; text?: string; refused?: string }>({ type: 'trust', action, id: arg })

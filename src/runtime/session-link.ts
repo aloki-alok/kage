@@ -1,3 +1,4 @@
+import { agentAsks, type AgentHands } from '../core/coding-agents.ts'
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
@@ -59,7 +60,8 @@ type Options = Replies & {
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
   tell?: (key: string, text: string, where: 'app' | 'terminal', files?: string[], more?: { onComputer?: true }) => { ok: true; key?: string; held?: true } | { refused: string }
-  start?: (text: string, quote?: string, onComputer?: true) => { ok: true; key: string } | { refused: string }
+  start?: (text: string, quote?: string, onComputer?: true, where?: 'terminal') => { ok: true; key: string } | { refused: string }
+  agents?: AgentHands
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
   trust?: (action: string, id: string) => { ok: true; text: string } | { refused: string }
@@ -239,8 +241,9 @@ const COMMANDS: Record<string, Command> = {
   discuss: tell,
   start: owner(({ o }, c, m) => {
     if (typeof m.text !== 'string') return
-    answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text, undefined, typedHere(m)) ?? { refused: 'this hub cannot start chats' })
+    answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text, undefined, typedHere(m), (m as { via?: unknown }).via === 'terminal' ? 'terminal' : undefined) ?? { refused: 'this hub cannot start chats' })
   }),
+  agent: owner(({ o }, c, m) => answer(c, 'agent', agentAsks(o.agents, m))),
   thread: owner(({ o }, c, m) => answer(c, 'thread', o.thread ? o.thread(m) : { refused: 'this hub cannot change threads' })),
   settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
   'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),

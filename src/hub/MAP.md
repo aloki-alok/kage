@@ -11,6 +11,7 @@ The hub: the long-running process that owns Slack, the dispatcher and the store.
 | `connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
+| `agent-commands.ts` | What a coding agent on this computer may ask: start a chat under its own name, and write in a chat an agent started. |
 | `app-socket.ts` | Opens the hub's socket for the app and the command line, with the actions it takes: settings, accounts, connectors, threads, cards, kagelets and the hub's own update. It also builds the store of thread names, pins and archives. |
 | `app-reads.ts` | What that socket shows: thread, job and kagelet rows, chats, search, cards and notes. It masks secrets in thread, job and kagelet rows, chats, search hits, cards, notes and kagelet pages, before any cut. |
 | `settle.ts` | Moves a question that waits on the owner to their Handled list: they replied in its thread, its pull request ended, or Kage found it done elsewhere. Only a merged pull request recorded on the question closes it for sure, and the owner can take any of them back. |

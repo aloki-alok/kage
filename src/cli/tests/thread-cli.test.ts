@@ -18,10 +18,10 @@ import { savedThreadsIn } from '../../runtime/thread-list.ts'
 import { eraseThread, threadMeta } from '../../runtime/thread-meta.ts'
 import { call } from '../../runtime/tests/app-bridge-setup.ts'
 import { request } from 'node:http'
+import { OWN_TERMINAL } from './own-terminal.ts'
 
 const KEY = 'e5'.repeat(32)
 const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
-const OWN_TERMINAL = { CLAUDECODE: '', AI_AGENT: '', CODEX_THREAD_ID: '', CODEX_SANDBOX: '', CODEX_CI: '', CURSOR_AGENT: '', GEMINI_CLI: '', OPENCODE: '' }
 type Run = { status: number | null; stdout: string; stderr: string }
 const task = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'C0TEST1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C0TEST1', ts: '5.5' } })
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -67,8 +67,8 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
     start: text => { w.told.push(`start ${text}`); store.saveSessions({ ...store.sessions(), 'mac:m1': 'sess-a' }); return { ok: true, key: 'mac:m1' } },
-    agentStart: (agent, text) => { w.asAgent.push(`${agent} starts: ${text}`); store.saveSessions({ ...store.sessions(), 'mac:agent-codex-m1': 'sess-a' }); const r = told('mac:agent-codex-m1', text, w); return 'ok' in r ? { ok: true, key: 'mac:agent-codex-m1' } : r },
-    agentTell: (agent, key, text) => { w.asAgent.push(`${agent} to ${key}: ${text}`); return told(key, text, w) },
+    agents: { start: (agent, text) => { w.asAgent.push(`${agent} starts: ${text}`); store.saveSessions({ ...store.sessions(), 'mac:agent-codex-m1': 'sess-a' }); const r = told('mac:agent-codex-m1', text, w); return 'ok' in r ? { ok: true, key: 'mac:agent-codex-m1' } : r },
+      tell: (agent, key, text) => { w.asAgent.push(`${agent} to ${key}: ${text}`); const r = told(key, text, w); return 'ok' in r ? { ok: true, key } : r } },
   })
   t.after(() => { hub.close(); store.close?.() })
   return w
@@ -148,7 +148,7 @@ test('what a coding agent sends with thread send never counts as typed by the ow
 test('a coding agent cannot save a standing yes, open the relay or pick up a chat of the owner', async t => {
   const w = world(t, undefined, { shell: CODEX })
   await w.listening()
-  for (const args of [['trust', 'add', 'T1'], ['trust', 'revoke', 'T1'], ['relay', 'allow', 'C0TEST1:5.5']]) {
+  for (const args of [['trust', 'add', 'UTEST1', 'prod-read', 'db'], ['trust', 'revoke', 'T1'], ['relay', 'allow', 'C0TEST1:5.5']]) {
     const r = await w.kage(args)
     assert.equal(r.status, 1, args.join(' '))
     assert.match(r.stderr, /Codex runs this shell.*owner's own terminal/, args.join(' '))

@@ -34,7 +34,7 @@ test('the app shows what the agent wrote under the name of the agent', () => {
   const t = hub()
   t.c.start('claude-code', 'check the build')
   const line = JSON.stringify({ type: 'user', timestamp: '2026-11-01T00:00:00.000Z', message: { role: 'user', content: t.sent[0]!.task.content } })
-  const shown = chatEntries(line, s => s)
+  const shown = chatEntries([line], s => s)
   assert.deepEqual(shown.map(e => e.kind === 'asked' && [e.who, e.text]), [['Claude Code', 'check the build']])
 })
 

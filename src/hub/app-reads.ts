@@ -22,6 +22,7 @@ import type { appHands } from './app-hands.ts'
 import type { appKept } from './app-keep.ts'
 import type { load } from './config.ts'
 import type { hubKagelets } from './kagelets.ts'
+import type { agentCommands } from './agent-commands.ts'
 import type { ownerCommands } from './owner-commands.ts'
 import { hubPermissions } from './permissions.ts'
 import type { slackSide } from './slack-side.ts'
@@ -49,6 +50,7 @@ type ReadParts = Shelves & {
   appKeep: ReturnType<typeof appKept>
   hands: ReturnType<typeof appHands>
   commands: ReturnType<typeof ownerCommands>
+  agents: ReturnType<typeof agentCommands>
   threadMeta: ReturnType<typeof threadMeta>
   kag: ReturnType<typeof hubKagelets>
   topics: ReturnType<typeof topicReader>

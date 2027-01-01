@@ -66,6 +66,7 @@ Watch|mem watch|[--sort memory or cpu] [--limit n] [--interval 5s]|The same scre
 Watch|thread list|[--all] [--json]|Every thread Kage has, newest first: place, key, live state and last activity, and any title, pin, mute or archive you set. Archived threads show only with --all|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
+Watch|thread start|[--wait] [--timeout 30m] <message or ->|Start a new chat with Kage and print its key. --wait prints the replies and returns when the turn ends or it asks you something. - reads the message from stdin. In the shell of a coding agent the chat carries the name of the agent, and a step that needs a yes waits for you|kage thread start --wait check why the last deploy failed
 Watch|thread send|[--wait] [--timeout 30m] <place> <message or ->|Tell a thread something as you; its session takes it after the current turn. --wait prints its replies and returns when the turn ends or it asks you something. - reads the message from stdin|kage thread send support use the staging db
 Watch|thread stop|<thread> [--now]|End one thread session (link, place or key) once its turn ends, or now with --now|kage thread stop support
 Watch|thread rename|<thread> <title>|Give a thread a title of your own, at most 80 characters. The Slack thread keeps its name|kage thread rename support Billing questions
@@ -460,6 +461,7 @@ case "${1:-}" in
       list) node src/cli/threads.ts "${@:3}" ;;
       follow) node src/cli/watch.ts "${@:3}" ;;
       attach) node src/cli/attach.ts "${@:3}" ;;
+      start) node src/cli/thread-start.ts "${@:3}" ;;
       send) node src/cli/tell.ts "${@:3}" ;;
       stop) [[ $# -gt 2 ]] || usage "kage thread stop takes a thread: its Slack link in quotes, its place or its key."; node src/cli/stop.ts --thread "${@:3}" ;;
       rename) [[ $# -gt 3 ]] || usage "kage thread rename takes a thread and a new title."; node src/cli/thread-meta.ts rename "${@:3}" ;;

@@ -1,9 +1,15 @@
 import { refusedLine } from '../core/board.ts'
+import { agentName } from '../core/coding-agents.ts'
+import { callingAgent } from './calling-agent.ts'
 import { askHub, inTerminal, NO_ANSWER, notRunning } from './home.ts'
 import { errVoice } from './voice.ts'
 
 export function die(line: string): never { console.error(line); process.exit(1) }
 export const ownerOnly = (why: string) => { if (process.env.KAGE_CLAUDE) die(`This shell runs inside Kage: ${why}`) }
+export function ownerSaysYes(what: string) {
+  const agent = callingAgent()
+  if (agent) die(`${agentName(agent)} runs this shell, and an agent cannot ${what}. Run this command in the owner's own terminal.`)
+}
 
 export const askRunning = <R>(question: object, unanswered: (e: Error) => R) => askHub<R>(question).catch((e: Error) => e.message === 'down' ? notRunning() : unanswered(e))
 

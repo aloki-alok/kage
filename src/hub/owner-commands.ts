@@ -67,7 +67,7 @@ function status(o: Options): string {
     `${open} question${open === 1 ? '' : 's'} waiting on you`,
   ].join('\n')
 }
-function lostWhilePaused({ limits }: Options): { refused: string } | undefined {
+export function lostWhilePaused({ limits }: Pick<Options, 'limits'>): { refused: string } | undefined {
   const paused = limits.paused()
   if (paused) return { refused: `${paused.draining ? 'Kage is stopping for a restart or a stop' : 'Kage is paused by the usage limit'}, so it would be lost. ${pauseLine(paused)} Tell it again after that` }
 }
@@ -141,12 +141,12 @@ function tell(o: Options, asked: string, text: string, where: TypedIn, { files, 
   return r === 'held' ? { ok: true, held: true } : { ok: true }
 }
 
-function start(o: Options, said: string, quote?: string, onComputer?: true): { ok: true; key: string } | { refused: string } {
+function start(o: Options, said: string, quote?: string, onComputer?: true, where: TypedIn = 'app'): { ok: true; key: string } | { refused: string } {
   const text = said.trim()
   if (!text) return { refused: 'empty message' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  return deliverMacChat(o, o.newId(), o.hide(text).split('\n')[0]!.slice(0, 60), typedIn('app', text, quote), quote === undefined ? text : undefined, onComputer)
+  return deliverMacChat(o, o.newId(), o.hide(text).split('\n')[0]!.slice(0, 60), typedIn(where, text, quote), quote === undefined ? text : undefined, onComputer)
 }
 
 function deliverMacChat(o: Options, chat: string, place: string, content: string, original?: string, onComputer?: true): { ok: true; key: string; held?: true } | { refused: string } {
@@ -193,7 +193,7 @@ export function ownerCommands(o: Options) {
   return {
     status: () => status(o),
     tell: (key: string, text: string, where: TypedIn, files?: string[], more?: Omit<More, 'files'>) => tell(o, key, text, where, { ...files && { files }, ...more }),
-    start: (text: string, quote?: string, onComputer?: true) => start(o, text, quote, onComputer),
+    start: (text: string, quote?: string, onComputer?: true, where?: TypedIn) => start(o, text, quote, onComputer, where),
     relay: (action: string, key?: string) => relay(o, action, key),
     say: (text: string, at?: { channel: string; thread_ts: string }) => say(o, text, at),
   }

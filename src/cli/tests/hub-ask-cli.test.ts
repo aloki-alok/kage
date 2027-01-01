@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { OWN_TERMINAL } from './own-terminal.ts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -19,7 +20,7 @@ function folder(config = CALL) {
   writeFileSync(join(dir, 'config.json'), config)
   openStore(join(dir, 'kage.db')).saveSessions({ 'C1:5.5': 'id1', 'mail:abc': 'id2' })
   openLedgers(dir).close()
-  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, KAGE_READ_TOKEN: ____, ...base } = process.env
+  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, KAGE_READ_TOKEN: ____, ...base } = { ...process.env, ...OWN_TERMINAL }
   const env: NodeJS.ProcessEnv = { ...base, HOME: dir, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', NODE_OPTIONS: '--disable-warning=ExperimentalWarning' }
   const run = (line: string, extra: NodeJS.ProcessEnv = {}, timeout = 30_000) => new Promise<Ran>(res => {
     const [cli, ...args] = line.split(' ')

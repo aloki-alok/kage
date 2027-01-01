@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { DB, needHub, refusal } from './home.ts'
-import { askRunning, die, ownerOnly } from './hub-ask.ts'
+import { askRunning, die, ownerOnly, ownerSaysYes } from './hub-ask.ts'
 import { pickChannel, pickThread } from './pick-thread.ts'
 import { outputFlags, printJson } from './output.ts'
 
@@ -14,6 +14,7 @@ if (!['allow', 'deny', 'list'].includes(action) || (action !== 'list' && !arg) |
   process.exit(2)
 }
 
+if (action !== 'list') ownerSaysYes('open or close the relay for a thread')
 const key = action === 'list' ? undefined : wholeChannel ? pickChannel(channelArg) : (await pickThread(arg, false)).key
 
 const r = await askRunning<{ ok?: true; keys?: string[]; refused?: string }>({ type: 'relay', action, key }, () => die(`Kage did not answer.${action === 'list' ? '' : ' kage relay list shows whether it was saved.'}`))

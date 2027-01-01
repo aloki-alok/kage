@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { OWN_TERMINAL } from './own-terminal.ts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -28,7 +29,7 @@ test('kage trust lists the lines, and revoke asks the hub with an owner key', as
   })).listen(join(dir, 'router.sock'))
   t.after(() => hub.close())
   await new Promise(r => hub.once('listening', r))
-  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...clean } = process.env
+  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...clean } = { ...process.env, ...OWN_TERMINAL }
   const env = { ...clean, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' }
 
   const all = await run(['list'], env)
