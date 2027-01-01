@@ -64,7 +64,9 @@ test('from a Codex shell Kage answers Codex by name, sends a risky step to the o
 
     const own = await kage(at.env, {}, 'thread', 'start', '--wait', '--timeout', '30s', 'say from my terminal')
     assert.equal(own.status, 0, own.err)
-    assert.match(own.err, /Started mac:(?!agent-)/)
+    const mineToo = /Started (mac:(?!agent-)[\w-]+)/.exec(own.err)![1]!
+    const again = await kage(at.env, {}, 'thread', 'send', '--wait', '--json', '--timeout', '15s', mineToo, 'say it again')
+    assert.equal(JSON.parse(again.out).state, 'done', again.err)
   } finally {
     await hub.stop()
     rmSync(at.home, { recursive: true, force: true })

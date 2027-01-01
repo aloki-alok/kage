@@ -10,7 +10,9 @@ import { emptyInstall, startHub, until } from './local-hub.ts'
 test('the hub records each turn as a run with its outcome, and marks a cost it had to estimate', { timeout: 150_000 }, async () => {
   const at = emptyInstall()
   const ledgers = () => openLedgers(join(at.home, '.config', 'kage'))
-  const ends = () => { const l = ledgers(); try { return l.eventsAfter(0, 1000).filter(e => e.kind === 'run.end' && e.who === 'dm') } finally { l.close() } }
+  const typed = (detail: string) => detail.startsWith('$0.00,')
+  const allEnds = () => { const l = ledgers(); try { return l.eventsAfter(0, 1000).filter(e => e.kind === 'run.end' && e.who === 'dm') } finally { l.close() } }
+  const ends = () => allEnds().filter(e => !typed(e.detail))
   let hub: Awaited<ReturnType<typeof startHub>> | undefined
   const due = (say: string, total: number) => openStore(join(at.home, '.config', 'kage', 'kage.db')).addSchedule({ id: say, key: 'dm', cron: '* * * * *', prompt: `say ${say} BILL-${total}`, recurring: false, fromOwner: true, created: Date.now() - 120_000, lastFired: 0 })
   try {
@@ -23,6 +25,7 @@ test('the hub records each turn as a run with its outcome, and marks a cost it h
       await hub.said(`echo: say ${say}`, 40_000)
       await until(`run end for ${say}`, 20_000, async () => ends().length > done, () => JSON.stringify(ledgers().eventsAfter(0, 1000).map(e => [e.kind, e.who, e.detail])) + hub!.log().slice(-1500))
     }
+    assert.equal(allEnds().filter(e => typed(e.detail) && / outcome=ok /.test(e.detail)).length, 2, 'each typed message is a run too')
     const [first, second] = ends()
     assert.match(first!.detail, /^\$30\.00, reported|^\$30\.00, no report/)
     assert.match(first!.detail, / outcome=ok start=warm$/)
@@ -50,7 +53,7 @@ test('a job run while its thread is mid-turn joins the open run instead of cutti
       assert.ok(!asked.refused, JSON.stringify(asked))
     }
     await hub.said('echo: say joins', 40_000)
-    assert.deepEqual(runs().map(e => [e.kind, / outcome=(\S+)|^(scheduled \S+)|^(cut)/.exec(e.detail)?.slice(1).find(Boolean)]), [['run.start', 'scheduled held'], ['run.end', 'ok']])
+    assert.deepEqual(runs().map(e => [e.kind, / outcome=(\S+)|^(scheduled \S+|task from the owner)|^(cut)/.exec(e.detail)?.slice(1).find(Boolean)]), [['run.start', 'task from the owner'], ['run.end', 'ok'], ['run.start', 'scheduled held'], ['run.end', 'ok']])
   } finally {
     await hub?.stop()
     rmSync(at.home, { recursive: true, force: true })
