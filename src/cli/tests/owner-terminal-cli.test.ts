@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { OWN_TERMINAL } from './own-terminal.ts'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -12,7 +13,7 @@ import { openLedgers } from '../../runtime/ledger.ts'
 
 const KEY = 'c3'.repeat(32)
 const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
-const envOf = (dir: string) => ({ ...process.env, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '' })
+const envOf = (dir: string) => ({ ...process.env, ...OWN_TERMINAL, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '' })
 const run = (dir: string, ...args: string[]) => spawnSync('bash', [SETUP, ...args], { encoding: 'utf8', env: envOf(dir) })
 const kage = (dir: string, ...args: string[]) => new Promise<{ status: number | null; stdout: string; stderr: string }>(res => {
   const child = spawn('bash', [SETUP, ...args], { env: envOf(dir) })

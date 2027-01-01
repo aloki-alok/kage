@@ -18,6 +18,8 @@ export async function askOrDie<R extends { refused?: string }>(question: object,
   return done(r) ? r : die(`${failed}: ${r.refused ?? NO_ANSWER}.`)
 }
 
+export const olderHub = (command: string) => (e: Error) => e.message === 'silent' ? `Kage did not answer. If it still runs an older version, it learns ${command} at its next restart` : e.message
+
 export async function askForText(question: object, command: string) {
   const silent = () => die(errVoice.says(`I'm not answering. If I run older code, kage restart picks up ${command}.`))
   const r = await askRunning<{ text?: string; refused?: string }>(question, silent)

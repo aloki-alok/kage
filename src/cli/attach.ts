@@ -4,8 +4,10 @@ import { readFileSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { claudeBin } from '../runtime/claude-bin.ts'
 import { asOwner, CWD, DB, DIR, needHub, notRunning, SOCK } from './home.ts'
+import { ownerSaysYes } from './hub-ask.ts'
 import { pickThread } from './pick-thread.ts'
 
+ownerSaysYes('take over a chat')
 needHub(DB)
 
 const { key, place } = await pickThread(process.argv.slice(2).join(' '))

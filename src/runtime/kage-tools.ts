@@ -116,7 +116,7 @@ export async function postAsKage(o: { title: string; bot: WebClient; user: WebCl
 }
 
 type SessionOptions = {
-  slack?: boolean
+  chat?: string; slack?: boolean
   appHolds?: () => boolean
   markHandled?: (m: { thread: string; what: string; why: string }) => { text: string } | { refused: string }
   cardPosted?: (c: { id: string; tool: string; channel: string; ts: string; body?: string }) => void

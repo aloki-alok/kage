@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
-import { localAgent } from '../../core/coding-agents.ts'
+import { starterOf } from '../../core/coding-agents.ts'
 import { layoutRefusal, ownerPost, safeReply, secretRefusal, type Signer } from '../../core/outbound.ts'
 import type { KageTool, Result, SentForPeople, ToolContext } from '../kage-tools.ts'
 import { noThreadAt } from '../slack-read-tools.ts'
@@ -29,7 +29,7 @@ export function messagePeopleTool(c: ToolContext): KageTool {
       if (!c.taskChannels.has(a.channel) || a.channel === 'email' || (a.channel === 'whatsapp' && !fromPhone) || (a.channel === 'voice' && !c.ownerOnly(a))) return { isError: true, text: 'refused: only a task from a Slack thread or the owner\'s own call may message people' }
       const refusal = peopleRefusal(c, a)
       if (refusal) return { isError: true, text: refusal }
-      const agent = localAgent(c.agents.get(key))
+      const agent = starterOf(c.o.chat)
       const asker = c.ownerNow(key) ? undefined : c.askers.get(key) ?? { id: '', name: agent ?? 'A teammate' }
       if (!asker && a.from) await c.nameMentions(`<@${a.from}>`)
       const signer = asker ?? (a.from ? { id: a.from, name: c.names[a.from] ?? a.from } : undefined)

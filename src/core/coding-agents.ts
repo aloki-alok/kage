@@ -9,9 +9,10 @@ const APP = 'local:'
 export const isCodingAgent = (name: string): name is CodingAgent => Object.hasOwn(NAMES, name)
 export const agentName = (agent: CodingAgent) => NAMES[agent]
 export const agentChat = (agent: CodingAgent, id: string) => `agent-${agent}-${id}`
-export const isAgentChat = (key: string) => new RegExp(`^mac:agent-(?:${Object.keys(NAMES).join('|')})-[\\w-]+$`).test(key)
-export const localAgent = (task?: Task['agent']) => {
-  const name = task?.app.startsWith(APP) ? task.app.slice(APP.length) : ''
+const AGENT_CHAT = new RegExp(`^mac:agent-(${Object.keys(NAMES).join('|')})-[\\w-]+(#.+)?$`)
+export const isAgentChat = (key: string) => AGENT_CHAT.exec(key)?.[2] === undefined && AGENT_CHAT.test(key)
+export function starterOf(key = '') {
+  const name = AGENT_CHAT.exec(key)?.[1] ?? ''
   return isCodingAgent(name) ? NAMES[name] : undefined
 }
 
