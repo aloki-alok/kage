@@ -74,3 +74,11 @@ test('a phone signs up again each time Kage comes back to the front, until the p
   leave();
   assert.equal(await turn(false), 3);
 });
+
+test('two parts of the page that sign up at once share one sign-up, and a later one is fresh', async () => {
+  const { door, did, sent } = phone();
+  assert.deepEqual(await Promise.all([joinAlerts(door), joinAlerts(door)]), [true, true]);
+  assert.deepEqual([did, sent.length], [['ask new'], 1]);
+  assert.equal(await joinAlerts(door), true);
+  assert.equal(sent.length, 2);
+});

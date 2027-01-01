@@ -2,7 +2,7 @@ export type AlertDoor = { key: () => Promise<string | undefined>; join: (address
 
 const plain = (key: ArrayBuffer | null | undefined) => btoa(String.fromCharCode(...new Uint8Array(key ?? new ArrayBuffer(0)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-export async function joinAlerts(door: AlertDoor): Promise<boolean> {
+async function signUp(door: AlertDoor): Promise<boolean> {
   if (!('PushManager' in window) || Notification.permission !== 'granted') return false;
   try {
     const key = await door.key();
@@ -17,6 +17,12 @@ export async function joinAlerts(door: AlertDoor): Promise<boolean> {
     console.error('This phone could not sign up for alerts', error);
     return false;
   }
+}
+
+let signingUp: Promise<boolean> | undefined;
+
+export function joinAlerts(door: AlertDoor): Promise<boolean> {
+  return signingUp ??= signUp(door).finally(() => { signingUp = undefined; });
 }
 
 export function stayJoined(door: AlertDoor): () => void {
