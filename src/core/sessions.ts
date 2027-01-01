@@ -222,6 +222,8 @@ export class Dispatcher<M> {
     return true
   }
 
+  read(_messages: readonly M[]) {}
+
   disconnect(key: string, send: (m: M) => void) {
     if (this.#conns.get(key) !== send) return
     this.#conns.delete(key)

@@ -482,6 +482,33 @@ describe('one Claude session per thread', () => {
       assert.equal(d.task('A', 'while attached', 5), 'held')
     }
   })
+  test('attach keeps only the messages Claude has not read, so a read one does not run again', () => {
+    const { d, busy, inbox } = setup()
+    d.task('A', 'first', 0)
+    inbox('A')
+    busy.add('A')
+    d.task('A', 'read mid-turn', 1)
+    d.task('A', 'not read yet', 2)
+    d.read(['first', 'read mid-turn'])
+    d.hold('A')
+    busy.delete('A')
+    d.release('A', 3)
+    assert.deepEqual(inbox('A'), ['not read yet'])
+  })
+
+  test('a message that waited for the session to start and was not read yet is kept when attach cuts the turn', () => {
+    const { d, busy } = setup()
+    d.task('A', 'first', 0)
+    d.task('A', 'second', 1)
+    d.connect('A', () => busy.add('A'))
+    d.hold('A')
+    busy.delete('A')
+    d.release('A', 3)
+    const got: string[] = []
+    d.connect('A', m => got.push(m))
+    assert.deepEqual(got, ['second'])
+  })
+
   test('tasks that reached a busy session after its turn began are kept when attach cuts it, and go to it after', () => {
     const { d, busy, inbox } = setup()
     d.task('A', 'start', 0); const got = inbox('A')
