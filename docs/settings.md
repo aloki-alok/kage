@@ -411,7 +411,7 @@ The Kage app has a call button in its message box. Setup and what to expect are 
 | `talk.voice` | `aiden` with a host, `mac` without | `mac` and `mac-3` to `mac-10` run on this Mac and need no other computer. There is no `mac-8`, because `mac` is that voice. `aiden` and `serena` run on `talk.host`. With no host, Kage uses the Mac voice. |
 | `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
 | `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
-| `talk.language` | this Mac's language | The language you speak and hear, such as `en_IN`. A language the voice computer does not speak, such as `hi_IN`, uses the Mac voice. |
+| `talk.language` | this Mac's language | The language you speak and hear, such as `en_IN`. A language the voice computer does not speak, such as `hi_IN`, uses the Mac voice. `mul_IN` is Hindi and English together: Kage hears both in one sentence and answers in the one you used, in the Mac voice. |
 | `talk.model` | `sonnet` | The Claude model that talks with you. It answers without thinking first. The work itself runs on Kage's usual model. |
 | `talk.perHour` | `300` | Things you may say in an hour. |
 | `talk.keepWarm` | `10` | Minutes the voice stays ready after a talk. Then the voice computer frees its graphics memory. |
@@ -511,6 +511,7 @@ A group chat is never armed. Your tag in a group still hands Kage the task, but 
 | `connectors.whatsapp.hookHost` | `127.0.0.1` | Where Kage listens for WAHA's signed webhook. Use `0.0.0.0` only when WAHA runs in a container that reaches the host through a VM gateway, and keep the port off the internet. |
 | `connectors.whatsapp.hookPort` | `3199` | The webhook port. `waha/up.sh` points WAHA at `http://host.docker.internal:<port>/waha`. |
 | `connectors.whatsapp.checkMinutes` | `5` | How often the hub checks the bridge, in minutes. |
+| `connectors.whatsapp.voiceNotes` | off | The languages people speak in voice notes, such as `["en", "hi"]`. Kage then reads the five newest voice notes in a chat you tag it in, up to five minutes each. Pick from `en`, `hi`, `es`, `it`, `pt`, `mr` and `ur`, and name every language you get, because a note is heard as one of these. It needs a Mac with Apple silicon. The sound stays on your Mac, and the words go to Claude with the rest of the chat. The first start downloads about 40 MB, or 70 MB with Hindi, from [TinyASR](https://github.com/dkaraush/tinyasr) and [hermes-asr](https://github.com/NousResearch/hermes-asr). The words are a guess and can miss a sentence, and Kage is told that they are a guess. |
 
 `waha/compose.yaml` takes its ports and its config folder from `waha/up.sh`, which reads them from these settings and from `KAGE_ENV`. After you change `wahaUrl` or `hookPort`, run `waha/up.sh` again. It remakes the container on the new ports and keeps the linked session. If you start the bridge with `docker compose` yourself, set `WAHA_PORT`, `WAHA_HOOK_PORT` and `WAHA_CONF` to match, or the hub and the container use different ports.
 

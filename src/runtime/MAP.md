@@ -109,6 +109,7 @@ Where sessions run, and the hub's state on disk. Search this page for a word fro
 | `talk/voice-model.ts` | Fetches the model that tells voices apart once, checks it, and runs it. |
 | `talk/voice-print.ts` | That process: turns a clip of speech into the numbers that describe the voice. |
 | `talk/json.ts` | Reads one field from a line of JSON that may not be JSON. |
+| `note-hearing.ts` | Turns a voice note into words on the Mac: fetches the pinned speech model once, guesses the language, and runs the model with no network and no view of your files. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
 | `slack-read-tools.ts` | The two Slack read tools the owner's own task gets (`slack_search`, `slack_read`): a Slack task, or an owner-verified voice call, where they load up front so a live call skips tool discovery. |

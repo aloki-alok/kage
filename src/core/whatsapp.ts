@@ -118,7 +118,7 @@ export const waOutgoing = (text: string, title: string) => `${text}\n\n_${kageFo
 export const withoutFooter = (text: string) => text.replace(/\n\n_🥷 [^\n]*_$/u, '')
 
 type Media = { seconds?: number; caption?: string; PTT?: boolean; fileName?: string; title?: string } | undefined
-export type WahaRow = { fromMe?: boolean; body?: string; timestamp?: number; _data?: { Message?: Record<string, Media> } }
+export type WahaRow = { id?: string; fromMe?: boolean; body?: string; timestamp?: number; _data?: { Message?: Record<string, Media> } }
 export const ownerWroteAfter = (rows: WahaPayload[], tag: WahaPayload) =>
   rows.some(r => r.id !== tag.id && r.fromMe && r.source !== 'api' && (r.timestamp ?? 0) >= (tag.timestamp ?? 0))
 const length = (m: NonNullable<Media>, s = Math.round(m.seconds ?? 0)) => s ? `, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''
@@ -129,9 +129,18 @@ function mediaMark(m: Record<string, Media>): string | undefined {
   if (m.documentMessage) return `file: ${m.documentMessage.fileName || m.documentMessage.title || 'no name'}`
   if (m.stickerMessage) return 'sticker'
 }
-export const historyLines = (rows: WahaRow[]): WaLine[] => [...rows].sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0)).flatMap(r => {
+export const NOTE_LANGUAGES = ['en', 'hi', 'es', 'it', 'pt', 'mr', 'ur'] as const
+export type NoteLanguage = (typeof NOTE_LANGUAGES)[number]
+const NOTES_HEARD = 5
+const NOTE_SECONDS = 300
+export const notesToHear = (rows: WahaRow[]): string[] => rows
+  .filter(r => { const a = r._data?.Message?.audioMessage; return !!a?.PTT && (a.seconds ?? 0) <= NOTE_SECONDS })
+  .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)).flatMap(r => r.id ? [r.id] : []).slice(0, NOTES_HEARD)
+
+export const historyLines = (rows: WahaRow[], heard?: ReadonlyMap<string, string>): WaLine[] => [...rows].sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0)).flatMap(r => {
   const m = r._data?.Message ?? {}, mark = mediaMark(m), caption = r.body || Object.values(m).find(v => v?.caption)?.caption
-  const text = mark ? [`[${mark}]`, caption].filter(Boolean).join(' ') : r.body
+  const words = heard?.get(r.id ?? ''), label = words ? `[${mark}, words guessed by a speech model] ${words}` : `[${mark}]`
+  const text = mark ? [label, caption].filter(Boolean).join(' ') : r.body
   return text ? [{ fromMe: !!r.fromMe, text: withoutFooter(text) }] : []
 })
 
