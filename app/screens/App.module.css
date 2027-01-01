@@ -42,6 +42,7 @@
 }
 .latestRail[data-shown] .latest { opacity: 1; transform: translateY(calc(-100% - 8px)); pointer-events: auto; }
 .latestRail[data-shown] .latest:active { transform: translateY(calc(-100% - 8px)) scale(0.94); transition-duration: 100ms; }
+@media (pointer: coarse) { .latest::after { content: ''; position: absolute; inset: -6px; } }
 .latest:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .latest:hover { color: var(--text); } }
 @media (prefers-reduced-motion: reduce) { .latest { transition: opacity 150ms; transform: translateY(calc(-100% - 8px)); } .wake summary svg { transition: none; } }
