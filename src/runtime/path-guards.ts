@@ -33,6 +33,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`
     if (tool === 'Bash') return !at.some(beyond) ? undefined : !strays && at.every(r => !MAY_MATCH_PARENT.test(r) && (OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r))) ? OPEN_FOLDER_USE : closed
+    if (CONFIG_WRITES.has(tool) && at.some(r => first(r) === 'talk')) return CLOSED_TALK
     if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || PHONE_FILE.test(first(r)) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
     return at.some(r => r === '' || r === '.' || /[*?[{]/.test(r) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? closed : undefined
   }
@@ -79,7 +80,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
   const deny = (f: string) => [`Edit(/${f})`]
   const logins = [`${home}/Library/LaunchAgents`, `${home}/.config/systemd`]
   const core = appCore(codeDir)
-  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/oauth-apps.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'oauth-apps.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
+  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/oauth-apps.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'oauth-apps.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*', 'talk/**'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
   const shut = mine ? othersClosed(dirs, mine) : { open: [], closed: [] }
@@ -100,6 +101,7 @@ export function certFileEnv(platform = process.platform, env: NodeJS.ProcessEnv 
   const file = '/etc/ssl/cert.pem'
   return platform === 'darwin' && !env.SSL_CERT_FILE && exists(file) ? { SSL_CERT_FILE: file } : {}
 }
+const CLOSED_TALK = `Kage's talk folder holds the programs and models it runs to hear and speak. It is closed to every session: only Kage itself writes there.`
 const CLOSED_WRITE = `Settings and token files are closed to every session: only the owner's own terminal changes them (kage config set). Say what you wanted changed, and the owner runs it.`
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob'])
