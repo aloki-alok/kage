@@ -31,7 +31,12 @@ test('a renamed Kage is called by its own name, on the phone too', () => {
   }
 });
 
-test('a phone is told that notifications arrive only while Kage is open', () => {
-  for (const test of ['idle', 'sent'] as const) assert.match(notifyWords({ status: 'granted', test, native: false, preview: false, phone: true, who: 'Kage' }), /only while Kage is open/);
+test('a phone is told if notifications reach it with Kage closed, or only while Kage is open', () => {
+  for (const test of ['idle', 'sent'] as const) {
+    const say = (closed: boolean) => notifyWords({ status: 'granted', test, native: false, preview: false, phone: true, who: 'Kage', closed });
+    assert.match(say(true), /with Kage closed/);
+    assert.doesNotMatch(say(true), /only while/);
+    assert.match(say(false), /only while Kage is open/);
+  }
   assert.doesNotMatch(notifyWords({ status: 'granted', test: 'idle', native: false, preview: false, phone: false, who: 'Kage' }), /only while/);
 });

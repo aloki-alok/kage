@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { joinAlerts } from '../phone-alerts.ts';
+
+type Kept = { options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => object };
+const bytes = (text: string) => new Uint8Array(Buffer.from(text)).buffer;
+
+function phone(over: { permission?: string; kept?: string; refuse?: boolean; noPush?: boolean } = {}) {
+  const did: string[] = [], sent: object[] = [];
+  const made = (key: string): Kept => ({ options: { applicationServerKey: bytes(key) }, unsubscribe: async () => { did.push(`drop ${key}`); return true; }, toJSON: () => ({ endpoint: `https://push.example/${key}` }) });
+  const pushManager = {
+    getSubscription: async () => (over.kept ? made(over.kept) : null),
+    subscribe: async (how: { applicationServerKey: string; userVisibleOnly: boolean }) => {
+      if (over.refuse) throw new DOMException('no push service', 'AbortError');
+      assert.equal(how.userVisibleOnly, true);
+      did.push(`ask ${Buffer.from(how.applicationServerKey, 'base64url')}`);
+      return made('new');
+    },
+  };
+  Object.assign(globalThis, { window: { ...!over.noPush && { PushManager: class {} } }, Notification: { permission: over.permission ?? 'granted' } });
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker: { ready: Promise.resolve({ pushManager }) } }, configurable: true });
+  const door = {
+    key: async () => Buffer.from('new').toString('base64url'),
+    join: async (address: object) => { sent.push(address); return true; },
+  };
+  return { did, sent, door };
+}
+
+test('a phone that allows notifications gives Kage its address, and keeps the one it has', async () => {
+  const fresh = phone();
+  assert.equal(await joinAlerts(fresh.door), true);
+  assert.deepEqual([fresh.did, fresh.sent], [['ask new'], [{ endpoint: 'https://push.example/new' }]]);
+  const kept = phone({ kept: 'new' });
+  assert.equal(await joinAlerts(kept.door), true);
+  assert.deepEqual([kept.did, kept.sent.length], [[], 1]);
+});
+
+test('a phone paired with a new computer drops the address made for the old one', async () => {
+  const moved = phone({ kept: 'old' });
+  assert.equal(await joinAlerts(moved.door), true);
+  assert.deepEqual(moved.did, ['drop old', 'ask new']);
+});
+
+test('a phone that did not allow notifications, or has no push service, is not signed up', async () => {
+  for (const over of [{ permission: 'default' }, { permission: 'denied' }, { noPush: true }, { refuse: true }]) {
+    const { door, sent } = phone(over);
+    assert.equal(await joinAlerts(door), false, JSON.stringify(over));
+    assert.deepEqual(sent, []);
+  }
+});
