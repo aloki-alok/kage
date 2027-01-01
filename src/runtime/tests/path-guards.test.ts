@@ -441,7 +441,7 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
       no(`KAGE_CLAUDE= kage ${sub}`)
     }
     no('unset KAGE_CLAUDE; kage tell dm hi')
-    for (const sub of ['thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule pause-all', 'schedule resume-all', 'schedule tune ab12 --cron x']) {
+    for (const sub of ['thread start hi', 'thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule pause-all', 'schedule resume-all', 'schedule tune ab12 --cron x']) {
       no(`kage ${sub}`)
       no(`KAGE_CLAUDE= kage ${sub}`)
       no(`~/kage/setup.sh ${sub}`)
@@ -531,10 +531,10 @@ describe('a kage command that checks for the owner is refused in a session shell
 
 describe('every shape of an owner-only command stays refused', () => {
   const refused = (command: string) => kageWriteRefusal('Bash', { command }) !== undefined
-  const VERBS = ['tell dm hi', 'relay allow C1:5.5', 'stop C1:5.5', 'attach C1:5.5', 'call', 'reload', 'restart', 'add UTEST1', 'remove UTEST1', 'trust revoke T1', 'thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet start t', 'kagelet stop t', 'kagelet add t',
+  const VERBS = ['tell dm hi', 'relay allow C1:5.5', 'stop C1:5.5', 'attach C1:5.5', 'call', 'reload', 'restart', 'add UTEST1', 'remove UTEST1', 'trust revoke T1', 'thread start hi', 'thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet start t', 'kagelet stop t', 'kagelet add t',
     'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'schedule add', 'schedule rm a1', 'schedule pause-all', 'schedule resume-all', 'schedule pause a1', 'schedule resume a1', 'schedule tune a1']
   const PROGRAMS = ['kage', 'setup.sh', './setup.sh', '~/kage/setup.sh', '/usr/local/bin/kage', "'kage'", '"kage"', "k'a'ge", 'ka""ge']
-  const FILES = ['tell', 'relay', 'stop', 'attach', 'call', 'reload', 'quiet', 'registry', 'post', 'away', 'schedule'].map(f => `node ~/kage/src/cli/${f}.ts x`).concat('node --no-warnings src/cli/trust.ts revoke T1', "node 'src/cli/tell.ts' dm hi")
+  const FILES = ['tell', 'thread-start', 'relay', 'stop', 'attach', 'call', 'reload', 'quiet', 'registry', 'post', 'away', 'schedule'].map(f => `node ~/kage/src/cli/${f}.ts x`).concat('node --no-warnings src/cli/trust.ts revoke T1', "node 'src/cli/tell.ts' dm hi")
   const WRAPPERS: ((c: string) => string)[] = [
     c => c, c => `cd /tmp && ${c}`, c => `true; ${c}`, c => `false || ${c}`, c => `true | ${c}`, c => `sleep 1 & ${c}`, c => `(${c})`, c => `echo $(${c})`, c => `echo \`${c}\``, c => `echo "$(${c})"`,
     c => `A=1 ${c}`, c => `KAGE_CLAUDE= ${c}`, c => `unset KAGE_CLAUDE; ${c}`, c => `env ${c}`, c => `env -u KAGE_CLAUDE ${c}`, c => `env --unset KAGE_CLAUDE ${c}`, c => `env -S '${c}'`, c => `env -i A=1 ${c}`,

@@ -286,6 +286,57 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(owner.options.env.KAGE_SSM_TOKEN, 'tok-C1:5.5')
     t.s.runner.stop('C1:5.5')
   })
+  test("a chat an agent started never holds the owner's logins, also after the owner wrote there", async () => {
+    const t = setup({ browser: true, transcript: true }), key = 'mac:agent-codex-1'
+    const say = async (fromOwner: boolean, content: string) => {
+      t.d.task(key, t.task({ fromOwner, content, channel: 'mac' }), 0)
+      await tick()
+      const run = t.sdk.runs.at(-1)!
+      run.emit({ type: 'result', total_cost_usd: 1 })
+      run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+      await tick(30)
+    }
+    await say(false, 'Teammate task: build it')
+    await say(true, 'Task from the owner: looks good')
+    await say(false, 'Teammate task: now ship it')
+    for (const run of t.sdk.runs) {
+      assert.equal(run.options.env.KAGE_SSM_TOKEN, undefined)
+      assert.equal(run.options.env.KAGE_READ_TOKEN, undefined)
+      assert.equal(run.options.settings.sandbox?.enabled, true)
+    }
+    assert.match(t.sdk.runs.flatMap(r => r.said).join('\n'), /build it[\s\S]*looks good[\s\S]*now ship it/)
+    t.s.runner.stop(key)
+  })
+  test("the owner's message in a chat of an agent waits for a turn that background work woke, and never lends it the owner's rights", async () => {
+    const t = setup({ transcript: true }), key = 'mac:agent-codex-1', state = (run: { emit: (m: object) => void }, now: string) => run.emit({ type: 'system', subtype: 'session_state_changed', state: now })
+    t.d.task(key, t.task({ fromOwner: false, content: 'Teammate task: build it', channel: 'mac' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    state(run, 'running'); run.emit({ type: 'result', total_cost_usd: 1 }); state(run, 'idle')
+    await tick()
+    state(run, 'running')
+    await tick()
+    t.d.task(key, t.task({ content: 'Task from the owner: looks good', channel: 'mac' }), 1)
+    await tick()
+    assert.doesNotMatch(t.sdk.runs.flatMap(r => r.said).join('\n'), /looks good/)
+    run.emit({ type: 'result', total_cost_usd: 1 }); state(run, 'idle')
+    await tick(30)
+    assert.match(t.sdk.runs.flatMap(r => r.said).join('\n'), /looks good/)
+    assert.equal(t.sdk.runs.at(-1)!.options.env.KAGE_SSM_TOKEN, undefined)
+    t.s.runner.stop(key)
+  })
+  test("a chat of an agent that the owner opens first holds no logins and no facts about the owner", async () => {
+    const t = setup({ profile: true, transcript: true }), key = 'mac:agent-codex-1'
+    t.d.task(key, t.task({ content: 'Task from the owner: how far is it?', channel: 'mac' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!, usual = setup({ profile: true, transcript: true })
+    assert.equal(run.options.env.KAGE_SSM_TOKEN, undefined)
+    assert.equal(run.options.settings.sandbox?.enabled, true)
+    usual.d.task('mac:m1', usual.task({ content: 'Task from the owner: how far is it?', channel: 'mac' }), 0)
+    await tick()
+    assert.ok(usual.sdk.runs[0]!.said.join('').length > run.said.join('').length)
+    t.s.runner.stop(key); usual.s.runner.stop('mac:m1')
+  })
   test("a shell step of a teammate's agent names no teammate, so the step gate never clears it", async () => {
     const t = setup({ transcript: true })
     const task = t.task({ fromOwner: false, content: "Teammate task (U0SAM1, Sam's agent, not the owner): check prod" })

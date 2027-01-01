@@ -264,3 +264,13 @@ test('every file on a message reaches the chat, up to the most a person can atta
 test('the health answer carries a usage limit pause, so the app can say it in the open chat', async t => {
   assert.deepEqual(await askHub(t, 'health', { paused: () => ({ until: 9_000, held: 2 }) }), { type: 'health', lines: [], rows: [], paused: { until: 9_000, held: 2 } })
 })
+
+test('a coding agent has its own requests, which carry its name and need the key of the owner', async t => {
+  const got: unknown[] = []
+  const hub = { agents: { start: (...a: unknown[]) => { got.push(a); return { ok: true as const, key: 'mac:agent-codex-1' } }, tell: (...a: unknown[]) => { got.push(a); return { ok: true as const, key: 'mac:agent-codex-1' } } } }
+  assert.deepEqual(await askHub(t, 'agent', hub, { ownerKey: KEY, action: 'start', agent: 'codex', text: 'hi' }), { type: 'agent', ok: true, key: 'mac:agent-codex-1' })
+  assert.deepEqual(await askHub(t, 'agent', hub, { ownerKey: KEY, action: 'tell', agent: 'codex', key: 'mac:agent-codex-1', text: 'and?' }), { type: 'agent', ok: true, key: 'mac:agent-codex-1' })
+  assert.deepEqual(got, [['codex', 'hi'], ['codex', 'mac:agent-codex-1', 'and?']])
+  assert.equal(typeof (await askHub(t, 'agent', hub, { ownerKey: 'wrong', action: 'start', agent: 'codex', text: 'hi' }) as { refused?: string }).refused, 'string')
+  assert.equal(got.length, 2)
+})

@@ -61,7 +61,8 @@ import { kageletDeliver } from '../runtime/kagelets/notes.ts'
 import { hubKagelets } from './kagelets.ts'
 import { startBrowser } from './browser-start.ts'
 import { loadSdk, sdkSessionOptions } from './sdk-setup.ts'
-import { ownerCommands } from './owner-commands.ts'
+import { agentCommands } from './agent-commands.ts'
+import { lostWhilePaused, ownerCommands } from './owner-commands.ts'
 import { relayRules } from './relay-rules.ts'
 import { startConnectors } from './connectors.ts'
 import { hubUpdates } from './updates.ts'
@@ -243,9 +244,10 @@ const refreshWaSelf = () => { const at = waha(); if (at) void wahaSelf(at.url, a
 refreshWaSelf()
 const threadMeta = hubThreadMeta({ DIR, PROJECT, store, ledgers, d, stopThread, ownerChat: () => { refreshWaSelf(); return waSelf } })
 const commands = ownerCommands({ hide, zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, accepted: handoff.accepted, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
+const agents = agentCommands({ hide, lost: () => lostWhilePaused({ limits }), place: key => store.conversation(key)?.place, ownerId: () => slack.ids.owner, newId: randomUUID, deliver, failed })
 openAppSocket({
   HUB, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, secrets, conn, waha, slack, off, health, d, store, ledgers, deferred, live, notes, keepNote, owner, appKeep, appOpen, hands, waitingInbox,
-  commands, threadMeta, stopThread, failed, topics, previews, faileds, sessionKeys, placeOf, ownerVerdict, google, profile, browser, kag, github, voice, email, jobs, replies, jobHands, limits, runnerNow, trust, updates,
+  commands, agents, threadMeta, stopThread, failed, topics, previews, faileds, sessionKeys, placeOf, ownerVerdict, google, profile, browser, kag, github, voice, email, jobs, replies, jobHands, limits, runnerNow, trust, updates,
 })
 
 await slack.start()

@@ -1,3 +1,4 @@
+import { starterOf } from '../core/coding-agents.ts'
 import type { Tokens } from '../core/ledgers.ts'
 import type { TurnFacts } from '../core/events.ts'
 import type { ownFactSessions } from './own-fact-sessions.ts'
@@ -174,10 +175,12 @@ function sendTo({ o }: Hub, live: Live) {
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     s.allHere = typedHere(m) && s.allHere !== false
     if (answered) s.asked = Date.now()
-    if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
-    s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
+    const lifts = from === 'owner' && !starterOf(key)
+    s.ownerTools ||= lifts; s.ownerThread ||= lifts
+    if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.held.push(m); return }
+    s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
-    const profile = from === 'owner' && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
+    const profile = lifts && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
@@ -234,8 +237,9 @@ export function sdkSessions(o: SdkOptions) {
   const h: Hub = { o, sessions, picks: new Map(), spent: new Map() }
   const runner: Runner<ToSession> = {
     start(key, id, first) {
+      const owners = first?.type === 'task' && senderOf(first) === 'owner' && !starterOf(key)
       const s: Session = sessions.get(key) ?? {
-        id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
+        id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || owners, ownerThread: owners, ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m, readBy(s)), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false, ...ownFactsOf(o, key, id) })

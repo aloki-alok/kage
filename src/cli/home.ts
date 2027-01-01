@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { openReadOnly } from '../runtime/sqlite.ts'
 import { placeFor } from '../core/conversations.ts'
@@ -20,7 +20,8 @@ export const settingsExist = () => hasSettings(ENV_FILE)
 export const settings = (): ReturnType<typeof readSettings> => { try { return readSettings(ENV_FILE) } catch { return { config: { version: 1 }, secrets: {}, failed: () => [] } } }
 export const settingsProblem = () => { if (!settingsExist()) return undefined; try { readSettings(ENV_FILE); return undefined } catch (e) { return (e as Error).message } }
 export const CWD = tilde(settings().config.harness?.cwd || process.env.KAGE_CWD || process.env.HOME!, process.env.HOME!)
-export const TRANSCRIPTS = `${process.env.HOME}/.claude/projects/${CWD.replace(/[^A-Za-z0-9]/g, '-')}`
+const whereItIs = (folder: string) => { try { return realpathSync(folder) } catch { return folder } }
+export const TRANSCRIPTS = `${process.env.HOME}/.claude/projects/${whereItIs(CWD).replace(/[^A-Za-z0-9]/g, '-')}`
 
 export function placeNamer(): (key: string) => string {
   try {

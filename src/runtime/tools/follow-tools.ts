@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { MAX_TAKEN } from '../../core/follow.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 import { noThreadAt } from '../slack-read-tools.ts'
-import { askedIn, cardForPhone } from './slack-people.ts'
+import { askedIn, cardFromOutside } from './slack-people.ts'
 
 type FollowArgs = { channel: string; thread_ts: string; to: string; to_thread_ts?: string; brief?: string; minutes?: number; stop?: boolean }
 
@@ -50,7 +50,7 @@ function threadTool(c: ToolContext): KageTool[] {
       if (a.stop) return desk.stop(place)
       const missing = a.to_thread_ts && await noThreadAt(c.user, a.to, a.to_thread_ts)
       if (missing) return { isError: true, text: `refused: ${missing}` }
-      const held = a.channel === 'whatsapp' && await cardForPhone(c, 'follow_thread', `carry on the conversation in ${a.to}${a.to_thread_ts ? `, thread ${a.to_thread_ts}` : ''} as you: ${a.brief ?? ''}`, { to: a.to, to_thread_ts: a.to_thread_ts, brief: a.brief, minutes: a.minutes })
+      const held = await cardFromOutside(c, a.channel, 'follow_thread', `carry on the conversation in ${a.to}${a.to_thread_ts ? `, thread ${a.to_thread_ts}` : ''} as you: ${a.brief ?? ''}`, { to: a.to, to_thread_ts: a.to_thread_ts, brief: a.brief, minutes: a.minutes })
       if (held) return held
       const said = await desk.set({ ...place, brief: a.brief ?? '', ...a.minutes !== undefined && { minutes: a.minutes } })
       const here = a.to === a.channel && a.to_thread_ts === a.thread_ts

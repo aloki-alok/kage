@@ -49,12 +49,12 @@ describe('what a session of the hub gets', () => {
   }, { timeout: 120_000 })
   after(() => hub.close())
 
-  for (const [name] of KINDS) {
+  for (const [name, c, , lane] of KINDS) {
     test(`the ${name} session gets the same tools, trust flags and context`, () => {
       const want = expected[name]!, got = seen[name]!
       assert.deepEqual(got.tools, [...OWNER_TOOLS.filter(t => !want.without.includes(t)), ...want.with].sort())
       assert.deepEqual(JSON.parse(JSON.stringify(got.flags)), want.flags)
-      assert.deepEqual(JSON.parse(JSON.stringify(got.ctx).replaceAll(hub.dir, '<dir>')), want.ctx)
+      assert.deepEqual(JSON.parse(JSON.stringify(got.ctx).replaceAll(hub.dir, '<dir>')), { ...want.ctx, given: { ...want.ctx.given as object, chat: sessionKey(c, { lane }) } })
     })
   }
 
