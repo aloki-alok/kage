@@ -1,5 +1,5 @@
 import type { AppCard, ChatEntry } from './app-contract.ts'
-import { isMacVoice, MAC_STYLES, TALK_DEFAULTS, type HostVoice, type TalkVoice } from './talk-options.ts'
+import { HINDI_AND_ENGLISH, isMacVoice, MAC_STYLES, TALK_DEFAULTS, type HostVoice, type TalkVoice } from './talk-options.ts'
 import { typedInApp } from './task.ts'
 
 const HOST_LANGUAGES: Record<string, string> = { en: 'English', zh: 'Chinese', de: 'German', it: 'Italian', pt: 'Portuguese', es: 'Spanish', ja: 'Japanese', ko: 'Korean', fr: 'French', ru: 'Russian' }
@@ -8,6 +8,8 @@ export type TalkAct = (typeof TALK_ACTS)[number]
 type TalkConfig = { voice?: TalkVoice; host?: string | null; folder?: string; language?: string }
 export type VoicePick = { locale?: string } & ({ host?: undefined; style?: number } | { host: string; folder: string; speaker: HostVoice; language: string })
 const spokenLanguage = (locale = 'en') => locale.split(/[-_]/)[0]!
+
+export const sentenceLocale = (text: string, locale: string | undefined) => locale !== HINDI_AND_ENGLISH ? locale : /\p{Script=Devanagari}/u.test(text) ? 'hi_IN' : 'en_IN'
 
 export function talkVoice(talk: TalkConfig): VoicePick {
   const language = HOST_LANGUAGES[spokenLanguage(talk.language)], locale = talk.language && { locale: talk.language }
@@ -227,6 +229,7 @@ const DAY = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } 
 
 function inLanguage(locale: string | undefined): string {
   if (spokenLanguage(locale) === 'en') return ''
+  if (locale === HINDI_AND_ENGLISH) return 'They mix Hindi and English. Answer in the language they just used, and mix the two when they do. Write Hindi words in Devanagari and English words in English letters. Speech recognition may write their Hindi in English letters, so read it as Hindi. '
   const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(spokenLanguage(locale))
   return `Speak ${name}, written in its usual script, unless they switch to another language. `
 }

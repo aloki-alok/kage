@@ -22,6 +22,7 @@ import { startJobEvents } from './job-events.ts'
 import { meetCall } from '../core/meetbot.ts'
 import type { Config, Secrets } from '../core/config.ts'
 import type { BridgeSeen } from '../core/whatsapp.ts'
+import { notesHeardIn } from '../runtime/note-hearing.ts'
 import { PORTS } from '../core/connect.ts'
 import type { Conversation, Lane } from '../core/conversations.ts'
 import { startFailedNote, type Delivery, type Dispatcher } from '../core/sessions.ts'
@@ -190,7 +191,7 @@ function startWhatsapp(o: Options) {
   const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store, placeOf } = o
   const whatsapp = conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
     dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox, saved: store,
-    notify: slack.notifyOwner,
+    notify: slack.notifyOwner, hearing: notesHeardIn(conn.whatsapp?.voiceNotes, `${DIR}/talk/voice-notes`),
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({

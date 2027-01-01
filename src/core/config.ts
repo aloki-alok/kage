@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { validName } from './gate.ts'
 import { appEntry, validUserId, type Entry } from './registry.ts'
 import { slackTransport } from './slack-transport.ts'
+import { NOTE_LANGUAGES } from './whatsapp.ts'
 
 export const MODELS = ['fable', 'opus', 'sonnet', 'haiku'] as const
 export const DEFAULT_MODEL = 'sonnet'
@@ -76,7 +77,7 @@ export const Config = z.strictObject({
     github: z.strictObject({ login: text, userId: z.number().int().positive().optional(), port: count, perHour: count, app: z.strictObject({ id: z.number().int().positive(), slug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/) }).optional(), accounts: strings, approve: z.strictObject({ policyRepo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }).optional(), fix: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional(), perPr: count }).optional() }).optional(),
     meeting: z.strictObject({ port: count, perHour: count, agentApi: text, agentId: count }).optional(),
     browser: z.strictObject({ port: count, block: strings }).optional(),
-    whatsapp: z.strictObject({ on: yes, memory: text, model: text, wahaUrl: text, hookHost: text, hookPort: count, checkMinutes: count }).optional(),
+    whatsapp: z.strictObject({ on: yes, memory: text, model: text, wahaUrl: text, hookHost: text, hookPort: count, checkMinutes: count, voiceNotes: z.array(z.enum(NOTE_LANGUAGES)).optional() }).optional(),
     google: z.strictObject({ watch: yes }).optional(),
     sms: z.strictObject({ on: yes, provider: z.enum(['twilio', 'telnyx']).optional(), from: text, port: count, perHour: count, perMinute: count, publicUrl: text, accountSid: text, telnyxPublicKey: text }).optional(),
     commands: z.record(z.string().regex(/^\/[a-z][a-z0-9-]{1,30}$/), z.string().regex(/^\/\S+$/)).optional(),
@@ -165,7 +166,7 @@ export const KEYS: Row[] = [
   R('KAGE_MEETING_PORT', 'connectors.meeting.port', int), R('KAGE_MEETING_PER_HOUR', 'connectors.meeting.perHour', int), R('KAGE_MEETING_AGENT_API', 'connectors.meeting.agentApi'), R('KAGE_MEETING_AGENT_ID', 'connectors.meeting.agentId', int),
   R('KAGE_BROWSER_PORT', 'connectors.browser.port', int), R('KAGE_BROWSER_BLOCK', 'connectors.browser.block', list),
   R('KAGE_WHATSAPP', 'connectors.whatsapp.on', onoff), R('KAGE_WA_MEMORY', 'connectors.whatsapp.memory'), R('KAGE_WA_MODEL', 'connectors.whatsapp.model'),
-  R('KAGE_WAHA_URL', 'connectors.whatsapp.wahaUrl'), R('KAGE_WA_HOOK_HOST', 'connectors.whatsapp.hookHost'), R('KAGE_WA_HOOK_PORT', 'connectors.whatsapp.hookPort', int), R('KAGE_WA_CHECK_MINUTES', 'connectors.whatsapp.checkMinutes', int),
+  R('KAGE_WAHA_URL', 'connectors.whatsapp.wahaUrl'), R('KAGE_WA_HOOK_HOST', 'connectors.whatsapp.hookHost'), R('KAGE_WA_HOOK_PORT', 'connectors.whatsapp.hookPort', int), R('KAGE_WA_CHECK_MINUTES', 'connectors.whatsapp.checkMinutes', int), R('KAGE_WA_VOICE_NOTES', 'connectors.whatsapp.voiceNotes', list),
   R('KAGE_GOOGLE_WATCH', 'connectors.google.watch', onoff), R('KAGE_SMS', 'connectors.sms.on', onoff), R('KAGE_SMS_PROVIDER', 'connectors.sms.provider'), R('KAGE_SMS_FROM', 'connectors.sms.from'), R('KAGE_SMS_PORT', 'connectors.sms.port', int),
   R('KAGE_SMS_PER_HOUR', 'connectors.sms.perHour', int), R('KAGE_SMS_PER_MINUTE', 'connectors.sms.perMinute', int), R('KAGE_SMS_PUBLIC_URL', 'connectors.sms.publicUrl'),
   R('KAGE_SMS_ACCOUNT_SID', 'connectors.sms.accountSid'), R('KAGE_SMS_TELNYX_PUBLIC_KEY', 'connectors.sms.telnyxPublicKey'),

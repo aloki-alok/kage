@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { there } from '../hub-client/computer.ts';
-import { isMacVoice, TALK_VOICES, VOICE_NAMES, type TalkVoice } from '../../src/core/app-contract.ts';
+import { HINDI_AND_ENGLISH, isMacVoice, TALK_VOICES, VOICE_NAMES, type TalkVoice } from '../../src/core/app-contract.ts';
 import { PaceSlider } from '../design/PaceSlider.tsx';
 import { Select } from '../design/Select.tsx';
 import { VoicePicker } from '../design/VoicePicker.tsx';
@@ -20,7 +20,7 @@ const madeOn = (host: string) => host ? `made on ${host}` : 'needs a voice compu
 const fromOf = (voice: TalkVoice, host: string) => isMacVoice(voice) ? `${SOUND[voice]}. Supertonic, a small voice model that runs on ${there('this Mac')}, or Apple's voice when it cannot.` : `${SOUND[voice]}. Qwen3-TTS by Alibaba, ${madeOn(host)}.`;
 const voicesOn = (host: string) => TALK_VOICES.map(value => ({ value, label: VOICE_NAMES[value], from: fromOf(value, host) }));
 const LANGUAGES = [
-  ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
+  ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], [HINDI_AND_ENGLISH, 'Hindi and English'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 type Choice = { talk: TalkSettings; change: ChangeTalk };

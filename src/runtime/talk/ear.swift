@@ -3,7 +3,8 @@ import Speech
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let asked = CommandLine.arguments.count > 1 ? Locale(identifier: CommandLine.arguments[1]) : Locale.current
-let locale = await SpeechTranscriber.supportedLocale(equivalentTo: asked) ?? Locale(identifier: "en_US")
+let indian = asked.identifier == "mul_IN" ? await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "hi_IN")) : nil
+let locale = await SpeechTranscriber.supportedLocale(equivalentTo: asked) ?? indian ?? Locale(identifier: "en_US")
 
 func transcribe(_ path: String) async throws -> String {
   let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)

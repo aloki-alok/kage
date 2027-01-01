@@ -742,3 +742,13 @@ describe("a task that is not the owner's opens no key, no other thread's files a
     assert.equal(toolRefusal('Read', { file_path: join(dir, 'files/C1_5.5/x.pdf') }, 'teammate', o), undefined)
   })
 })
+
+test('no chat may change the programs and models Kage runs to hear and speak', () => {
+  const dir = '/home/o/.config/kage', env = `${dir}/env`
+  for (const path of [`${dir}/talk/voice-notes/hermes-asr`, `${dir}/Talk/speech/model`, `${dir}/talk`]) for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+    assert.match(configRefusal(tool, { file_path: path }, 'owner', env, '/home/o') ?? '', /closed/, `${tool} ${path}`)
+  assert.equal(configRefusal('Read', { file_path: `${dir}/talk/log/today.md` }, 'owner', env, '/home/o'), undefined)
+  const rules = protectConfig(env, '/code', '/home/o', true)
+  assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/talk/**)`))
+  assert.ok(rules.sandbox?.filesystem.denyWrite.includes(`${dir}/talk`))
+})

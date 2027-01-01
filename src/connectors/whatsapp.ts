@@ -9,6 +9,7 @@ import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, ownerWroteAfter, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { API_MS, SEND_MS } from './whatsapp-owner.ts'
+import { wordsOfNotes, type Hearing } from './whatsapp-voice-notes.ts'
 import { HANDED_OVER, UNSURE, handOvers, ownerWords, tellRestarted } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
@@ -30,7 +31,7 @@ const FAILS_BEFORE_SAYING = 3
 type Untold = { items: { id: string; sent: number; text: string }[]; more: boolean }
 type Failing = { times: number; said: boolean }
 
-type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
+type Options = { hearing: Hearing | undefined; ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
   o: Options; url: string; model: string; room: string
   hand: ReturnType<typeof handOvers>; words: ReturnType<typeof ownerWords>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>; tagged: Map<string, { name?: string; ask: string }>
@@ -251,8 +252,9 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   const place = `WhatsApp chat ${logRef(action.chat)}`
   const rows = await chatRows(ch, action.chat).catch(e => { log('whatsapp chat could not be read in', logRef(action.chat), e); return undefined })
   ch.words.tagBegan(action.chat, !rows || ownerWroteAfter(rows, p) ? { ...tag, written: UNSURE } : tag)
+  const heard = rows && o.hearing && await wordsOfNotes({ url: ch.url, key: o.waha.WAHA_API_KEY!, chat: action.chat, rows, hearing: o.hearing })
   const sent = caughtUp ? `(Sent at ${new Date(waSentAt(p, Date.now())).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)\n` : ''
-  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, rows && historyLines(rows), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, rows && historyLines(rows, heard), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
   ch.words.tagIs(action.chat, tag.source, 'delivered')
 }
 
