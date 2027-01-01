@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { APP_GONE, SIGNED_OUT, appWords, wentWrong, wordsFor } from '../words.ts'
+import { APP_GONE, SIGNED_OUT, appWords, appWordsFor, wentWrong, wordsFor } from '../words.ts'
 import { RUNNER_FIXES } from '../../../src/core/runner-health.ts'
 import { namesTerminal } from '../../../src/core/terminal-words.ts'
 
@@ -30,4 +30,14 @@ test('a stopped or signed out app says to reopen the app, and that a browser pag
 test('a phone is never told to quit an app or press a button that is only on the computer', () => {
   const phone = wordsFor(true)
   for (const said of [phone.gone, phone.signedOut, phone.notRunning, phone.wrong(500)]) assert.doesNotMatch(said, /quit|browser page|press/i, said)
+})
+
+test('a phone is sent to the computer for a fix that only the computer has', () => {
+  const said = appWordsFor(true)
+  assert.equal(said(RUNNER_FIXES['signed-out']), 'Claude Code is signed out. On your computer, open Settings, then Kage, and press Sign in to Claude. Then send the message again.')
+  for (const fix of [...Object.values(RUNNER_FIXES), 'Run kage doctor and do the fix it names.']) {
+    const words = said(fix)
+    if (words !== fix) assert.match(words, /On your computer, /, words)
+  }
+  assert.equal(said('The provider refused that key.'), 'The provider refused that key.')
 })

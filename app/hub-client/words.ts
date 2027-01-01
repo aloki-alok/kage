@@ -40,4 +40,7 @@ const IN_APP: readonly [RegExp, string][] = [
   [/(?:In a terminal, )?run kage tunnel on(?= and|\.)/gi, 'Open the connector\'s Settings, press Open under Public address,'],
 ];
 
-export const appWords = (text: string): string => IN_APP.reduce((said, [shape, words]) => said.replace(shape, words), text).replace(/,\./g, '.');
+const ON_ITS_COMPUTER = IN_APP.map(([shape, words]): [RegExp, string] => [shape, words && `On your computer, ${words[0]!.toLowerCase()}${words.slice(1)}`]);
+
+export const appWordsFor = (phone: boolean) => (text: string): string => (phone ? ON_ITS_COMPUTER : IN_APP).reduce((said, [shape, words]) => said.replace(shape, words), text).replace(/,\./g, '.');
+export const appWords = appWordsFor(throughDoor);
