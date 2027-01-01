@@ -20,7 +20,7 @@ If `KAGE_SESSION` is set, you are already inside Kage. Use your own tools, and s
    TASK
    ```
 
-   If the work takes longer than you can wait, leave out `--wait`. Keep the `key` from the answer.
+   Give your shell tool a time limit longer than `--timeout`, or it cuts the wait. If the work takes longer than your tool can wait, leave out `--wait`. Keep the `key` from the answer.
 3. Read `state` in the answer:
 
    | `state` | What it means | What you do |
@@ -42,15 +42,16 @@ If `KAGE_SESSION` is set, you are already inside Kage. Use your own tools, and s
 
 ## Rules
 
-- Kage knows that you are an agent and not the user. A step that needs a yes waits for the user. Never answer for them, never open `kage app url`, and never change the variables that name you.
-- You may write only in chats that an agent started. You may read every chat, so share nothing from one that the task does not need.
+- Kage knows that you are an agent and not the user. A step that needs a yes waits for the user. Never answer for them, never run `kage app`, and never change the variables that name you.
+- `kage thread` lets you write only in chats that an agent started. You may read every chat, so share nothing from one that the task does not need.
+- Other `kage` commands act as the user: schedules, settings, people, `kage post` and stopping chats. Run one only when the user asked for that change.
 - Ask the user before you hand Kage a message to another person, a payment or a change to a live system.
 
 ## When a command fails
 
 | Exit code | Cause | Fix |
 |---|---|---|
-| 1 | Kage refused, or the turn failed. | The message names the reason. Do not look for a way around it. |
+| 1 | Kage refused, the turn failed, or the wait timed out. | Read `state` and the message. Do not look for a way around a refusal. |
 | 2 | Wrong arguments. | Read the usage line. |
 | 3 | Kage is not running. | Ask the user to run `kage start`. |
 | 4 | Your sandbox blocks the connection to Kage. | Run the same command again outside the sandbox, with the approval your tool asks for. |

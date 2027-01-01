@@ -65,18 +65,16 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 
 ### Let your coding agents hand work to Kage
 
-```sh
-kage skill on
-```
+`kage setup` finds Claude Code, Codex, Cursor, Gemini CLI and opencode on your computer and gives each one a skill for Kage. In a new session, tell your agent to ask Kage for something. It starts a chat in Kage, waits, and brings the answer back.
 
-This adds one skill for Claude Code, Codex, Cursor, Gemini CLI and opencode. In a new session, tell your agent to ask Kage for something. It starts a chat in Kage, waits, and brings the answer back. `kage skill off` removes the skill.
+If you installed Kage or an agent before this, run `kage skill on`. `kage skill off` removes the skill, and a later setup leaves it off.
 
 | | |
 |---|---|
 | What you see | The chat shows in the Kage app under the agent's name, such as Codex. |
-| What it can do | Start chats, write in chats that an agent started, and read and search all your chats. |
+| What it can do | Start chats, write in chats that an agent started, and read and search all your chats. Other `kage` commands, such as schedules and settings, run as you. |
 | What waits for you | A risky command, and every message to a person from your account. You get a card in the app. |
-| What it cannot do | Write in your own chats, or answer a card with `kage`. |
+| What it cannot do | Write in your own chats with `kage thread`, or answer a card with `kage`. |
 
 Kage knows an agent by the variables that the agent's shell sets. This stops an honest agent from speaking as you. It does not stop a hostile program: anything that runs as you on this computer can read your files.
 
