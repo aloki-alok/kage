@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Dispatcher, mixRunners, startFailedNote, type Runner } from '../sessions.ts'
+import { Dispatcher, startFailedNote } from '../sessions.ts'
+import { mixRunners, type Runner } from '../runners.ts'
 
 describe('one Claude session per thread', () => {
   function setup(o: { max?: number; saved?: Record<string, string>; busyThrows?: boolean; stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void; onKept?: (key: string, m: string) => void; onStop?: (key: string) => void } = {}) {

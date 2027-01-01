@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { log } from './log.ts'
 import { linkToken } from './owner-key.ts'
 import { liveCronJobs } from '../core/cron.ts'
-import type { Runner } from '../core/sessions.ts'
+import type { Runner } from '../core/runners.ts'
 
 export function paneProcessStart(pane: string): number {
   try {
