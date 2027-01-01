@@ -38,13 +38,21 @@ function put(link: string): string | undefined {
   symlinkSync(SHIPPED, link)
 }
 
+function remember() {
+  try { mkdirSync(DIR, { recursive: true }); writeFileSync(TURNED_OFF, '') } catch (e) {
+    console.error(`I could not save that the skill is off, so a later setup adds it again: ${(e as Error).message}`)
+    process.exitCode = 1
+  }
+}
+
 function problemAt(link: string, agents: string): string | undefined {
   try { return put(link) } catch (e) {
     return `${agents} ${step === 'on' ? 'did not get' : 'kept'} the skill: ${(e as Error).message}`
   }
 }
 
-if (!AGENTS.length && inSetup) process.exit(0)
+if (step === 'off') remember()
+if (!AGENTS.length && (inSetup || step === 'off')) process.exit()
 if (!AGENTS.length) { console.error('I found no coding agent on this computer, so there is nowhere to put the skill.'); process.exit(1) }
 const done: string[] = []
 for (const skills of new Set(AGENTS.map(a => a.skills))) {
@@ -53,5 +61,4 @@ for (const skills of new Set(AGENTS.map(a => a.skills))) {
   if (problem) { console.error(problem); process.exitCode = 1 } else done.push(...agents)
 }
 if (step === 'on') rmSync(TURNED_OFF, { force: true })
-else { mkdirSync(DIR, { recursive: true }); writeFileSync(TURNED_OFF, '') }
 if (done.length) console.log(step === 'on' ? `${names(done)} can hand me work now. Open a new session and say: ask Kage to ...` : `${names(done)} no longer know${done.length === 1 ? 's' : ''} how to hand me work.`)

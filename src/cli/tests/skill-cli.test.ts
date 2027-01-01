@@ -74,6 +74,21 @@ test('kage skill on repairs a link to a Kage folder that is gone, and bad usage 
   assert.equal(kage('maybe').status, 2)
 })
 
+test('off with no agent yet is kept, and a state folder that Kage may not write to is named', { skip: process.getuid?.() === 0 }, () => {
+  const early = home('kage')
+  assert.equal(early.kage('off').status, 0)
+  mkdirSync(early.at('.claude'))
+  assert.equal(early.kage('on', '--setup').status, 0)
+  assert.equal(existsSync(early.at('.claude/skills/use-kage')), false)
+  const shut = home('.claude', 'kage')
+  chmodSync(shut.at('kage'), 0o555)
+  const r = shut.kage('off')
+  chmodSync(shut.at('kage'), 0o755)
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /could not save that the skill is off/)
+  assert.doesNotMatch(r.stderr, /at .*skill\.ts/)
+})
+
 test('setup does not bring back a skill that you turned off', () => {
   const { at, kage } = home('.claude')
   assert.equal(kage('on', '--setup').status, 0)

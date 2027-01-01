@@ -36,7 +36,7 @@ const out = outputFlags(process.argv.slice(2))
 if (out.json) await printStatusJson()
 console.log(voice.says(summary.says))
 if (summary.warn) console.log(`  ${voice.needsYou(summary.warn)} ${voice.dim('Ask')} ${voice.command('kage doctor')} ${voice.dim('why.')}`)
-const answer: { lines?: string[]; refused?: string } = await askHub<{ lines?: string[]; refused?: string }>({ type: 'health' }).catch(() => ({}))
+const answer: { lines?: string[]; refused?: string } = await askHub<{ lines?: string[]; refused?: string }>({ type: 'health' }).catch(e => unlessBlocked(e) ?? {})
 if (typeof answer.refused === 'string') console.log(`\n${refusedLine(answer.refused, inTerminal)}`)
 const health = answer.lines ?? []
 if (health.length) {
