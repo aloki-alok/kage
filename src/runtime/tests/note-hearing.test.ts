@@ -92,12 +92,13 @@ test('the speech program itself runs behind the wall, with none of the tokens Ka
   await assert.rejects(engineIn(dir, '/usr/bin/printenv')(['KAGE_TEST_TOKEN'], Buffer.alloc(0), calm), { code: 1 })
 })
 
-test('sound left behind by a crash is gone at the next start, and a broken folder never stops Kage', { skip: process.platform !== 'darwin' || process.arch !== 'arm64' }, async t => {
+test('files left behind by a crash are gone at the next start, and a broken folder never stops Kage', { skip: process.platform !== 'darwin' || process.arch !== 'arm64' }, async t => {
   const dir = room(t), offline = async () => { throw new Error('offline') }
   mkdirSync(join(dir, '.note-crashed'))
+  mkdirSync(join(dir, '.part-crashed'))
   writeFileSync(join(dir, '.note-crashed', 'note.ogg'), 'sound')
   assert.ok(notesHeardIn(['en'], dir, offline))
-  assert.equal(existsSync(join(dir, '.note-crashed')), false)
+  assert.deepEqual(readdirSync(dir), [])
   writeFileSync(join(dir, 'file'), '')
   assert.equal(notesHeardIn(['en'], join(dir, 'file', 'notes'), offline), undefined)
 })
