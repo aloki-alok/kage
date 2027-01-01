@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import type { AppCard } from '../core/app-contract.ts'
 import { outcomeOf, whoOf } from '../core/events.ts'
+import { inChannel } from '../core/gate.ts'
 import { APPROVAL_ANSWER } from '../core/task.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
 import { openReadOnly } from '../runtime/sqlite.ts'
@@ -12,7 +13,7 @@ import { printJson, type Output } from './output.ts'
 
 type Turn = { out: Output; key: string; place: string; opening: string; span: string; timeoutMs: number }
 type Watch = { ends: ReturnType<typeof turnEnds>; added: (file: string) => string[]; before: ReadonlySet<string> }
-type End = { transcript: string; detail: string }
+type End = { at: string; transcript: string; detail: string }
 const CARDS_WAIT_MS = 2_000
 const keepWaiting = (e: Error): undefined => { if (!HUB_GONE.has(e.message)) throw e }
 const sizeOf = (file: string) => { try { return statSync(file).size } catch { return 0 } }
@@ -22,7 +23,7 @@ function turnEnds() {
   const startId = Number((db.prepare('select coalesce(max(id), 0) n from events').get() as { n: number }).n)
   return {
     fileOf: (key: string) => { const r = db.prepare('select claude_id from sessions where key = ?').get(key) as { claude_id?: string } | undefined; return r?.claude_id ? `${TRANSCRIPTS}/${r.claude_id}.jsonl` : '' },
-    endsOf: (key: string, since: string) => db.prepare("select transcript, detail from events where id > ? and kind = 'run.end' and who = ? and at >= ? order by id").all(startId, whoOf(key), since) as End[],
+    endsOf: (key: string) => db.prepare("select at, transcript, detail from events where id > ? and kind = 'run.end' and who = ? order by id").all(startId, whoOf(key)) as End[],
   }
 }
 
@@ -42,17 +43,30 @@ function tailOf() {
 const OWNER_ANSWERED = 'the owner answered a held step'
 type Said = ReturnType<typeof repliesIn>[number] | typeof OWNER_ANSWERED
 
+const KAGE_MESSAGE = '<channel source="kage"'
+
 function turnReader(key: string, opening: string, { fileOf, endsOf }: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
-  let readAt: string | undefined
-  const repliesSince = (raw: string): Said[] => {
-    if (readAt) return userLineWith(raw, APPROVAL_ANSWER) ? [OWNER_ANSWERED] : repliesIn(raw)
-    if (userLineWith(raw, opening)) readAt = new Date(stepTime(raw) ?? Date.now()).toISOString()
-    return []
+  const starts: string[] = [], words = inChannel(opening)
+  let ends: End[] = [], mine = false
+  const endAfter = (start: string) => ends.find(e => e.at >= start)
+  const begins = (at: string) => { starts.push(at); mine = true }
+  function repliesOf(raw: string): Said[] {
+    const at = new Date(stepTime(raw) ?? Date.now()).toISOString()
+    if (!starts.length) {
+      if (userLineWith(raw, words)) begins(at)
+      return []
+    }
+    if (userLineWith(raw, APPROVAL_ANSWER)) { begins(at); return [OWNER_ANSWERED] }
+    if (userLineWith(raw, KAGE_MESSAGE) && (endAfter(starts.at(-1)!)?.at ?? at) < at) mine = false
+    return mine ? repliesIn(raw) : []
   }
   return () => {
-    const ends = readAt ? endsOf(key, readAt) : []
-    const files = new Set([fileOf(key), ...ends.map(e => e.transcript).filter(Boolean)])
-    return { said: [...files].flatMap(added).flatMap(repliesSince), ends }
+    const lines = added(fileOf(key))
+    ends = endsOf(key)
+    const said = lines.flatMap(repliesOf), ours = starts.map(endAfter)
+    for (const end of ours) if (end?.transcript) said.push(...added(end.transcript).flatMap(repliesOf))
+    const answered = ours.slice(1)
+    return { said, ended: ours.length > 0 && ours.every(Boolean), failure: (answered.length ? answered : ours).map(failureOf).find(Boolean) }
   }
 }
 
@@ -71,7 +85,7 @@ function waitingCards(key: string, place: string, before: ReadonlySet<string>) {
   const announced = new Set<string>()
   let open: AppCard[] = [], answerRuns = false
   return async () => {
-    const now = await askCards()
+    const now = await askCards(), known = !!now
     if (now) {
       open = now.rows.filter(c => c.key === key && !(c.held && before.has(c.id)))
       answerRuns = now.answering.includes(key)
@@ -80,7 +94,7 @@ function waitingCards(key: string, place: string, before: ReadonlySet<string>) {
       console.error(`${place} waits for the owner to answer: ${card.title}`)
       announced.add(card.id)
     }
-    return { open, answerRuns }
+    return { settled: known && !open.length && !answerRuns, open }
   }
 }
 
@@ -90,21 +104,20 @@ const askedLine = (key: string, place: string, question: string) => callingAgent
 
 async function printTurn({ out, key, place, opening, span, timeoutMs }: Turn, { ends: from, added, before }: Watch) {
   const replies: string[] = [], next = turnReader(key, opening, from, added), cardsNow = waitingCards(key, place, before), deadline = Date.now() + timeoutMs
-  let question: string | undefined, ownerAnswered = false
+  let question: string | undefined
   const finish = async (state: 'done' | 'asks' | 'failed' | 'timeout', more: object = {}) => {
     if (state === 'failed' || state === 'timeout') process.exitCode = 1
     if (out.json) await printJson({ key, state, replies, question, ...more }, out.jq)
   }
   for (;;) {
-    const { open, answerRuns } = await cardsNow(), { said, ends } = next()
+    const { settled, open } = await cardsNow(), { said, ended, failure } = next()
     for (const reply of said) {
-      if (reply === OWNER_ANSWERED) { ownerAnswered = true; question = undefined; continue }
+      if (reply === OWNER_ANSWERED) { question = undefined; continue }
       replies.push(reply.text)
       if (!out.json) console.log(reply.text)
       question = reply.asksOwner || question
     }
-    const failure = failureOf(ownerAnswered ? ends.at(-1) : ends[0])
-    if (failure || (!open.length && !answerRuns && (ends.length || question))) {
+    if (failure || (settled && (ended || question))) {
       if (failure) console.error(`${place} failed: ${failure}.`)
       else if (question) console.error(askedLine(key, place, question))
       return finish(failure ? 'failed' : question ? 'asks' : 'done')

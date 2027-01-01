@@ -10,7 +10,7 @@ import { asRerun, postedSince, rerunNote, rerunOf, RERUNS, type Reached } from '
 export type Limit = { kind: 'rate_limit' | 'overloaded'; until?: number; window?: string }
 const RETRY = { rate_limit: 15 * 60_000, overloaded: 5 * 60_000 }
 
-export const sourceOf = (t: Task) => (t.scheduled ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
+export const sourceOf = (t: Task) => (t.scheduled || t.ownerAnswer ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
 
 type Options = {
   store: Pick<Store, 'delivered' | 'hold' | 'held' | 'release' | 'handled' | 'load' | 'save'>
@@ -93,6 +93,7 @@ export function limitPause(o: Options) {
       if (source && (o.defers?.(key) ?? true) && o.store.delivered(source)) p.open.add(source)
     },
     holds(t: Task): boolean {
+      if (t.ownerAnswer) return [...p.owed.values()].some(r => r.task.ownerAnswer && r.task.id === t.id)
       const source = sourceOf(t)
       return (!!t.job && p.owed.has(t.job)) || (!!source && (o.store.held().some(r => r.source === source) || [...p.owed.values()].some(r => sourceOf(r.task) === source)))
     },
@@ -128,7 +129,7 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
     p.open.add(source)
     noteHeld(p, all => { all[source] = { key, task: { ...t, content: '' } } })
   }
-  else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p); o.handed?.(t) }
+  else if (t.scheduled && t.job && !t.ownerAnswer) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p); o.handed?.(t) }
   else if (kagelets(t)) return false
   else { p.owed.set(`task:${randomUUID()}`, { key, task: t }); saveOwed(p) }
   p.counts.held++
@@ -144,7 +145,7 @@ function drop(p: Pause, key: string): Task[] {
   const { o } = p, here = (k: string) => k === key || k.startsWith(`${key}#`)
   const waiting = new Set(o.store.held().map(r => r.source))
   const rows = Object.entries(heldTasks(p)).filter(([source, h]) => waiting.has(source) && here(h.key))
-  const kept = [...p.owed].filter(([, run]) => here(run.key) && !run.task.scheduled)
+  const kept = [...p.owed].filter(([, run]) => here(run.key) && (!run.task.scheduled || run.task.ownerAnswer))
   for (const [source] of rows) {
     p.open.delete(source)
     remember(p, source, undefined)

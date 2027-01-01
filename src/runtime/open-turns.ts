@@ -9,15 +9,15 @@ const NAME = 'open-turns'
 const RERUN = 'boot-reruns'
 const RERUN_KEPT_MS = 24 * 3600_000
 export const INBOX_KEPT_MS = 7 * 86_400_000
-const NO_INBOX = /^(job|once|app):/
+const NO_INBOX = /^(job|once|app|answer):/
 
-const resumable = (t: Task) => (t.handoff || t.need || t.handover ? undefined : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
+const resumable = (t: Task) => (t.handoff || t.need || t.handover ? undefined : t.ownerAnswer ? `answer:${t.id}` : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
   : sourceOf(t) ?? (t.id && t.meta.channel === 'mac' ? `app:${t.meta.thread_ts}:${t.id}` : undefined))
 
 export const rerunId = (row: LeftTurn) => (NO_INBOX.test(row.id) ? `${row.id}@${row.at}` : row.id)
 
 export function openTurns(store: Saved) {
-  const read = () => Object.fromEntries(Object.entries((store.load(NAME) ?? {}) as Record<string, LeftTurn>).map(([id, row]) => [id, { ...row, id, task: id.startsWith('app:') ? { ...row.task, id: id.slice(id.lastIndexOf(':') + 1) } : row.task }]))
+  const read = () => Object.fromEntries(Object.entries((store.load(NAME) ?? {}) as Record<string, LeftTurn>).map(([id, row]) => [id, { ...row, id, task: /^(app|answer):/.test(id) ? { ...row.task, id: id.slice(id.lastIndexOf(':') + 1) } : row.task }]))
   const put = (name: string, all: object) => store.save(name, Object.keys(all).length ? all : undefined)
   const write = (all: Record<string, LeftTurn>) => put(NAME, all)
   function note(key: string, task: Task, now: number, sent?: true) {

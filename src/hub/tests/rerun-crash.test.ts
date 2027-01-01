@@ -190,6 +190,8 @@ for (const [from, asked] of Object.entries(ASKED)) test(`two answered steps of $
   for (const content of SAID_YES) one.handoff.answered(KEY, { ...asked(), content })
   const until = NOW + 60_000
   one.limits.turn(KEY, one.sent, { kind: 'rate_limit', until }, NOW)
+  assert.deepEqual(one.store.held(), [], 'the message that asked is not run again in place of the answer')
+  one.store.handled('slack:C0TEST1:6.000')
   const two = life(path)
   await two.boot()
   assert.deepEqual(two.sent, [])

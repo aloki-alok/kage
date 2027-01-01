@@ -51,7 +51,7 @@ If `KAGE_SESSION` is set, you are already inside Kage. Use your own tools, and s
 
 | Exit code | Cause | Fix |
 |---|---|---|
-| 1 | Kage refused, the turn failed, or the wait timed out. | Read `state` and the message. Do not look for a way around a refusal. |
+| 1 | Kage refused, the turn failed, or the wait timed out. | Read `state` and the message. With no JSON there is only the message: if it does not say that Kage refused, search the chats before you send the work again. Do not look for a way around a refusal. |
 | 2 | Wrong arguments. | Read the usage line. |
 | 3 | Kage is not running. | Ask the user to run `kage start`. |
 | 4 | Your sandbox blocks the connection to Kage. | Run the same command again outside the sandbox, with the approval your tool asks for. |

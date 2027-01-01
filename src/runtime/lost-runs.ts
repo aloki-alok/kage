@@ -22,7 +22,7 @@ type Options = {
   note?: (key: string, task: Task) => string
 }
 
-const idOf = (t: Task) => t.job ?? sourceOf(t) ?? t.id ?? `${t.meta.channel}:${t.meta.thread_ts}:${t.since}`
+const idOf = (t: Task) => (t.ownerAnswer ? t.id : t.job) ?? sourceOf(t) ?? t.id ?? `${t.meta.channel}:${t.meta.thread_ts}:${t.since}`
 
 function again(o: Options, { key, task }: Lost): Task {
   return task.scheduled && !task.reached ? task : asCounted(task, o.note?.(key, task) ?? '', 'offline')

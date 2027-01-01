@@ -25,11 +25,12 @@ const names = (all: string[]) => new Intl.ListFormat('en-GB', { type: 'conjuncti
 function fromKage(link: string): boolean {
   if (!lstatSync(link).isSymbolicLink()) return false
   const target = resolve(dirname(link), readlinkSync(link))
-  return target.endsWith('/agent-skills/use-kage') && (!existsSync(target) || existsSync(join(target, '../../src/cli/skill.ts')))
+  return target.endsWith('/agent-skills/use-kage') && existsSync(join(target, '../../src/cli/skill.ts'))
 }
 
 function put(link: string): string | undefined {
   if (lstatSync(link, { throwIfNoEntry: false })) {
+    if (!existsSync(link)) return `${link} points to a folder that is gone, so I left it. If it is not yours, delete it and run this again.`
     if (!fromKage(link)) return `${link} is not from Kage, so I left it.`
     rmSync(link)
   }
