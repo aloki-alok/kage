@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSessionKey } from '../../core/conversations.ts'
@@ -33,7 +33,7 @@ type World = ReturnType<typeof world>
 function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: { shell?: Record<string, string>; live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kage-thread-home-'))
   const dir = join(home, '.config', 'kage')
-  const cwd = mkdtempSync(join(tmpdir(), 'kage-thread-cwd-'))
+  const cwd = mkdtempSync(join(realpathSync(tmpdir()), 'kage-thread-cwd-'))
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, harness: { cwd } }))
   writeFileSync(join(dir, 'owner.key'), KEY, { mode: 0o600 })
