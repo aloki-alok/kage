@@ -61,7 +61,7 @@ describe('kage <noun> <verb> runs', () => {
     const script = kage('completion', 'bash').stdout
     const complete = (...words: string[]) => spawnSync('bash', ['-uc', `${script}\nCOMP_WORDS=(${words.map(w => `'${w}'`).join(' ')}); COMP_CWORD=${words.length - 1}; _kage; printf '%s\\n' "\${COMPREPLY[@]}"`], { encoding: 'utf8' }).stdout.trim().split('\n')
     assert.deepEqual(complete('kage', 'thr'), ['thread'])
-    assert.deepEqual(complete('kage', 'thread', '').sort(), ['archive', 'attach', 'delete', 'follow', 'list', 'mute', 'pin', 'rename', 'restore', 'send', 'stop', 'unmute', 'unpin'])
+    assert.deepEqual(complete('kage', 'thread', '').sort(), ['archive', 'attach', 'delete', 'follow', 'list', 'mute', 'pin', 'rename', 'restore', 'send', 'start', 'stop', 'unmute', 'unpin'])
     assert.ok(complete('kage', '').includes('doctor'))
   })
   test('kage completion zsh and fish print their scripts, and anything else is bad usage', () => {
