@@ -29,4 +29,4 @@ Node's crypto has every step. The code is one small file, and the example in RFC
 
 ## How it is checked
 
-`src/runtime/tests/web-push.test.ts` (the example in RFC 8291, and the signature), `src/core/tests/phone-alerts.test.ts` (what is told and when), `src/runtime/tests/phone-push.test.ts` (addresses, retries, a removed phone, the file), `src/runtime/tests/phone-door.test.ts` (a paired phone over the real listener).
+`src/runtime/tests/web-push.test.ts` (the example in RFC 8291, and the signature), `src/core/tests/phone-alerts.test.ts` (what is told and when), `src/runtime/tests/phone-push.test.ts` (addresses, retries, a removed phone, the file), `src/runtime/tests/phone-door.test.ts` (a paired phone over the real listener), `app/host/tests/phone-alerts.test.ts` (the page asks the phone for its address, and renews one made for another computer).

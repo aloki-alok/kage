@@ -242,7 +242,7 @@ What `kage app` opens in your browser.
 | Setting | Default | Effect |
 |---|---|---|
 | `app.port` | not set | The port the app listens on, on this computer only. When it is not set, Kage tries `8798`, and takes another free port if something else holds it, such as the Kage of another account. It remembers that port in the file `app.port` in your Kage folder. When you set it, Kage uses that port only and says so if another program holds it. |
-| `app.notifications` | on | Whether the Mac app shows a desktop notification when Kage needs you. The app's Settings page and its first run change it. |
+| `app.notifications` | on | Whether Kage tells you when it needs you: a desktop notification from the Mac app, and an alert on each paired phone that allowed notifications. The app's Settings page and its first run change it. |
 
 ## Connect Google, GitHub and Slack from the app
 
