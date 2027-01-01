@@ -1,9 +1,10 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Dispatcher, mixRunners, startFailedNote, type Runner } from '../sessions.ts'
+import { Dispatcher, startFailedNote } from '../sessions.ts'
+import { mixRunners, type Runner } from '../runners.ts'
 
 describe('one Claude session per thread', () => {
-  function setup(o: { max?: number; saved?: Record<string, string>; busyThrows?: boolean; stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void } = {}) {
+  function setup(o: { max?: number; saved?: Record<string, string>; busyThrows?: boolean; stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void; onKept?: (key: string, m: string) => void; onStop?: (key: string) => void; unread?: Map<string, string[]> } = {}) {
     const started: [string, string][] = []
     const reached: [string, string][] = []
     const stopped: string[] = []
@@ -18,12 +19,13 @@ describe('one Claude session per thread', () => {
     const d = new Dispatcher<string>(
       {
         start: (k, id) => { if (broken.has(k)) throw new Error('tmux failed'); started.push([k, id]) },
-        stop: k => stopped.push(k),
+        stop: k => { stopped.push(k); o.onStop?.(k) },
         lastActivity: k => activity.get(k) ?? 0,
         busy: k => { if (o.busyThrows) throw new Error('tmux capture failed'); return busy.has(k) || (watching.has(k) ? 'watching' : behind.has(k) ? 'background' : false) },
         outlivesHub: k => panes.has(k),
+        ...o.unread && { unread: k => o.unread!.get(k) ?? [] },
       },
-      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, stale: o.stale ?? (() => false), onHeld: o.onHeld ?? (() => {}), onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
+      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, stale: o.stale ?? (() => false), onHeld: o.onHeld ?? (() => {}), onKept: o.onKept ?? (() => {}), onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
     )
     const inbox = (k: string) => { const got: string[] = []; d.connect(k, m => got.push(m)); return got }
     return { d, started, stopped, activity, busy, watching, behind, broken, panes, inbox, reached, accepted }
@@ -482,6 +484,35 @@ describe('one Claude session per thread', () => {
       assert.equal(d.task('A', 'while attached', 5), 'held')
     }
   })
+  test('attach and Stop ask the session what Claude has not read, also when no turn runs', () => {
+    for (const running of [true, false]) {
+      const unread = new Map([['A', ['not read yet']]]), { d, busy, inbox } = setup({ unread })
+      d.task('A', 'first', 0)
+      inbox('A')
+      if (running) busy.add('A')
+      d.task('A', 'read', 1)
+      d.hold('A')
+      unread.delete('A')
+      busy.delete('A')
+      d.release('A', 3)
+      assert.deepEqual(inbox('A'), ['not read yet'])
+      unread.set('A', ['stopped before it was read'])
+      const stopped = d.endThread('A', true)
+      assert.deepEqual('dropped' in stopped && stopped.dropped, ['stopped before it was read'])
+    }
+  })
+
+  test('attach reports the messages it keeps, after the session that held them is closed', () => {
+    const order: string[] = []
+    const { d, busy, inbox } = setup({ onKept: (k, m) => order.push(`kept ${k} ${m}`), onStop: k => order.push(`stopped ${k}`) })
+    d.task('A', 'first', 0)
+    inbox('A')
+    busy.add('A')
+    d.task('A', 'not read yet', 1)
+    d.hold('A')
+    assert.deepEqual(order, ['stopped A', 'kept A not read yet'])
+  })
+
   test('tasks that reached a busy session after its turn began are kept when attach cuts it, and go to it after', () => {
     const { d, busy, inbox } = setup()
     d.task('A', 'start', 0); const got = inbox('A')

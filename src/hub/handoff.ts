@@ -25,13 +25,14 @@ type Sessions = {
 
 export function sessionHandoff(o: Sessions) {
   const handed = (t: Task) => { if (t.due && t.job) o.removeJob(t.job) }
+  const accepted = (key: string, task: Task) => { if (o.tracked(key)) o.turns.opened(key, task, Date.now()) }
   function toSession(key: string, task: Task): Delivery {
     if (o.closedTo(key, task)) return 'sent'
     if (o.limits.hold(key, Object.assign(task, { since: task.since ?? Date.now() }), Date.now())) { o.turns.closed([task]); return 'held' }
     o.noteTrust(key, task)
     const busy = o.busy(key), run = o.limits.resume(task), ready = run.resumed || run.nudged ? run : o.rotate(key, run), r = o.dispatch(key, ready)
     if (r === 'failed') { handed(run); return r }
-    if (o.tracked(key)) o.turns.opened(key, ready, Date.now())
+    accepted(key, ready)
     o.limits.delivered(key, run)
     if (o.tracked(key)) o.started(key, ready, busy)
     return r
@@ -39,6 +40,7 @@ export function sessionHandoff(o: Sessions) {
   const handBack = (key: string, tasks: Task[]) => tasks.filter(t => toSession(key, t) === 'failed')
   return {
     toSession,
+    accepted,
     handBack,
     answered: (key: string, answer: Task) => handBack(key, [freshRun(answer)]),
     handed,

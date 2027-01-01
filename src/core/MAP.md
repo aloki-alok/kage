@@ -37,6 +37,7 @@ Pure rules: each takes inputs and returns a decision, with no I/O (ADR 0001). Se
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
 | `slack-message.ts` | What a Slack message event is, whether a person typed it, and the `@kage` tag. |
 | `conversations.ts` | A conversation and its session key, both ways. |
+| `runners.ts` | What the dispatcher needs from whatever runs a session (start, stop, busy), and the runner that serves old tmux panes beside the Agent SDK. |
 | `sessions.ts` | The dispatcher: one session per key, the slot limit, idle close, eviction, holds for `kage thread attach`. |
 | `secret-shapes.ts` | The one list of what a key, token or password looks like. `outbound.ts` refuses it in a post, `chat.ts` masks it in the app's chat reader, and `issue-report.ts` masks it in a report. |
 | `outbound.ts` | What may go out: no crowd pings, no secrets in a thread, Slack-sized parts, code blocks narrow enough for the thread panel, and a guard's SEND or HOLD on a message leaving as the owner. |

@@ -1,28 +1,16 @@
 import { ownerNotice } from './messages.ts'
 import type { Live } from './board.ts'
+import type { Runner } from './runners.ts'
 export type Delivery = 'sent' | 'starting' | 'queued' | 'held' | 'failed'
 export const startFailedNote = (place: string, why: string | undefined, scheduled = false) => ownerNotice('startFailed',
   `Kage could not start a session for ${scheduled ? `a scheduled run in ${place}, so that run did not happen` : `${place}, so that message has no answer yet`}.${why ? ` Cause: ${why.replace(/\s+/g, ' ').slice(0, 200)}.` : ''}
 Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`)
 type Unquiet = 'busy' | 'asking' | 'starting' | 'watching' | 'just active' | 'waiting for a slot' | 'open in a terminal'
 
-export type Runner<M = unknown> = { start(key: string, id: string, first?: M): void; stop(key: string, asked?: boolean): void; lastActivity(key: string): number; busy(key: string): boolean | 'watching' | 'background'; outlivesHub?(key: string): boolean }
-
-export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<string>): Runner<M> {
-  const of = (k: string) => (onPane.has(k) ? panes : next)
-  return {
-    start: (k, id, first) => { onPane.delete(k); next.start(k, id, first) },
-    stop: (k, asked) => { const w = of(k); onPane.delete(k); w.stop(k, asked) },
-    lastActivity: k => of(k).lastActivity(k),
-    busy: k => of(k).busy(k),
-    outlivesHub: k => of(k).outlivesHub?.(k) ?? false,
-  }
-}
-
 type Options<M> = {
   max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>
   onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void
-  stale: (key: string, id: string) => boolean; onHeld: (key: string) => void
+  stale: (key: string, id: string) => boolean; onHeld: (key: string) => void; onKept?: (key: string, m: M) => void
 }
 
 export class Dispatcher<M> {
@@ -134,9 +122,10 @@ export class Dispatcher<M> {
     if (this.#live.has(key)) {
       const kind = this.#busyKind(key)
       cut = [...this.#perms.values()].includes(key) ? 'asking' : kind === true ? 'busy' : kind ? 'watching' : undefined
-      const queued = cut ? this.#midTurn.get(key) ?? [] : []
+      const queued = this.#unread(key, !!cut)
       if (queued.length) this.#pending.set(key, [...queued, ...this.#pending.get(key) ?? []])
       this.#close(key, true)
+      for (const m of queued) this.#opts.onKept?.(key, m)
     }
     this.#waiting = this.#waiting.filter(k => k !== key)
     this.#held.add(key)
@@ -161,7 +150,7 @@ export class Dispatcher<M> {
       : [...this.#perms.values()].includes(key) ? 'asking' : undefined
     if (running && !cut) { this.#ending.add(key); return { ok: true, ending: true, ...(running === 'asking' && { asking: true as const }), dropped: [] } }
     this.#ending.delete(key)
-    const queued = running ? this.#midTurn.get(key) ?? [] : []
+    const queued = this.#unread(key, !!running)
     return { ok: true, ...(running && { cut: running }), dropped: [...queued, ...this.end(key, true)] }
   }
 
@@ -185,6 +174,8 @@ export class Dispatcher<M> {
       max: this.#opts.max,
     }
   }
+
+  #unread = (k: string, running: boolean): M[] => this.#runner.unread?.(k) ?? (running ? this.#midTurn.get(k) ?? [] : [])
 
   #last = (k: string) => Math.max(this.#touched.get(k) ?? 0, this.#runner.lastActivity(k))
 

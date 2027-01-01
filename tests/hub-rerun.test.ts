@@ -1,7 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import { openStore } from '../src/runtime/store.ts'
 import { openLedgers } from '../src/runtime/ledger.ts'
@@ -55,7 +57,41 @@ function removeFromTerminal(dir: string, id: string) {
   return ran.stdout + ran.stderr
 }
 
+async function openInTerminal(dir: string, key: string) {
+  const terminal = connect(join(dir, 'router.sock')), closedPid = spawnSync('true').pid
+  terminal.on('error', () => {})
+  terminal.write(`${JSON.stringify({ type: 'hold', key, pid: closedPid, ownerKey: readFileSync(join(dir, 'owner.key'), 'utf8').trim() })}\n`)
+  const [answer] = await once(terminal, 'data')
+  return { took: JSON.parse(String(answer)) as { cut?: string }, close: () => terminal.destroy() }
+}
+
 describe('the real hub with a fake Claude', { concurrency: true }, () => {
+  test('a follow-up accepted while every slot is busy is still answered after the hub is killed', { timeout: 150_000 }, () => withHub(oneSessionOnly, async (hub, restart, _store, dir) => {
+    const chat = await begin(hub, 'say hello')
+    await hub.said('echo: say hello', 30_000, chat)
+    await hub.act('end', { key: chat, cut: true })
+    const hog = await begin(hub, 'PLEASE-HANG')
+    await hub.said('working on it', 30_000, hog)
+    const told = await hub.act('tell', { key: chat, text: 'say are you there' })
+    assert.ok(!told.refused, JSON.stringify(told))
+    const after = await restart(() => writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, autoUpdate: false, report: { enabled: false } })))
+    const asked = async () => (await after.get<{ entries: { kind: string; text?: string }[] }>(`/api/chat?key=${encodeURIComponent(chat)}`)).entries.filter(e => e.kind === 'asked' && e.text === 'say are you there').length
+    await until('answer to the follow-up', 30_000, async () => (await after.replies(chat)).length === 2, after.log)
+    assert.equal(await asked(), 1)
+  }))
+
+  test('a message Claude had not read when the terminal took the chat is still answered after the hub is killed', { timeout: 150_000 }, () => withHub(() => {}, async (hub, restart, _store, dir) => {
+    const chat = await begin(hub, 'PLEASE-HANG')
+    await hub.said('working on it', 30_000, chat)
+    await hub.act('tell', { key: chat, text: 'say are you there' })
+    const terminal = await openInTerminal(dir, chat)
+    assert.equal(terminal.took.cut, 'busy')
+    const after = await restart(() => terminal.close())
+    await until('second run, for the message the terminal held', 30_000, async () => (await after.replies(chat)).length === 2, after.log)
+    const log = await after.get<{ entries: { kind: string; text?: string }[] }>(`/api/chat?key=${encodeURIComponent(chat)}`)
+    assert.equal(log.entries.filter(e => e.kind === 'asked').at(-1)?.text, 'say are you there')
+  }))
+
   test('runs a turn again after its process dies, and resumes one a restart cut', { timeout: 150_000 }, () => withHub(() => {}, async (hub, restart, _store, dir) => {
     const died = await begin(hub, 'PLEASE-DIE BILL-5')
     await hub.said('came back', 30_000, died)

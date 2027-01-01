@@ -11,6 +11,7 @@ import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import { silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
 import { markReached, mayRerun } from '../core/rerun.ts'
+import { claudeWrote, turnBegan } from './sdk-unread.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 import { turnOutcome, type TurnFacts } from '../core/events.ts'
 import { answersInThread } from '../core/blocks.ts'
@@ -87,7 +88,10 @@ const tellReached = (o: Hub['o'], marked: Task[]) => { if (marked.length) o.onRe
 
 function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
-  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
+  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) {
+    claudeWrote(s)
+    tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
+  }
   for (const b of m.message.content) {
     if (b.type === 'tool_use') s.tools.add(b.id)
     if (b.type === 'tool_result') { s.tools.delete(b.tool_use_id); o.steps?.ended(key, b.tool_use_id) }
@@ -116,8 +120,8 @@ function onPost({ o }: Hub, t: Turn, m: SDKMessage) {
 
 function taken(o: Hub['o'], x: Session['turn'][number]) {
   x.waits = false
-  if (!x.mid) return
   x.begun = true
+  if (!x.mid) return
   tellReached(o, markReached([x], 'claude'))
 }
 
@@ -126,7 +130,7 @@ function onState({ o }: Hub, live: Live, t: Turn, m: SDKMessage) {
   if (m.type === 'system' && m.subtype === 'compact_boundary') t.compactions++
   if (m.type === 'system' && m.subtype === 'status' && m.compact_result === 'failed') t.compactFailed = true
   if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
-  if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
+  if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') { live.unseen = false; turnBegan(s) } if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) taken(o, x)
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started
@@ -143,6 +147,7 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
     const hit = s.turn.filter(x => x.uuid === t.started)
     o.onDropped?.(key, (hit.length ? hit : s.turn).map(x => x.task), ended.reason ?? '', ended.kind)
     t.started = undefined
+    if (!hit.length) turnBegan(s)
     if (hit.length) {
       s.turn = s.turn.filter(x => !hit.includes(x))
       if (s.turn.length) s.sender = lowestSender(s.turn.map(x => x.task))
@@ -247,7 +252,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
 }
 
 function keepUnread({ s, full }: Live) {
-  s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false, waits: true }))
+  s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false, waits: true, late: true }))
   const leftover = s.turn.length ? lowestSender(s.turn.map(x => x.task)) : undefined
   if (leftover) s.sender = full || !s.sender ? leftover : lowest([s.sender, leftover])
 }

@@ -12,7 +12,8 @@ import { modelFor } from '../core/conversations.ts'
 import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
 import { readRoutesFor, webSearchFor } from './read-routes.ts'
 import { asksOtherAgents, foreignAgentTags } from '../core/agents.ts'
-import { Dispatcher, mixRunners } from '../core/sessions.ts'
+import { Dispatcher } from '../core/sessions.ts'
+import { mixRunners } from '../core/runners.ts'
 import { setKey } from '../runtime/config-files.ts'
 import { sessionTools } from '../runtime/kage-tools.ts'
 import type { scheduler } from '../runtime/scheduler.ts'
@@ -184,7 +185,7 @@ export function sessionDispatcher(o: Pooled) {
   const runner = !sdk ? tmux.runner : onPane.size ? mixRunners(tmux.runner, sdk.runner, onPane) : sdk.runner
   const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
     max: MAX, idleMs: IDLE_MIN * 60_000, connectMs: (CLAUDE.includes('development-channels') ? 30 : 3) * 60_000,
-    evictMs: 2 * 60_000, newId: randomUUID, saved, stale: ownFacts.stale, onHeld: ownFacts.held, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (m.type === 'task') handoff.sent(key, m); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
+    evictMs: 2 * 60_000, newId: randomUUID, saved, stale: ownFacts.stale, onHeld: ownFacts.held, onKept: (key, m) => { if (m.type === 'task') handoff.accepted(key, m) }, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (m.type === 'task') handoff.sent(key, m); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
   })
   const adopt = () => {
     d.adopt(Object.keys(saved).filter(k => runningAtStart.has(saved[k]!)), Date.now())
