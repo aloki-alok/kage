@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzipSync } from 'node:zlib'
@@ -11,7 +10,8 @@ import { log } from './log.ts'
 
 export type NotePart = { name: string; url: string; sha256: string; size: number; archive?: true }
 type NoteFiles = { here: () => boolean; fetch: () => Promise<void> }
-type Engine = (args: string[], pcm: Buffer) => Promise<Record<string, unknown>>
+type Engine = (args: string[], pcm: Buffer, stop: AbortSignal) => Promise<Record<string, unknown>>
+type Decode = (ogg: Buffer, stop: AbortSignal) => Promise<Buffer>
 
 const MODELS = 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models'
 const model = (name: string, size: number, sha256: string): NotePart => ({ name, url: `${MODELS}/${name}.gz`, sha256, size })
@@ -24,7 +24,6 @@ const MODEL_OF: Record<NoteLanguage, NotePart> = { en: EUROPE, es: EUROPE, it: E
 const partsFor = (languages: readonly NoteLanguage[]) => [...new Set([PROGRAM, SPEECH_FINDER, ...languages.length > 1 ? [LANGUAGE_FINDER] : [], ...languages.map(l => MODEL_OF[l])])]
 
 const DOWNLOAD_MS = 10 * 60_000
-const HEAR_MS = 60_000
 const RETRY_MS = 10 * 60_000
 const run = promisify(execFile)
 
@@ -60,25 +59,27 @@ export function noteFiles(room: string, parts: NotePart[], get: typeof fetch = f
   }
 }
 
-const walled = (room: string) => `(version 1)(allow default)(deny network*)(deny file-write*)(deny file-read* (subpath ${JSON.stringify(realpathSync(homedir()))}))(allow file-read* (subpath ${JSON.stringify(realpathSync(room))}))`
+const SYSTEM_FILES = ['/usr/lib', '/System/Library', '/System/Volumes/Preboot/Cryptexes'].map(p => `(subpath ${JSON.stringify(p)})`).join(' ')
+export const walled = (room: string, program: string) => `(version 1)(deny default)(allow sysctl-read)(allow process-exec (literal ${JSON.stringify(program)}))(allow file-read* (literal "/") ${SYSTEM_FILES} (literal ${JSON.stringify(program)}) (subpath ${JSON.stringify(room)}))`
 
-const engineIn = (room: string): Engine => async (args, pcm) => {
-  const hearing = run('/usr/bin/sandbox-exec', ['-p', walled(room), join(room, PROGRAM.name), ...args], { timeout: HEAR_MS })
+const engineIn = (room: string): Engine => async (args, pcm, stop) => {
+  const program = join(room, PROGRAM.name)
+  const hearing = run('/usr/bin/sandbox-exec', ['-p', walled(room, program), program, ...args], { env: {}, signal: stop, killSignal: 'SIGKILL' })
   hearing.child.stdin?.on('error', () => {}).end(pcm)
   const said: unknown = JSON.parse((await hearing).stdout)
   return typeof said === 'object' && said !== null ? said as Record<string, unknown> : {}
 }
 
-const decodeIn = (room: string) => async (ogg: Buffer) => {
+const decodeIn = (room: string): Decode => async (ogg, stop) => {
   const work = mkdtempSync(join(room, '.note-')), from = join(work, 'note.ogg'), to = join(work, 'note.wav')
   try {
     writeFileSync(from, ogg, { mode: 0o600 })
-    await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', from, to], { timeout: HEAR_MS })
+    await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', from, to], { env: {}, signal: stop, killSignal: 'SIGKILL' })
     return pcmIn(readFileSync(to))
   } finally { rmSync(work, { recursive: true, force: true }) }
 }
 
-type Parts = { files?: NoteFiles; engine?: Engine; decode?: (ogg: Buffer) => Promise<Buffer> }
+type Parts = { files?: NoteFiles; engine?: Engine; decode?: Decode }
 
 export function noteHearing(room: string, languages: readonly NoteLanguage[], { files = noteFiles(room, partsFor(languages)), engine = engineIn(room), decode = decodeIn(room) }: Parts = {}) {
   const at = (part: NotePart) => join(room, part.name), finder = ['--vad', at(SPEECH_FINDER)]
@@ -95,15 +96,15 @@ export function noteHearing(room: string, languages: readonly NoteLanguage[], { 
     return false
   }
 
-  async function languageOf(pcm: Buffer): Promise<NoteLanguage> {
+  async function languageOf(pcm: Buffer, stop: AbortSignal): Promise<NoteLanguage> {
     if (languages.length === 1) return languages[0]!
-    const { language } = await engine(['detect', '--lid', at(LANGUAGE_FINDER), ...finder, '--candidates', languages.join(',')], pcm)
+    const { language } = await engine(['detect', '--lid', at(LANGUAGE_FINDER), ...finder, '--candidates', languages.join(',')], pcm, stop)
     return languages.find(l => l === language) ?? languages[0]!
   }
 
-  async function hear(ogg: Buffer): Promise<string> {
-    const pcm = await decode(ogg), language = await languageOf(pcm)
-    const { text } = await engine(['transcribe', '--model', at(MODEL_OF[language]), ...finder, '--language', language], pcm)
+  async function hear(ogg: Buffer, stop: AbortSignal): Promise<string> {
+    const pcm = await decode(ogg, stop), language = await languageOf(pcm, stop)
+    const { text } = await engine(['transcribe', '--model', at(MODEL_OF[language]), ...finder, '--language', language], pcm, stop)
     return typeof text === 'string' ? text.trim() : ''
   }
 
@@ -113,7 +114,8 @@ export function noteHearing(room: string, languages: readonly NoteLanguage[], { 
 export function notesHeardIn(languages: readonly NoteLanguage[] | undefined, room: string) {
   if (!languages?.length) return undefined
   if (process.platform !== 'darwin' || process.arch !== 'arm64') { log('voice notes stay unheard: they need a Mac with Apple silicon'); return undefined }
-  const hearing = noteHearing(room, languages)
+  mkdirSync(room, { recursive: true, mode: 0o700 })
+  const hearing = noteHearing(realpathSync(room), languages)
   hearing.ready()
   return hearing
 }

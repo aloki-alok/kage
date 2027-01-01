@@ -39,9 +39,17 @@ test('one note that fails leaves the others, and a hearing that is not ready ask
   assert.equal(calls.length, 0)
 })
 
-test('hearing stops starting new notes when its time is up, so a task never waits long', async () => {
+test('a note that hangs costs the task only the time limit, and the words already heard are kept', async () => {
   bridge(id => ({ url: `http://localhost:3000/api/files/default/${id}.ogg` }))
-  let now = 0
-  const hearing = { ready: () => true, hear: async () => { now += 20_000; return 'slow' } }
-  assert.equal((await wordsOfNotes({ ...at, rows: [note('a', 1), note('b', 2), note('c', 3)], hearing, clock: () => now })).size, 1)
+  const stopped: string[] = []
+  const hear = (ogg: Buffer, stop: AbortSignal) => ogg.includes('b.ogg') ? Promise.resolve('quick') : new Promise<string>(() => { stop.addEventListener('abort', () => stopped.push('a')) })
+  const words = await wordsOfNotes({ ...at, rows: [note('a', 1), note('b', 2)], hearing: { ready: () => true, hear }, allMs: 50 })
+  assert.deepEqual([...words], [['b', 'quick']])
+  assert.deepEqual(stopped, ['a'])
+})
+
+test('a hearing that cannot even start never costs the task', async () => {
+  bridge(() => ({}))
+  const hearing = { ready: () => { throw new Error('no access') }, hear: async () => '' }
+  assert.equal((await wordsOfNotes({ ...at, rows: [note('a', 1)], hearing })).size, 0)
 })

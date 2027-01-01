@@ -1,17 +1,16 @@
 import { log, logRef } from '../runtime/log.ts'
 import { notesToHear, type WahaRow } from '../core/whatsapp.ts'
 
-export type Hearing = { ready: () => boolean; hear: (ogg: Buffer) => Promise<string> }
-type Ask = { url: string; key: string; chat: string; rows: WahaRow[]; hearing: Hearing; clock?: () => number }
+export type Hearing = { ready: () => boolean; hear: (ogg: Buffer, stop: AbortSignal) => Promise<string> }
+type Ask = { url: string; key: string; chat: string; rows: WahaRow[]; hearing: Hearing; allMs?: number }
 
-const FETCH_MS = 15_000
 const ALL_MS = 20_000
 const MAX_BYTES = 10_000_000
 const NOTE_FILES = '/api/files/'
 
-async function soundOf({ url, key, chat }: Ask, id: string): Promise<Buffer> {
+async function soundOf({ url, key, chat }: Ask, id: string, stop: AbortSignal): Promise<Buffer> {
   const get = async (path: string) => {
-    const r = await fetch(url + path, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(FETCH_MS) })
+    const r = await fetch(url + path, { headers: { 'X-Api-Key': key }, signal: stop })
     if (!r.ok) throw new Error(`the bridge answered ${r.status}`)
     return r
   }
@@ -23,16 +22,24 @@ async function soundOf({ url, key, chat }: Ask, id: string): Promise<Buffer> {
   return sound
 }
 
-export async function wordsOfNotes(ask: Ask): Promise<Map<string, string>> {
-  const { chat, rows, hearing, clock = Date.now } = ask, words = new Map<string, string>(), ids = notesToHear(rows), started = clock()
-  if (!ids.length || !hearing.ready()) return words
+async function hearAll(ask: Ask, ids: string[], words: Map<string, string>, stop: AbortSignal) {
   for (const id of ids) {
-    if (clock() - started >= ALL_MS) break
+    if (stop.aborted) return
     try {
-      const text = await hearing.hear(await soundOf(ask, id))
-      if (text) words.set(id, text)
-    } catch (e) { log('whatsapp voice note not heard in', logRef(chat), e instanceof Error ? e.name : 'unknown') }
+      const text = await ask.hearing.hear(await soundOf(ask, id, stop), stop)
+      if (text && !stop.aborted) words.set(id, text)
+    } catch (e) { log('whatsapp voice note not heard in', logRef(ask.chat), e instanceof Error ? e.name : 'unknown') }
   }
-  log(`whatsapp heard ${words.size} of ${ids.length} voice notes in`, logRef(chat))
+}
+
+export async function wordsOfNotes(ask: Ask): Promise<Map<string, string>> {
+  const words = new Map<string, string>(), ids = notesToHear(ask.rows), limit = new AbortController()
+  if (!ids.length) return words
+  const timeUp = new Promise<void>(done => { limit.signal.addEventListener('abort', () => done()) }), timer = setTimeout(() => limit.abort(), ask.allMs ?? ALL_MS)
+  try {
+    if (!ask.hearing.ready()) return words
+    await Promise.race([hearAll(ask, ids, words, limit.signal), timeUp])
+    log(`whatsapp heard ${words.size} of ${ids.length} voice notes in`, logRef(ask.chat))
+  } catch (e) { log('whatsapp voice notes could not be heard in', logRef(ask.chat), e instanceof Error ? e.name : 'unknown') } finally { clearTimeout(timer) }
   return words
 }
