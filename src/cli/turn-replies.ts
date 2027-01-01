@@ -43,7 +43,7 @@ function tailOf() {
 const OWNER_ANSWERED = 'the owner answered a held step'
 type Said = ReturnType<typeof repliesIn>[number] | typeof OWNER_ANSWERED
 
-const KAGE_MESSAGE = '<channel source="kage"'
+const TASK_TAG = '<channel source="kage"'
 
 function turnReader(key: string, opening: string, { fileOf, endsOf }: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
   const starts: string[] = [], words = inChannel(opening)
@@ -57,7 +57,7 @@ function turnReader(key: string, opening: string, { fileOf, endsOf }: ReturnType
       return []
     }
     if (userLineWith(raw, APPROVAL_ANSWER)) { begins(at); return [OWNER_ANSWERED] }
-    if (userLineWith(raw, KAGE_MESSAGE) && (endAfter(starts.at(-1)!)?.at ?? at) < at) mine = false
+    if (userLineWith(raw, TASK_TAG) && (endAfter(starts.at(-1)!)?.at ?? at) < at) mine = false
     return mine ? repliesIn(raw) : []
   }
   return () => {
