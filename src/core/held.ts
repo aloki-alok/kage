@@ -151,14 +151,17 @@ function codeStep(code: string, inner: (line: string) => string | undefined): st
   return undefined
 }
 
+const FILLS = /[$`]/
+const asSent = (openHeredoc: string) => openHeredoc.replace(/\\([\\$`\n])/g, (_, c: string) => c === '\n' ? '' : c)
 function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRead: RootRead): string | undefined {
   const { argv, piped, heredoc } = c
   const inner = (x: string, from?: Cmd) => depth >= DEPTH ? DEEP : check(x, depth + 1, rootRead, from)
+  const fed = (x: string) => inner(x) ?? (c.openHeredoc ? inner(asSent(x), FILLS.test(x) ? { argv: [], piped: false, filled: 'one value' } : undefined) : undefined)
   const unseen = heredoc === undefined && fedFromOutside(c) && !argv.some(a => base(a) === 'xargs')
   if (tool === 'ssh') {
     const r = sshCommand(rest)
     if (!r.length || (SHELLS.has(base(r[0]!)) && !r.some(a => /^-[a-z]*c[a-z]*$/.test(a)))) {
-      if (heredoc !== undefined) return inner(heredoc) ?? (r.length ? inner(r.join(' '), c) : undefined)
+      if (heredoc !== undefined) return fed(heredoc) ?? (r.length ? inner(r.join(' '), c) : undefined)
       return r.length ? piped || argv.includes('<') || argv.includes('<<<') ? 'a script run on another machine' : undefined : unseen ? UNSEEN : undefined
     }
     return inner(r.join(' '), c)
@@ -167,17 +170,17 @@ function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRea
   if (unseen && readsCode(tool, rest)) return UNSEEN
   if (SHELLS.has(tool)) {
     const i = rest.findIndex(a => /^-[a-z]*c[a-z]*$/.test(a))
-    return i >= 0 && rest[i + 1] ? inner(rest[i + 1]!, c) : heredoc !== undefined ? inner(heredoc) : undefined
+    return i >= 0 && rest[i + 1] ? inner(rest[i + 1]!, c) : heredoc !== undefined ? fed(heredoc) : undefined
   }
   if (INTERPRETERS.has(tool) && /(^|\/)manage\.py$/.test(rest[0] ?? '') && /^(migrate|flush|loaddata|sqlflush)$/.test(rest[1] ?? '')) return WRITE
   const typed = [valuesOf(rest, ['-c', '-e', '--eval']).join('\n'), ...inlineCode(tool, rest), heredoc !== undefined && readsCode(tool, rest) ? heredoc : '']
-  return typed.map(code => codeStep(code, line => inner(line))).find(Boolean)
+  return typed.map(code => codeStep(code, line => depth >= DEPTH ? DEEP : check(line, depth + 1, () => false))).find(Boolean)
 }
 
 type RootRead = (c: Cmd) => boolean
 const DEEP = 'a command nested too deep to read'
 function judge(c: Cmd, from: Cmd | undefined, depth: number, rootRead: RootRead): string | undefined {
-  const unseen = from?.filled === 'lost' || from?.filled === 'masked' ? from.filled : undefined
+  const unseen = from?.filled === 'lost' || from?.filled === 'masked' ? from.filled : from?.filled && c.argv.some(a => FILLS.test(a)) ? 'lost' : undefined
   const all = readings(unseen ? { ...c, filled: mostFilled(c.filled, unseen) } : c, from)
   if (!all) return DEEP
   for (const r of all) { const held = step(r, depth, rootRead); if (held) return held }

@@ -4,7 +4,7 @@ type Reads = (args: string[]) => boolean
 
 const TRUSTED_PATH = /^((\/usr)?\/s?bin\/)?[\w-]+$/
 const PLAIN_VALUE = /^[\w.,:/~-]+$/
-const LOCAL_FILE = /^[\w-]+(\.[\w-]+)*$|^[./~][\w./~-]*$/
+const LOCAL_FILE = /^[\w-]+(\.[\w-]+)*$|^[./~][\w./~-]*$|^[\w-]+\/[\w./-]+\.ya?ml$/
 const BRACES = /\{.*(,|\.\.).*\}/s
 const XARGS_WORD = /^(xargs|-[0rt]+|-[nPL]?\d*|-I|(-I)?(\{\}|%))$/
 
@@ -65,11 +65,12 @@ function afterSudoFlags(args: string[]): string[] {
   return args.slice(at)
 }
 
-const LOG_VALUED = /^(-[uSUtpg]|--(unit|since|until|identifier|priority|grep))$/
+const LOG_VALUED = /^(-[aefklmqrx]*[uSUtpgo]|--(unit|since|until|identifier|priority|grep|output))$/
+const LOG_ALONE = /^(-[aefklmqrx]+|-n\d*|--[a-z-]+=.*|--(no-pager|utc|reverse|follow|all|quiet|merge|catalog|pager-end|no-tail|no-hostname))$/s
 function fillsValuesOnly(args: string[]): boolean {
   for (let i = 0; i < args.length; i++) {
     if (LOG_VALUED.test(args[i]!)) i++
-    else if (/[$`]/.test(args[i]!) && !/^--(unit|since|until|identifier|priority|grep)=/.test(args[i]!)) return false
+    else if (!LOG_ALONE.test(args[i]!) && /^-|[$`]/.test(args[i]!)) return false
   }
   return true
 }

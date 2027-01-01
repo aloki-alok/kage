@@ -11,7 +11,7 @@ export const fedFromOutside = (c: Cmd) => c.piped || redirected(c, '<<<')
 export function inherit(c: Cmd, from: Cmd | undefined): Cmd {
   if (!from) return c
   const token = ['<<<', '<'].find(t => redirected(from, t) && !c.argv.includes(t))
-  return { ...c, piped: c.piped || from.piped, heredoc: c.heredoc ?? from.heredoc, argv: token ? [...c.argv, token, ''] : c.argv }
+  return { ...c, ...from.openHeredoc && { openHeredoc: true as const }, piped: c.piped || from.piped, heredoc: c.heredoc ?? from.heredoc, argv: token ? [...c.argv, token, ''] : c.argv }
 }
 
 export function sqlValues(tool: string, args: string[]): string[] {

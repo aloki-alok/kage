@@ -4,7 +4,7 @@ export const DEPTH = 4
 const FILLED = ['one value', 'shown', 'lost', 'masked'] as const
 export type Filled = typeof FILLED[number]
 export const mostFilled = (a?: Filled, b?: Filled) => FILLED.findLast(f => f === a || f === b)
-export type Cmd = { argv: string[]; piped: boolean; heredoc?: string; bg?: true; own?: string; filled?: Filled }
+export type Cmd = { argv: string[]; piped: boolean; heredoc?: string; bg?: true; own?: string; filled?: Filled; openHeredoc?: true }
 
 const REDIRECTS = new Set(['>', '<', '<<', '<<<'])
 const TAKES_WORD = new Set(['>', '<', '<<<'])
@@ -36,7 +36,7 @@ function doubleQuoted(x: Lex, i: number): number {
   const { line } = x
   let s = ''
   for (i++; i < line.length && line[i] !== '"'; i++) {
-    if (line[i] === '$') fill(x, /^\$(@|\{[^}]*@)/.test(line.slice(i, i + 200)) ? 'shown' : 'one value')
+    if (line[i] === '$') fill(x, /^\$(@|\{(!|[^}]*@))/.test(line.slice(i, i + 200)) ? 'shown' : 'one value')
     if (line[i] === '\\' && line[i + 1] === '\n') i++
     else if (line[i] === '\\' && i + 1 < line.length) s += line[++i]
     else if (line[i] === '$' && line[i + 1] === '(') { const j = sub(x, i + 1); s += line.slice(i, j + 1); i = j }
@@ -56,6 +56,15 @@ function expansions(subs: string[], body: string) {
   }
 }
 
+function lineEnd(line: string, from: number, joins: boolean): number {
+  for (let j = from; j < line.length; j++) {
+    if (line[j] === '\n') return j
+    if (joins && line[j] === '\\') j++
+  }
+  return line.length
+}
+
+const markOpen = (c?: Cmd) => { if (c) c.openHeredoc = true }
 function newline(x: Lex, i: number): number {
   const { line } = x
   let at = i + 1
@@ -64,13 +73,13 @@ function newline(x: Lex, i: number): number {
   for (const d of x.delims) {
     const lines: string[] = []
     while (at < line.length) {
-      const nl = line.indexOf('\n', at), l = line.slice(at, nl < 0 ? undefined : nl)
-      at = nl < 0 ? line.length : nl + 1
+      const end = lineEnd(line, at, !d.quoted), l = line.slice(at, end)
+      at = end + 1
       if ((d.strip ? l.replace(/^\t+/, '') : l) === d.word) break
       lines.push(l)
     }
     const body = lines.join('\n'), last = ending ? x.out.at(-1) : undefined
-    if (!d.quoted) expansions(x.subs, body)
+    if (!d.quoted) { expansions(x.subs, body); markOpen(last); markOpen(d.into) }
     if (last) last.heredoc = last.heredoc === undefined ? body : `${last.heredoc}\n${body}`
     if (d.into && d.into !== last) d.into.own = d.into.own === undefined ? body : `${d.into.own}\n${body}`
   }
