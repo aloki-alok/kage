@@ -691,6 +691,16 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(t.s.runner.unread!('C1:5.5')!.map(x => 'content' in x && x.content), ['sent before idle', 'runs again'])
     t.s.runner.stop('C1:5.5')
   })
+  test('a reply shows that Claude read the message, also when no state came before it', async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ content: 'check the logs' }), 0)
+    await tick()
+    assert.equal(t.s.runner.unread!('C1:5.5')!.length, 1)
+    t.sdk.runs[0]!.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'on it' }] } })
+    await tick()
+    assert.deepEqual(t.s.runner.unread!('C1:5.5'), [])
+    t.s.runner.stop('C1:5.5')
+  })
   test('a message a hook dropped is not kept for after the terminal', async () => {
     const t = setup({ transcript: true })
     t.d.task('C1:5.5', t.task({ content: 'check the logs' }), 0)
