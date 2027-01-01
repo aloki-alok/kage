@@ -10,7 +10,7 @@ import { printJson } from './output.ts'
 import { repliesFrom } from './turn-replies.ts'
 
 const USAGE = 'Usage: kage thread send [--wait] [--timeout 30m] [--json] [--jq <filter>] <place> <message, or - to read it from stdin>'
-const { out, wait, span, timeoutMs, words: [arg = '', ...words] } = messageArgs(process.argv.slice(2), USAGE)
+const { out, wait, span, timeoutMs, words: [arg = '', ...words] } = messageArgs(process.argv.slice(2), USAGE, { wordsBefore: 1 })
 ownerOnly('a session cannot speak as the owner.')
 needHub(DB)
 const text = messageOf(words)

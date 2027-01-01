@@ -1,15 +1,18 @@
 import { statSync } from 'node:fs'
+import type { AppCard } from '../core/app-contract.ts'
 import { outcomeOf, whoOf } from '../core/events.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
 import { openReadOnly } from '../runtime/sqlite.ts'
+import { HUB_GONE } from '../runtime/hub-client.ts'
 import { newLines } from '../runtime/transcript-tail.ts'
 import { callingAgent } from './calling-agent.ts'
-import { DB, TRANSCRIPTS } from './home.ts'
-import { cardsFor } from './hub-ask.ts'
+import { askHub, DB, TRANSCRIPTS } from './home.ts'
 import { printJson, type Output } from './output.ts'
 
 type Turn = { out: Output; key: string; place: string; opening: string; span: string; timeoutMs: number }
 type End = { transcript: string; detail: string }
+const CARDS_WAIT_MS = 2_000
+const keepWaiting = (e: Error): undefined => { if (!HUB_GONE.has(e.message)) throw e }
 const sizeOf = (file: string) => { try { return statSync(file).size } catch { return 0 } }
 
 function turnEnds() {
@@ -55,8 +58,10 @@ function failureOf(ended?: End) {
 
 function waitingCards(key: string, place: string) {
   const announced = new Set<string>()
+  let cards: AppCard[] = []
   return async () => {
-    const cards = await cardsFor(key)
+    const answer = await askHub<{ rows?: AppCard[] }>({ type: 'cards' }, CARDS_WAIT_MS).catch(keepWaiting)
+    if (Array.isArray(answer?.rows)) cards = answer.rows.filter(c => c.key === key)
     for (const card of cards.filter(c => !announced.has(c.id))) {
       console.error(`${place} waits for the owner to answer: ${card.title}`)
       announced.add(card.id)
@@ -83,7 +88,7 @@ async function printTurn({ out, key, place, opening, span, timeoutMs }: Turn, en
       if (!out.json) console.log(reply.text)
       question = reply.asksOwner || question
     }
-    if (!cards.length && (ended || question)) {
+    if (failure || (!cards.length && (ended || question))) {
       if (failure) console.error(`${place} failed: ${failure}.`)
       else if (question) console.error(askedLine(key, place, question))
       return finish(failure ? 'failed' : question ? 'asks' : 'done')

@@ -53,6 +53,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
     dir, home, project, store, told: [] as string[], asAgent: [] as string[], ended: [] as string[],
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
     endRun: (who = 'C0TEST1:5.5', detail = 'ok') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail, transcript: join(project, 'sess-a.jsonl') }); l.close() },
+    stopHub: () => { hub.close() },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
       const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '', ...OWN_TERMINAL, ...at.shell } })
@@ -378,7 +379,11 @@ test('a session cannot read or search even with the key on disk', async t => {
   for (const shell of [{ KAGE_THREAD: key, KAGE_SESSION: '' }, { KAGE_SESSION: 'sess-a', KAGE_THREAD: '' }]) {
     const w = world(t, undefined, { shell })
     await w.listening()
-    for (const verb of ['read', 'search']) assert.equal((await w.kage(['thread', verb, key])).status, 1)
+    for (const verb of ['read', 'search']) {
+      const r = await w.kage(['thread', verb, key])
+      assert.equal(r.status, 1)
+      assert.match(r.stderr, /This shell runs inside Kage/)
+    }
   }
 })
 
@@ -389,6 +394,53 @@ test('start and send report sent or held and strip output flags from the message
   assert.equal((await w.kage(['thread', 'start', '--jq', '.state', 'hi'])).stdout, '"sent"\n')
   assert.deepEqual(JSON.parse((await w.kage(['thread', 'send', key, 'hi', '--json'])).stdout), { key, state: 'held' })
   assert.deepEqual(w.told, ['start hi', 'start hi', key + ' hi'])
+})
+
+test('output flags inside the words of a message stay in the message', async t => {
+  const w = world(t)
+  await w.listening()
+  assert.equal((await w.kage(['thread', 'send', key, 'please', 'add', '--json', 'to', 'the', 'cli'])).stdout, '')
+  assert.equal((await w.kage(['thread', 'send', key, 'explain', 'the', 'flag', '--jq'])).status, 0)
+  assert.deepEqual(JSON.parse((await w.kage(['thread', 'send', '--json', key, 'hi', 'there'])).stdout), { key, state: 'sent' })
+  assert.deepEqual(w.told, [key + ' please add --json to the cli', key + ' explain the flag --jq', key + ' hi there'])
+})
+
+test('a filter that does not compile is refused before anything is sent', async t => {
+  const w = world(t)
+  await w.listening()
+  for (const args of [['send', '--jq', '.[', key, 'deploy'], ['start', '--jq', '.[', 'deploy']]) {
+    const r = await w.kage(['thread', ...args])
+    assert.equal(r.status, 2)
+    assert.match(r.stderr, /compile error/)
+  }
+  assert.deepEqual(w.told, [])
+})
+
+for (const gone of ['stops', 'gives no list of cards'] as const) test(`a wait goes on when the hub ${gone}, and still gets the answer`, async t => {
+  const w = world(t, (_, text, w) => {
+    setTimeout(() => {
+      if (gone === 'stops') w.stopHub()
+      w.transcript(taskLine(text) + replyLine('the build is green'))
+      setTimeout(w.endRun, 700)
+    }, 300)
+    return { ok: true }
+  }, gone === 'stops' ? {} : { cards: () => Object.assign([], { toJSON: () => null }) })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '8s', key, 'build'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'the build is green\n')
+})
+
+test('a failed turn is failed even with a card left open', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('started'))
+    w.endRun(key, 'ended outcome=api_error start=warm')
+    return { ok: true }
+  }, { cards })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '2s', '--json', key, 'build'])
+  assert.equal(r.status, 1)
+  assert.equal(JSON.parse(r.stdout).state, 'failed')
 })
 
 test('failed outcomes exit 1 and keep partial replies', async t => {

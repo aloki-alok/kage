@@ -7,7 +7,7 @@ import { printJson } from './output.ts'
 import { repliesFrom } from './turn-replies.ts'
 
 const USAGE = 'Usage: kage thread start [--wait] [--timeout 30m] [--json] [--jq <filter>] <message, or - to read it from stdin>'
-const { out, wait, span, timeoutMs, words } = messageArgs(process.argv.slice(2), USAGE)
+const { out, wait, span, timeoutMs, words } = messageArgs(process.argv.slice(2), USAGE, { wordsBefore: 0 })
 ownerOnly('a session cannot start a chat for the owner.')
 needHub(DB)
 const text = messageOf(words)
