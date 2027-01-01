@@ -1,4 +1,4 @@
-import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, mostFilled, positional, readings, unwrap, type Cmd } from './shell-words.ts'
+import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, mostFilled, positional, readings, unwrap, type Cmd, type Filled } from './shell-words.ts'
 import { execCommand, fedFromOutside, inlineCode, isShellTool, readsCode, sqlValues, sshCommand } from './shell-stdin.ts'
 
 const PROTECTED = new Set(['main', 'master', 'production', 'prod', 'release', 'stable'])
@@ -153,10 +153,12 @@ function codeStep(code: string, inner: (line: string) => string | undefined): st
 
 const FILLS = /[$`]/
 const asSent = (openHeredoc: string) => openHeredoc.replace(/\\([\\$`\n])/g, (_, c: string) => c === '\n' ? '' : c)
+const hiding = (f?: Filled) => f === 'lost' || f === 'masked' ? f : undefined
+const filledBy = (filled?: Filled): Cmd | undefined => filled && { argv: [], piped: false, filled }
 function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRead: RootRead): string | undefined {
   const { argv, piped, heredoc } = c
   const inner = (x: string, from?: Cmd) => depth >= DEPTH ? DEEP : check(x, depth + 1, rootRead, from)
-  const fed = (x: string) => inner(x) ?? (c.openHeredoc ? inner(asSent(x), FILLS.test(x) ? { argv: [], piped: false, filled: 'one value' } : undefined) : undefined)
+  const fed = (x: string) => inner(x, filledBy(hiding(c.filled))) ?? (c.openHeredoc ? inner(asSent(x), filledBy(hiding(c.filled) ?? 'one value')) : undefined)
   const unseen = heredoc === undefined && fedFromOutside(c) && !argv.some(a => base(a) === 'xargs')
   if (tool === 'ssh') {
     const r = sshCommand(rest)
@@ -180,7 +182,7 @@ function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRea
 type RootRead = (c: Cmd) => boolean
 const DEEP = 'a command nested too deep to read'
 function judge(c: Cmd, from: Cmd | undefined, depth: number, rootRead: RootRead): string | undefined {
-  const unseen = from?.filled === 'lost' || from?.filled === 'masked' ? from.filled : from?.filled && c.argv.some(a => FILLS.test(a)) ? 'lost' : undefined
+  const unseen = hiding(from?.filled) ?? (from?.filled && [...c.argv, c.heredoc ?? '', c.own ?? ''].some(a => FILLS.test(a)) ? 'lost' : undefined)
   const all = readings(unseen ? { ...c, filled: mostFilled(c.filled, unseen) } : c, from)
   if (!all) return DEEP
   for (const r of all) { const held = step(r, depth, rootRead); if (held) return held }
@@ -227,7 +229,7 @@ function step(c: Cmd, depth: number, rootRead: RootRead): string | undefined {
 function check(line: string, depth: number, rootRead: RootRead, from?: Cmd): string | undefined {
   const subs: string[] = []
   for (const c of commands(line, subs)) { const held = judge(c, from, depth, rootRead); if (held) return held }
-  for (const s of subs) { const held = depth < DEPTH ? check(s, depth + 1, rootRead) : DEEP; if (held) return held }
+  for (const s of subs) { const held = depth < DEPTH ? check(s, depth + 1, rootRead, filledBy(from?.filled)) : DEEP; if (held) return held }
   return undefined
 }
 

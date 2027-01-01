@@ -54,9 +54,10 @@ test('words the local shell fills in before ssh, and keys fed to a pager, still 
 test('text the local shell fills in asks, also where the inner command quotes it', () => {
   for (const c of [
     `ssh prod "sudo git log '$X'"`, `ssh prod "sudo git log '$(echo --output=/etc/x)'"`, `ssh prod "sudo find /srv '$(echo -delete)'"`, `ssh prod "sudo journalctl '$(echo --rotate)'"`, `bash -c "sudo git log '$X'"`, `eval "sudo git log '$X'"`, `ssh prod "bash -c \\"sudo git log '$X'\\""`,
-    "ssh prod 'bash -s' <<X\nsudo git log '$A'\nX", "ssh prod <<X\nsudo git log '$A'\nX", "bash <<X\nsudo git log '$A'\nX", "ssh prod 'bash -s' <<X\nsudo git log '--\\\noutput=/etc/x'\nX", "ssh prod 'bash -s' <<X\nsudo git log \"--\\\\\noutput=/etc/x\"\nX",
+    "ssh prod 'bash -s' <<X\nsudo git log '$A'\nX", "ssh prod <<X\nsudo git log '$A'\nX", "bash <<X\nsudo git log '$A'\nX", `ssh prod "bash <<'Y'\nsudo git log '$X'\nY"`, "ssh prod <<X\nbash <<'Y'\nsudo git log '$A'\nY\nX", `ssh prod "ssh db <<'Y'\nsudo git log '$X'\nY"`, `ssh prod "docker exec -i web sh <<'Y'\nsudo git log '$X'\nY"`, `ssh prod "echo \\"\\$(sudo git log '$X')\\""`, "ssh prod <<X\necho \"\\$(sudo git log '$A')\"\nX", `ssh prod "bash <<'Y' | cat <<'Z'\nsudo git log '$X'\nY\nq\nZ"`, "ssh prod 'bash -s' <<X\nsudo git log '--\\\noutput=/etc/x'\nX", "ssh prod 'bash -s' <<X\nsudo git log \"--\\\\\noutput=/etc/x\"\nX",
   ]) assert.equal(heldStep(c), ROOT, c)
   assert.equal(heldStep("ssh prod 'bash -s' <<X\ncd $DIR\nsudo git log -1\nX"), undefined)
+  assert.equal(heldStep("ssh $HOST 'bash -s' <<'X'\nsudo journalctl -u \"$u\" -n 5\nX"), undefined)
 })
 
 test('a backslash at the end of a heredoc line joins the next line, so the end word is not seen early', () => {
