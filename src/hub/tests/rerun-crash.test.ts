@@ -257,6 +257,26 @@ test('an answered step counts as left until it has run: while it runs, in a paus
   assert.deepEqual(stepsLeft(l.store), [KEY])
 })
 
+test('stopped between holding an approved step for the limit and closing its turn: it runs once', async () => {
+  const path = disk(), one = life(path), until = NOW + 60_000
+  one.handoff.answered(KEY, yesTo(job()))
+  one.turns.closed = () => { throw new Stop() }
+  dies(() => one.limits.turn(KEY, [one.sent[0]!], { kind: 'rate_limit', until }, NOW))
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(two.sent, [])
+  await two.limits.tick(until)
+  assert.deepEqual(texts(two.sent), [SAID_YES[0]])
+})
+
+test('a chat that is stopped in a pause drops the approved step of its job, and keeps the job', () => {
+  const one = life(disk())
+  one.handoff.answered(KEY, yesTo(job()))
+  one.limits.turn(KEY, [one.sent[0]!, job()], { kind: 'rate_limit', until: NOW + 60_000 }, NOW)
+  assert.deepEqual(texts(one.limits.drop(KEY)), [SAID_YES[0]])
+  assert.deepEqual(one.limits.paused(NOW)?.held, 1)
+})
+
 test('a step approved before an update, kept under its old name, runs once and is closed', async () => {
   const path = disk(), one = life(path), old = task('', { ...inApp, ownerAnswer: true, id: 'u1', content: '' })
   one.store.save('open-turns', { 'app:chat:u1': { key: KEY, at: NOW, sent: true, unread: true, text: SAID_YES[0], task: old }, 'once:j1': { key: KEY, at: NOW, sent: true, unread: true, text: SAID_YES[1], task: job({ once: true, ownerAnswer: true, content: '' }) } })
