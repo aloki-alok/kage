@@ -4,7 +4,8 @@ type Reads = (args: string[]) => boolean
 
 const TRUSTED_PATH = /^((\/usr)?\/s?bin\/)?[\w-]+$/
 const PLAIN_VALUE = /^[\w.,:/~-]+$/
-const BRACES = /\{[^}]*(,|\.\.)[^}]*\}/
+const LOCAL_FILE = /^[\w-]+(\.[\w-]+)*$|^[./~][\w./~-]*$/
+const BRACES = /\{.*(,|\.\.).*\}/s
 const XARGS_WORD = /^(xargs|-[0rt]+|-[nPL]?\d*|-I|(-I)?(\{\}|%))$/
 
 const always: Reads = () => true
@@ -21,7 +22,7 @@ const containerReads: Reads = ([sub = '', ...rest]) => {
 const COMPOSE_VALUED = ['-f', '--file', '-p', '--project-name', '--project-directory']
 const composeReads: Reads = args => {
   const verb = after(args, COMPOSE_VALUED), before = args.slice(0, args.length - verb.length)
-  return before.every(a => PLAIN_VALUE.test(a)) && /^(ps|logs|top|images|ls)$/.test(verb[0] ?? '')
+  return before.every((a, i) => i % 2 ? LOCAL_FILE.test(a) : COMPOSE_VALUED.includes(a)) && /^(ps|logs|top|images|ls)$/.test(verb[0] ?? '')
 }
 const serviceReads: Reads = args => {
   const verb = after(args), before = args.slice(0, args.length - verb.length)
@@ -38,7 +39,7 @@ function gitReads(args: string[]): boolean {
   const [sub = '', ...rest] = args.slice(at)
   if (sub === 'remote') return rest.join(' ') === '-v'
   if (sub === 'branch') return rest.every(a => /^(-a|-r|-v|-vv|--show-current)$/.test(a))
-  return /^(log|show|rev-parse|rev-list|blame|ls-tree|shortlog)$/.test(sub) && !rest.some(a => /^--(o(?!neline$)|ext|textc|show-s)/.test(a))
+  return /^(log|show|rev-parse|rev-list|blame|ls-tree|shortlog)$/.test(sub) && !rest.some(a => /^--(o(?!neline$)|ext|textc|show-s|he)/.test(a))
 }
 
 const ANY_WORDS = new Map<string, Reads>([
@@ -49,9 +50,9 @@ const SEEN_WORDS = new Map<string, Reads>([
   ['git', gitReads],
   ['journalctl', without(/^--(va|rot|fl|rel|sm|se|up|cursor-|sy(n|$))/)],
   ['find', without(/^-(delete|exec|ok|fprint|fls)/)],
-  ['ss', without(/^-[a-zA-Z]*[KD]|^--(k|di)/)],
+  ['ss', without(/^-\w*[KD]|^--(k|di)/)],
   ['lsof', without(/^-\w*D/)],
-  ['less', each(/^-[NSRFXEeIi]+$|^[^-+]/)],
+  ['less', each(/^-[MNSRFXEeIi]+$|^\+[FG]$|^[^-+]/)],
   ['dmesg', each(/^-[THxkuLwW]+$|^--(human|ctime|follow|decode|nopager|(color|level|facility|time-format|since|until)=.*)$|^[^-]/)],
   ['crontab', line(/^(-u [\w-]+ )?-l$|^-l -u [\w-]+$/)],
   ['nginx', line(/^-[tT]$/)],
@@ -64,14 +65,24 @@ function afterSudoFlags(args: string[]): string[] {
   return args.slice(at)
 }
 
-const fedIn = (c: Cmd) => c.piped || c.heredoc !== undefined || c.own !== undefined || c.argv.some(a => /^<+$/.test(a))
-const everyWordSeen = (c: Cmd, args: string[]) => !c.filled && !fedIn(c) && !args.some(a => BRACES.test(a) || a.startsWith(':::'))
+const LOG_VALUED = /^(-[uSUtpg]|--(unit|since|until|identifier|priority|grep))$/
+function fillsValuesOnly(args: string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    if (LOG_VALUED.test(args[i]!)) i++
+    else if (/[$`]/.test(args[i]!) && !/^--(unit|since|until|identifier|priority|grep)=/.test(args[i]!)) return false
+  }
+  return true
+}
+
+const fedIn = (c: Cmd) => c.piped || c.heredoc !== undefined || c.argv.some(a => /^<+$/.test(a))
+const everyWordSeen = (c: Cmd, tool: string, args: string[]) => (!c.filled || (c.filled === 'one value' && tool === 'journalctl' && fillsValuesOnly(args))) && !fedIn(c) && !args.some(a => BRACES.test(a) || a.startsWith(':::'))
 
 export function isRootRead(c: Cmd): boolean {
   const { path, rest } = unwrap(c.argv), [inner = '', ...args] = afterSudoFlags(rest)
   if (!/^sudo$/.test(base(path)) || !TRUSTED_PATH.test(path) || !TRUSTED_PATH.test(inner)) return false
   const before = c.argv.slice(0, c.argv.indexOf(path)), byXargs = before.some(a => base(a) === 'xargs')
   if (byXargs && !before.every(a => XARGS_WORD.test(a))) return false
+  if (c.filled === 'masked') return false
   const tool = base(inner), seen = SEEN_WORDS.get(tool)
-  return seen ? !byXargs && everyWordSeen(c, args) && seen(args) : ANY_WORDS.get(tool)?.(args) ?? false
+  return seen ? !byXargs && everyWordSeen(c, tool, args) && seen(args) : ANY_WORDS.get(tool)?.(args) ?? false
 }

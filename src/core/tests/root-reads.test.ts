@@ -4,7 +4,7 @@ import { heldCommand } from '../held.ts'
 import { floorOf, heldStep, stepOf } from '../step.ts'
 
 const ROOT = 'a command as root'
-const onServer = (command: string) => `ssh prod '${command}'`
+const onServer = (command: string) => `ssh prod '${command.replaceAll("'", "'\\''")}'`
 const floor = (command: string) => floorOf(stepOf(command, () => undefined))
 
 const READS = [
@@ -14,9 +14,14 @@ const READS = [
   'sudo docker logs --tail 50 $(docker ps -q)', 'sudo docker compose -f /srv/app/compose.yml ps', 'sudo docker top web', 'sudo systemctl status odoo', 'sudo systemctl is-enabled odoo', 'sudo systemctl cat odoo', 'sudo systemctl --no-pager list-timers',
   'sudo find /srv -name "*.log"', 'sudo ss -ltnp', 'sudo dmesg -T', 'sudo crontab -l', 'sudo crontab -u odoo -l', 'sudo nginx -t', 'sudo ufw status verbose', 'sudo ls /srv | grep app', 'ls /srv | xargs sudo cat', 'ls /srv | xargs -n1 -I{} sudo cat {}',
   'for c in web db; do sudo docker logs --tail 5 $c; done', 'sudo journalctl -u odoo -g "timed out" --no-pager', 'sudo docker container ls', 'timeout 5 sudo lsof -i :80',
+  'sudo journalctl -u "$SVC" --since "$(date -d yesterday +%F)"', 'sudo journalctl --since="$SINCE" -n 50', 'sudo less +G /var/log/syslog', 'sudo docker compose -p web -f compose.yml logs', 'sudo find /srv -name x 2>/dev/null', '(sudo git -C /srv/app log -1)',
 ]
 
 const CHANGES = [
+  'sudo docker compose --profile ps down', 'sudo docker compose --env-file ps down', 'sudo docker compose -f oci://example.com/x ps', 'sudo docker compose -f example.com/x.git ps', "sudo docker compose -p '>' down ps ps", 'sudo docker image rm x', 'sudo docker volume prune',
+  "sudo find /srv -not -name '>' -delete", 'sudo find /srv -name \\> -delete', "sudo git log --grep '>' --output=/etc/x", 'sudo find /srv >(true) -delete', 'sudo git log <(true) --output=/etc/x', 'sudo find /srv {a{},-delete}', 'sudo git log &>/dev/null --output=/etc/x', 'sudo find /srv $((echo -delete); (true))', 'sudo git log "--\\\noutput=/etc/x"',
+  'sudo git log --help', 'sudo git log --ext-diff', 'sudo git log --textconv', 'sudo ss -4K dst 192.0.2.1', 'sudo ss --kill dst 192.0.2.1', 'sudo ss -D /etc/x', 'sudo ss --diag=/etc/x', 'sudo lsof -nDu/etc/x', 'xargs sudo git log', 'parallel sudo git log :::: /srv/args', 'sudo git log <<X\nq\nX',
+  'sudo journalctl "$X"', 'sudo journalctl -u -u "$X"', 'sudo journalctl -u "$@"', 'sudo journalctl -u "${X[@]}"', 'sudo journalctl -u $X', 'sudo journalctl -n "$X"', 'sudo find /srv "$X"', 'sudo ss -u "$X"',
   'sudo git -C /srv/app status', 'sudo git -C /srv/app diff', 'sudo git --git-dir=/tmp/x log', 'sudo git log $(echo --output=/etc/x)', 'sudo git log `echo --output=/etc/x`', 'sudo git log "`echo --output=/etc/x`"', "sudo git log $'--out\\x70ut=/etc/x'",
   'sudo find /srv $(echo -delete)', 'sudo docker $(echo rm) web', 'sudo docker $X web', 'sudo -u $X cat a', 'echo rm | xargs -I cat sudo cat /srv/x', 'echo restart | xargs sudo systemctl', 'sudo lsof -Du/etc/x', 'sudo docker compose config -o /etc/x', 'sudo docker compose -f $X ps', '/tmp/sudo ls', 'sudo git log --show-signature', 'sudo less +!reboot /srv/a', "parallel sudo git log ::: --output=/etc/x",
   'sudo git -C /srv/app pull', 'sudo git -C /srv/app checkout main', 'sudo git -C "/srv/x log" push', 'sudo git -C /srv/app log --output=/etc/cron.d/x', 'sudo git -C /srv/app log --outp=/etc/x', 'sudo git -C /srv/app log --out"put"=/etc/x',
@@ -31,7 +36,7 @@ const CHANGES = [
 
 test('a read as root runs with no ask for a teammate, here and on a server', () => {
   for (const c of READS) assert.equal(heldStep(c), undefined, c)
-  for (const c of READS) if (!c.includes("'")) assert.equal(floor(onServer(c)), undefined, onServer(c))
+  for (const c of READS) assert.equal(floor(onServer(c)), undefined, onServer(c))
 })
 
 test('anything else as root asks the owner, also behind a read or a disguised flag', () => {
@@ -40,7 +45,7 @@ test('anything else as root asks the owner, also behind a read or a disguised fl
 })
 
 test('words the local shell fills in before ssh, and keys fed to a pager, still ask', () => {
-  for (const c of ['ssh prod sudo git log $(echo --output=/etc/x)', 'ssh prod "sudo git log $X"', "echo '!reboot' | ssh -tt prod 'sudo less /srv/a'", "ssh -tt prod 'sudo git log' <<< '!reboot'"]) assert.equal(heldStep(c), ROOT, c)
+  for (const c of ['ssh prod sudo git log $(echo --output=/etc/x)', 'ssh prod "sudo git log $X"', "ssh prod sudo find /srv -not -name '>' -delete", "echo '!reboot' | ssh -tt prod 'sudo less /srv/a'", "ssh -tt prod 'sudo git log' <<< '!reboot'"]) assert.equal(heldStep(c), ROOT, c)
   assert.equal(heldStep('ssh prod "cd $DIR; sudo journalctl -u odoo -n 5"'), undefined)
   assert.equal(heldStep("ssh prod 'bash -s' <<'X'\nsudo journalctl -u odoo -n 5\nX"), undefined)
   assert.equal(heldStep("ssh prod 'bash -s' <<'X'\nsudo systemctl restart odoo\nX"), ROOT)

@@ -1,4 +1,4 @@
-import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, positional, readings, unwrap, type Cmd } from './shell-words.ts'
+import { DEPTH, INTERPRETERS, SHELLS, after, base, commands, mostFilled, positional, readings, unwrap, type Cmd } from './shell-words.ts'
 import { execCommand, fedFromOutside, inlineCode, isShellTool, readsCode, sqlValues, sshCommand } from './shell-stdin.ts'
 
 const PROTECTED = new Set(['main', 'master', 'production', 'prod', 'release', 'stable'])
@@ -177,7 +177,8 @@ function runnerStep(tool: string, rest: string[], c: Cmd, depth: number, rootRea
 type RootRead = (c: Cmd) => boolean
 const DEEP = 'a command nested too deep to read'
 function judge(c: Cmd, from: Cmd | undefined, depth: number, rootRead: RootRead): string | undefined {
-  const all = readings(from?.filled === 'lost' ? { ...c, filled: 'lost' } : c, from)
+  const unseen = from?.filled === 'lost' || from?.filled === 'masked' ? from.filled : undefined
+  const all = readings(unseen ? { ...c, filled: mostFilled(c.filled, unseen) } : c, from)
   if (!all) return DEEP
   for (const r of all) { const held = step(r, depth, rootRead); if (held) return held }
   return undefined
