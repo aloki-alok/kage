@@ -4,6 +4,7 @@ import { log } from './log.ts'
 import { linkToken } from './owner-key.ts'
 import { liveCronJobs } from '../core/cron.ts'
 import type { Runner } from '../core/runners.ts'
+import type { ToSession } from './protocol.ts'
 
 export function paneProcessStart(pane: string): number {
   try {
@@ -117,7 +118,7 @@ function closeOwnPanes(p: Panes): Set<string> {
 
 export function tmuxPanes(o: Options) {
   const p: Panes = { o, project: claudeProject(process.cwd()), board: `=${o.name}:threads` }
-  const runner: Runner = {
+  const runner: Runner<ToSession> = {
     outlivesHub: () => true,
     start: (key, id) => start(p, key, id),
     stop: key => stop(p, key),

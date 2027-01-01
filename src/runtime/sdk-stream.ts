@@ -144,6 +144,7 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
     const hit = s.turn.filter(x => x.uuid === t.started)
     o.onDropped?.(key, (hit.length ? hit : s.turn).map(x => x.task), ended.reason ?? '', ended.kind)
     t.started = undefined
+    if (!hit.length) turnBegan(s)
     if (hit.length) {
       s.turn = s.turn.filter(x => !hit.includes(x))
       if (s.turn.length) s.sender = lowestSender(s.turn.map(x => x.task))

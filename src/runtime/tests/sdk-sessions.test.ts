@@ -646,6 +646,34 @@ describe('Kage sessions on the Agent SDK', () => {
       t.s.runner.stop('C1:5.5')
     }
   })
+  test("a terminal keeps only the teammate's unread message, not the owner's task Claude already works on", async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ content: 'check the logs' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await tick()
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: and the disk' }), 1)
+    await tick()
+    assert.deepEqual(t.s.runner.unread!('C1:5.5')!.map(x => 'content' in x && x.content), ['Task from Sam: and the disk'])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a message a hook dropped is not kept for after the terminal', async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ content: 'check the logs' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    t.d.task('C1:5.5', t.task({ content: 'refused by a hook' }), 1)
+    await tick()
+    run.emit({ type: 'system', subtype: 'informational', prompt_submit_outcome: { kind: 'dropped_by_hook', reason: 'no', prompt_kept: false } })
+    await tick()
+    assert.deepEqual(t.s.runner.unread!('C1:5.5'), [])
+    t.s.runner.stop('C1:5.5')
+  })
   test('a message still unread when Claude died is kept once, not twice, when a terminal takes the chat after it came back', async () => {
     for (const handedBack of [true, false]) {
       const t = setup({ transcript: true, ...handedBack && { onRerun: (key: string, cut: Task[], unread: Task[]) => { for (const x of [...cut, ...unread]) t.d.task(key, x, 2) } } })
