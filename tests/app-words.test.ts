@@ -17,6 +17,7 @@ const APP_FILES = [
   ...tracked('app/*.ts', 'app/*.tsx', 'app/*.html', 'desktop/ui/*.html'),
   'src/runtime/app-bridge.ts', 'src/runtime/app-run.ts', 'src/runtime/github-page.ts', 'src/hub/connect-github.ts', 'src/hub/whatsapp-link.ts', 'src/hub/connector-key.ts', 'src/hub/connect-oauth.ts',
   'src/core/app-contract.ts', 'src/core/app-options.ts', 'src/core/app-settings.ts', 'src/core/app-report.ts',
+  'src/core/notify-plan.ts', 'src/core/phone-alerts.ts',
 ]
 
 const PHONE_SENTENCES = [
@@ -28,6 +29,7 @@ const ALLOWED: readonly { file: string; line: RegExp; why: string }[] = [
   { file: 'app/hub-client/words.ts', line: /^\s*\[\//, why: 'the terminal wording that appWords looks for, to replace it' },
   { file: 'app/hub-client/connectors.ts', line: /\.(exec|test)\(step\)|step === '|\.replace\(\//, why: 'the hub wording that the connector cards look for, to replace it' },
   { file: 'src/runtime/app-bridge.ts', line: /fromOwner\(req\)|console\.error/, why: 'answers only the kage command itself or goes to its log, which a browser never sees' },
+  { file: 'src/core/phone-alerts.ts', line: /^const WITH_STEPS = |^  const bare = command\./, why: 'reads the command a session wants to run, to name its program in the alert' },
   { file: 'src/runtime/phone-route.ts', line: /console\.error/, why: 'goes to the log, which no screen shows' },
 ]
 

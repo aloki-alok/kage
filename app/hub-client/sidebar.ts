@@ -1,6 +1,4 @@
-import { plain, plainSlack, titled } from './titles.ts';
-import { clip, emojify } from '../text/emoji.ts';
-import { MAIN_CHAT, readBrief, type AppCard, type AskBrief } from '../../src/core/app-contract.ts';
+import { plain, plainSlack, titled, clip, emojify, MAIN_CHAT, readBrief, type AppCard, type AskBrief } from '../../src/core/app-contract.ts';
 import { ageLabel } from './age-label.ts';
 import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
@@ -10,7 +8,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string; reported?: number;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[]; brief?: AskBrief };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; alertQuestion?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[]; brief?: AskBrief };
 export type ChatGroup = { title: string; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; handled: HandledRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const nothingListed = (s: Sidebar) => ![s.needs, s.chats, s.jobs, s.kagelets].some(rows => rows.length);
@@ -88,12 +86,12 @@ export function jobName(prompt: string): string {
 
 function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.thread), what = text(r.what), at = Date.parse(text(r.when) ?? ''), place = plain(r.place);
+    const key = text(r.thread), what = text(r.what), alertQuestion = text(r.alertQuestion), at = Date.parse(text(r.when) ?? ''), place = plain(r.place);
     if (!key || !what || Number.isNaN(at)) return [];
     const title = plainSlack(what).replace(/ \(job [0-9a-f]{8}\)$/, ''), draft = emojify(text(r.draft) ?? ''), like = emojify(text(r.like) ?? ''), link = text(r.link);
     const offered = Array.isArray(r.options) ? strings(r.options).filter(Boolean).map(emojify) : [];
     const options = offered.length >= 2 && offered.length <= 4 ? offered : undefined, brief = readBrief(r.brief);
-    return [{ at, row: { kind: 'needs' as const, key, title, ...(title !== what && { what }), ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options }, ...brief && { brief } } }];
+    return [{ at, row: { kind: 'needs' as const, key, title, ...(title !== what && { what }), ...alertQuestion && { alertQuestion }, ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options }, ...brief && { brief } } }];
   }).sort((a, b) => b.at - a.at).map(n => n.row).filter((row, i, all) => all.findIndex(r => rowId(r) === rowId(row)) === i);
 }
 

@@ -28,6 +28,7 @@ test('a number that ran out, was tried too often, or belongs to another account 
 })
 
 test('once allowed it asks about notifications once, then says all set', () => {
+  assert.match(see({ pairing: { kind: 'allowed' } }).lead, /Message previews/)
   assert.equal(see({ pairing: { kind: 'allowed' } }).main?.do, 'allow-alerts')
   assert.equal(see({ pairing: { kind: 'allowed' } }).other?.do, 'skip-alerts')
   for (const alerts of ['on', 'skipped', 'unsupported', 'denied'] as const) assert.equal(see({ pairing: { kind: 'allowed' }, alerts }).id, 'all-set')

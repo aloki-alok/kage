@@ -151,9 +151,9 @@ export function noteList(o: Masking & { list: () => OwnerNote[]; keys: () => str
   }
 }
 
-export const masker = (o: Masking, keys: string[]) => {
+export const masker = (o: Masking, keys: string[], hide = maskSecrets) => {
   const known = knownTo(o, keys)
-  return (s: string) => maskSecrets(s, known)
+  return (s: string) => hide(s, known)
 }
 
 export function oncePerRun(build: () => (s: string) => string): (s: string) => string {

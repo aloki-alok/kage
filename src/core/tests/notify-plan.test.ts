@@ -6,14 +6,14 @@ const open = [{ id: 'open', label: 'Open' }];
 
 test('a question Kage waits on rings, offers a button, groups by its chat, and hides its text unless previews are on', () => {
   const event = { kind: 'ask' as const, key: 'C0TEST1:1.1', question: 'Which region should the replica go to?' };
-  assert.deepEqual(noticePlan(event), { title: 'Kage has a question', body: 'Your answer is needed to continue.', sound: true, buttons: [{ id: 'open', label: 'Answer' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
-  assert.equal(noticePlan(event, true).title, 'Kage has a question: Which region should the replica go to?');
+  assert.deepEqual(noticePlan(event, false), { title: 'Kage has a question', body: 'Your answer is needed to continue.', sound: true, buttons: [{ id: 'open', label: 'Answer' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
+  assert.equal(noticePlan(event).title, 'Kage has a question: Which region should the replica go to?');
 });
 
 test('a permission Kage waits on asks for a yes and names the request only with previews on', () => {
   const event = { kind: 'card' as const, key: 'C0TEST1:1.1', request: 'Restart the dialer' };
-  assert.deepEqual(noticePlan(event), { title: 'Kage needs your yes', body: 'Review the request in Kage.', sound: true, buttons: [{ id: 'open', label: 'Review' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
-  assert.equal(noticePlan(event, true).title, 'Kage needs your yes: restart the dialer');
+  assert.deepEqual(noticePlan(event, false), { title: 'Kage needs your yes', body: 'Review the request in Kage.', sound: true, buttons: [{ id: 'open', label: 'Review' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
+  assert.equal(noticePlan(event).title, 'Kage needs your yes: restart the dialer');
 });
 
 test('a failed turn rings and offers a button, in the main chat and in a private chat', () => {
@@ -25,16 +25,16 @@ test('a failed turn rings and offers a button, in the main chat and in a private
 });
 
 test('a finished task is silent with no buttons, and never says Kage replied', () => {
-  const quiet = noticePlan({ kind: 'reply', key: 'mac:m1', main: false, title: 'Draft the update', preview: 'Draft ready' });
+  const quiet = noticePlan({ kind: 'reply', key: 'mac:m1', main: false, title: 'Draft the update', preview: 'Draft ready' }, false);
   assert.deepEqual(quiet, { title: 'Kage finished a task', body: 'Open the chat to read it.', sound: false, buttons: [], threadId: 'mac:m1', open: 'mac:m1' });
   assert.deepEqual(noticePlan({ kind: 'reply', key: 'mac:m1', main: false, title: 'Draft the update', preview: 'Draft **ready**' }, true), { ...quiet, title: 'Kage finished: Draft the update', body: 'Draft ready' });
   assert.equal(noticePlan({ kind: 'reply', key: 'dm', main: true, title: 'Kage', preview: 'Two calls need review' }).title, 'Kage finished your request');
 });
 
 test('an incident rings, while a notice or a result stays silent, and each names what happened', () => {
-  const lost = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'incident', at: 1, text: 'Private detail', reason: 'slackDown' } });
+  const lost = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'incident', at: 1, text: 'Private detail', reason: 'slackDown' } }, false);
   assert.deepEqual(lost, { title: 'Slack disconnected', body: 'Check the connection in Kage.', sound: true, buttons: open, threadId: 'dm', open: 'dm' });
-  const held = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'notice', at: 1, text: 'Private detail', reason: 'emailHeld' } });
+  const held = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'notice', at: 1, text: 'Private detail', reason: 'emailHeld' } }, false);
   assert.deepEqual(held, { title: 'An email was held for your review', body: 'Open Kage to see it.', sound: false, buttons: [], threadId: 'dm', open: 'dm' });
   assert.equal(noticePlan({ kind: 'note', key: 'dm', note: { kind: 'result', at: 1, text: 'Weekly report is ready' } }, true).body, 'Weekly report is ready');
   assert.equal(noticePlan({ kind: 'note', key: 'dm', note: { kind: 'notice', at: 1, text: 'x' } }).title, 'Kage posted a notice');
@@ -54,4 +54,25 @@ test('no plan ever says Kage replied', () => {
 
 test('a notification shows emoji and keeps the characters inside a name', () => {
   assert.equal(noticePlan({ kind: 'ask', key: 'mac:m1', question: ':beetle: *Is* snake_case_name `a*b` right?' }, true).title, 'Kage has a question: 🪲 Is snake_case_name a*b right?');
+});
+
+test('previews mask tokens and stop before a partial word', () => {
+  const key = 'mac:fern';
+  const ask = noticePlan({ kind: 'ask', key, question: 'Use\nBearer abcdef1234567890 here?' }, true);
+  assert.equal(ask.title, 'Kage has a question: Use Bearer [token] here?');
+  const start = 'Review ' + 'garden '.repeat(15).trim();
+  assert.equal(noticePlan({ kind: 'ask', key, question: start + ' tomorrow?' }, true).title, 'Kage has a question: ' + start);
+  const emoji = '👩🏽‍🌾'.repeat(1000);
+  const reply = noticePlan({ kind: 'reply', key, main: false, title: emoji, preview: emoji }, true);
+  assert.match(reply.body, /^(👩🏽‍🌾)+$/u);
+  assert.ok(reply.body.length <= 120);
+});
+
+test('a long unbroken word keeps most of the alert and never splits an emoji', () => {
+  const body = (preview: string) => noticePlan({ kind: 'reply', key: 'dm', main: true, title: 'Kage', preview }).body;
+  for (const text of ['OK ' + '花'.repeat(150), 'Opened https://fern.test/' + 'a'.repeat(150), '確認 ' + '完了'.repeat(80)]) {
+    assert.equal(body(text), text.slice(0, 120));
+  }
+  assert.equal(body('OK ' + '👩🏽‍🌾'.repeat(40)), 'OK ' + '👩🏽‍🌾'.repeat(16));
+  assert.equal(body('a'.repeat(80) + ' ' + 'b'.repeat(50)), 'a'.repeat(80));
 });

@@ -68,3 +68,9 @@ test('the first look at many long chats is spread over a few looks, so it never 
   now += 1_000
   assert.equal(look(), 12)
 })
+
+test('a row preview keeps the start of a long URL or text without spaces', () => {
+  for (const line of ['OK ' + '花'.repeat(120), 'Opened https://fern.test/' + 'a'.repeat(120), '確認 ' + '完了'.repeat(60)]) {
+    assert.equal(previewCut(line), line.slice(0, 90))
+  }
+})

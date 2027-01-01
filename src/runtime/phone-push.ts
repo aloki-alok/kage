@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { phonePlan } from '../core/notify-plan.ts'
 import { phoneAlerts, stillAsks, type Look, type PhoneAlert, type Watched } from '../core/phone-alerts.ts'
 import { parsedJson } from './app-reply.ts'
 import { replaceOwnerFile } from './phone-store.ts'
-import { encrypted, newPushKeys, pushRequest, type PushAddress } from './web-push.ts'
+import { encrypted, MAX_PUSH_TEXT_BYTES, newPushKeys, pushRequest, type PushAddress } from './web-push.ts'
 
 const SERVICES = ['fcm.googleapis.com', '.google.com', '.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com']
 const GIVE_UP_MS = 10 * 60_000
@@ -20,16 +21,17 @@ function wakesPhones(endpoint: string): boolean {
 }
 
 const sized = (bytes: number) => z.string().refine(text => /^[\w-]+=*$/.test(text) && Buffer.from(text, 'base64url').length === bytes)
-const address = z.strictObject({ endpoint: z.string().max(2000).refine(wakesPhones), p256dh: sized(65), auth: sized(16) })
-const joining = z.looseObject({ endpoint: address.shape.endpoint, keys: z.looseObject({ p256dh: address.shape.p256dh, auth: address.shape.auth }) })
+const address = z.strictObject({ previews: z.boolean().optional().transform(on => on === false ? false : undefined), endpoint: z.string().max(2000).refine(wakesPhones), p256dh: sized(65), auth: sized(16) })
+const joining = z.looseObject({ previews: address.shape.previews, endpoint: address.shape.endpoint, keys: z.looseObject({ p256dh: address.shape.p256dh, auth: address.shape.auth }) })
 const stored = z.strictObject({ version: z.literal(1), keys: z.strictObject({ publicKey: z.string(), privateKey: z.string() }), phones: z.record(z.string(), address.extend({ endpoint: z.string() })) })
 type Stored = z.infer<typeof stored>
 
-const thread = z.looseObject({ key: z.string(), state: z.string(), connector: z.string().optional(), replyAt: z.number().optional(), failed: z.boolean().optional(), muted: z.boolean().optional() })
+const detail = z.string().optional()
+const thread = z.object({ title: detail, topic: detail, place: detail, preview: detail, key: z.string(), state: z.string(), connector: z.string().optional(), replyAt: z.number().optional(), failed: z.boolean().optional(), muted: z.boolean().optional() })
 const answers = {
   threads: z.looseObject({ rows: z.array(thread) }),
-  waiting: z.looseObject({ rows: z.array(z.looseObject({ when: z.string(), thread: z.string() })) }),
-  cards: z.looseObject({ rows: z.array(z.looseObject({ id: z.string(), key: z.string() })) }),
+  waiting: z.looseObject({ rows: z.array(z.object({ what: detail, alertQuestion: detail, when: z.string(), thread: z.string() })) }),
+  cards: z.looseObject({ rows: z.array(z.object({ title: detail, tool: detail, preview: detail, id: z.string(), key: z.string() })) }),
   settings: z.looseObject({ notifications: z.boolean() }),
 }
 type Question = keyof typeof answers
@@ -69,7 +71,7 @@ function shelf(dir: string) {
   }
   return {
     ready, now,
-    put(phone: string, to: PushAddress) { const all = ready(); save({ ...all, phones: { ...all.phones, [phone]: to } }) },
+    put(phone: string, to: z.infer<typeof address>) { const all = ready(); save({ ...all, phones: { ...all.phones, [phone]: to } }) },
     drop(phone: string) { const all = ready(), { [phone]: _, ...phones } = all.phones; save({ ...all, phones }) },
   }
 }
@@ -89,8 +91,11 @@ function carrier(o: Push, kept: ReturnType<typeof shelf>) {
     const { keys, phones } = kept.ready(), to = phones[phone]
     if (!to || !o.listed(phone)) return true
     if (!wakesPhones(to.endpoint)) { kept.drop(phone); return true }
-    const text = JSON.stringify({ title: alert.title, body: alert.body, open: alert.open, silent: !alert.loud })
-    const status = await post(to.endpoint, pushRequest(keys, to, { text, topic: alert.open, loud: alert.loud }, o.now()))
+    const { title, body, sound } = phonePlan(alert, to.previews)
+    const payload = { title, body, silent: !sound }
+    const linked = JSON.stringify({ ...payload, open: alert.open })
+    const text = Buffer.byteLength(linked) <= MAX_PUSH_TEXT_BYTES ? linked : JSON.stringify(payload)
+    const status = await post(to.endpoint, pushRequest(keys, to, { text, topic: alert.open, loud: sound }, o.now()))
     if (GONE.has(status)) kept.drop(phone)
     else if (status >= 300) console.error('kage phone alerts: the service answered', status)
     return status < 500 && !BUSY.has(status)
@@ -135,7 +140,7 @@ export function phonePush(o: Push) {
     join(phone: string, given: unknown): boolean {
       const read = joining.safeParse(given)
       if (!read.success || !realKey(read.data.keys)) return false
-      kept.put(phone, { endpoint: read.data.endpoint, p256dh: read.data.keys.p256dh, auth: read.data.keys.auth })
+      kept.put(phone, { previews: read.data.previews, endpoint: read.data.endpoint, p256dh: read.data.keys.p256dh, auth: read.data.keys.auth })
       return true
     },
     leave(phone: string) {

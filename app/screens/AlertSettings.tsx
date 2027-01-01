@@ -1,10 +1,10 @@
+import { useSyncExternalStore } from 'react';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
 import { usePhone } from '../design/phone.ts';
 import { Segmented } from '../design/Segmented.tsx';
 import { Switch } from '../design/Switch.tsx';
-import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
-import { usePref } from '../host/use-prefs.ts';
+import { previewsOn, setPreviews, watchPrefs } from '../host/prefs.ts';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
@@ -29,10 +29,10 @@ function PhonePermissionRow({ who, phone, on }: { who: string; phone: boolean; o
 }
 
 function PreviewsRow() {
-  const previews = usePref(ALERT_PREVIEWS) === 'on';
+  const previews = useSyncExternalStore(watchPrefs, previewsOn);
   return (
-    <FormRow label="Message previews" info="Shows the message text in the notification, also on your lock screen.">
-      <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
+    <FormRow label="Message previews" info="Show text in alerts on this device, even on the lock screen or when the phone app is closed.">
+      <Switch label="Message previews" checked={previews} onChange={setPreviews} />
     </FormRow>
   );
 }

@@ -1,8 +1,29 @@
 import { MAIN_CHAT } from './conversations.ts'
 
-type Thread = { key: string; connector?: string | undefined; state: string; replyAt?: number | undefined; failed?: boolean | undefined; muted?: boolean | undefined }
-export type Look = { threads: Thread[]; waiting: { when: string; thread: string }[]; cards: { id: string; key: string }[] }
-export type PhoneAlert = { title: string; body: string; open: string; loud: boolean; ask?: string }
+type Thread = { title?: string; topic?: string; place?: string; preview?: string; key: string; connector?: string | undefined; state: string; replyAt?: number | undefined; failed?: boolean | undefined; muted?: boolean | undefined }
+type Card = { id: string; key: string; title?: string; tool?: string; preview?: string }
+export type Look = { threads: Thread[]; waiting: { when: string; thread: string; what?: string; alertQuestion?: string }[]; cards: Card[] }
+
+const WITH_STEPS = new Set(['git', 'gh', 'docker', 'kubectl', 'systemctl', 'npm', 'pnpm', 'yarn', 'bun', 'cargo', 'brew', 'terraform', 'kage'])
+
+function programOf(command: string) {
+  const bare = command.trim().replace(/^(?:\w+=[^\s'"\\$`(]*\s+)+/, '').replace(/^sudo\s+/, '')
+  const [path = '', step = ''] = bare.split(/\s+/), program = path.split('/').at(-1)!
+  if (!/^[\w./-]+$/.test(path) || path.startsWith('-') || !program) return 'a command'
+  return WITH_STEPS.has(program) && /^[a-z][a-z-]*$/.test(step) ? `${program} ${step}` : program
+}
+
+export function cardRequest({ tool, title: raw = '', preview = '' }: Card) {
+  const title = raw.trim()
+  if (tool === 'Bash' && preview.trim().startsWith(title)) return `Run ${programOf(preview)}`
+  return title || (tool ? `Use ${tool}` : '')
+}
+
+export type PhoneAlert = { open: string; ask?: string } & (
+  | { kind: 'ask'; question: string }
+  | { kind: 'card'; request: string }
+  | { kind: 'failed' | 'reply'; thread: Thread }
+)
 type Ask = { since: number; seen: number; told: boolean }
 type Work = { since: number; replyAt: number }
 export type Watched = { at: number; asks: Map<string, Ask>; work: Map<string, Work>; failures: Map<string, number> }
@@ -27,18 +48,18 @@ const inTheApp = (t: Thread) => t.key === MAIN_CHAT || t.connector === 'mac' || 
 
 function openAsks({ waiting, cards }: Look) {
   return [
-    ...waiting.map(w => ({ id: `ask ${w.thread} ${w.when}`, open: chatOf(w.thread), says: ALERT_SAYS.ask })),
-    ...cards.map(c => ({ id: `card ${c.id}`, open: chatOf(c.key), says: ALERT_SAYS.card })),
+    ...waiting.map(w => ({ id: `ask ${w.thread} ${w.when}`, open: chatOf(w.thread), kind: 'ask' as const, question: w.alertQuestion ?? w.what ?? '' })),
+    ...cards.map(c => ({ id: `card ${c.id}`, open: chatOf(c.key), kind: 'card' as const, request: cardRequest(c) })),
   ]
 }
 
 function ended(work: Work | undefined, thread: Thread, now: number): PhoneAlert | undefined {
   const open = chatOf(thread.key)
   if (!work || ON_ITS_WAY.has(thread.state)) return undefined
-  if (thread.failed) return { ...ALERT_SAYS.failed, open }
+  if (thread.failed) return { kind: 'failed', thread, open }
   if (thread.state === 'closed') return undefined
   const said = (thread.replyAt ?? 0) > work.replyAt, long = now - work.since >= LONG_WORK_MS
-  return said && long && inTheApp(thread) ? { ...ALERT_SAYS.finished, open } : undefined
+  return said && long && inTheApp(thread) ? { kind: 'reply', thread, open } : undefined
 }
 
 function stillOn(work: Work | undefined, thread: Thread, now: number): Work | undefined {
@@ -54,7 +75,7 @@ export function phoneAlerts(before: Watched | undefined, look: Look, now: number
   const asks = new Map(before ? [...before.asks].filter(([, ask]) => before.at - ask.seen < OLD_NEWS_MS) : []), send: PhoneAlert[] = []
   const working = before && now - before.at < OLD_NEWS_MS ? before.work : new Map<string, Work>(), work: Watched['work'] = new Map(), failures: Watched['failures'] = new Map()
   const open = openAsks(look), waitsForYou = new Set(open.map(ask => ask.open))
-  for (const { id, open: chat, says } of open) {
+  for (const { id, open: chat, ...says } of open) {
     const known = asks.get(id) ?? { since: now, told: !before }
     const due = !known.told && now - known.since >= ANSWERED_AT_THE_COMPUTER_MS
     if (due && heard(chat)) send.push({ ...says, open: chat, ask: id })

@@ -1,7 +1,12 @@
-import type { Note } from './chat.ts';
-import { plainSlack } from './titles.ts';
-import { clip } from '../text/emoji.ts';
-import { ALERT_SAYS } from '../../src/core/app-contract.ts';
+import { maskSecrets } from './chat.ts';
+import { plain, plainSlack, titled } from './titles.ts';
+import { ALERT_SAYS, type PhoneAlert } from './phone-alerts.ts';
+import { MAIN_CHAT } from './conversations.ts';
+import { clipWords, oneLine } from './text.ts';
+
+export const NOTE_KINDS = ['incident', 'setup', 'update', 'result', 'notice'] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+export type Note = { at: number; text: string; kind: NoteKind; reason?: string };
 
 export type NoticeEvent =
   | { kind: 'ask'; key: string; question: string }
@@ -46,11 +51,18 @@ const KIND_SAYS: Record<Note['kind'], string | undefined> = {
   notice: 'Kage posted a notice.',
 };
 
-export const snippet = (value: string) => clip(plainSlack(value.replace(/\s+/g, ' ')), 120);
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+function snippet(value: string, request = false) {
+  const line = oneLine(maskSecrets(value, []));
+  return clipWords(maskSecrets(plainSlack(request ? lowerFirst(line) : line), []), 120);
+}
+
 export const noteSays = (note: Note) => reasons.get(note.reason ?? '') ?? KIND_SAYS[note.kind];
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const named = (lead: string, detail: string, previews: boolean, plain = lead) => (previews && snippet(detail) ? `${lead}: ${snippet(detail)}` : plain);
+function named(lead: string, text: string | false, plain = lead) {
+  return text ? `${lead}: ${text}` : plain;
+}
 const loud = (label: string) => ({ sound: true, buttons: [{ id: 'open' as const, label }] });
 const quiet = { sound: false, buttons: [] };
 
@@ -62,16 +74,24 @@ function notePlan(note: Note, previews: boolean) {
 
 function said(event: NoticeEvent, previews: boolean): Omit<NoticePlan, 'threadId' | 'open'> {
   switch (event.kind) {
-    case 'ask': return { title: named(ALERT_SAYS.ask.title, event.question, previews), body: ALERT_SAYS.ask.body, ...loud('Answer') };
-    case 'card': return { title: named(ALERT_SAYS.card.title, lowerFirst(event.request), previews), body: ALERT_SAYS.card.body, ...loud('Review') };
-    case 'failed': return { title: event.main ? ALERT_SAYS.failed.title : named('Kage stopped', event.title, previews, ALERT_SAYS.failed.title), body: event.main ? 'Check the failed step in the main chat.' : ALERT_SAYS.failed.body, ...loud('Open') };
-    case 'reply': return { title: event.main ? 'Kage finished your request' : named('Kage finished', event.title, previews, ALERT_SAYS.finished.title), body: (previews && snippet(event.preview)) || ALERT_SAYS.finished.body, ...quiet };
+    case 'ask': return { title: named(ALERT_SAYS.ask.title, previews && snippet(event.question.replace(/ \(job [0-9a-f]{8}\)$/, ''))), body: ALERT_SAYS.ask.body, ...loud('Answer') };
+    case 'card': return { title: named(ALERT_SAYS.card.title, previews && snippet(event.request, true)), body: ALERT_SAYS.card.body, ...loud('Review') };
+    case 'failed': return { title: event.main ? ALERT_SAYS.failed.title : named('Kage stopped', previews && snippet(event.title), ALERT_SAYS.failed.title), body: event.main ? 'Check the failed step in the main chat.' : ALERT_SAYS.failed.body, ...loud('Open') };
+    case 'reply': return { title: event.main ? 'Kage finished your request' : named('Kage finished', previews && snippet(event.title), ALERT_SAYS.finished.title), body: (previews && snippet(event.preview)) || ALERT_SAYS.finished.body, ...quiet };
     case 'note': return notePlan(event.note, previews);
     case 'runner': return { title: 'Kage cannot run Claude Code', body: 'Open Kage for instructions.', ...loud('Open') };
   }
 }
 
-export function noticePlan(event: NoticeEvent, previews = false): NoticePlan {
+export function phonePlan(alert: PhoneAlert, previews?: boolean) {
+  const key = alert.open;
+  if (alert.kind === 'ask' || alert.kind === 'card') return noticePlan({ ...alert, key }, previews);
+  const row = alert.thread;
+  const { title } = titled(row.title, row.topic, row.place ?? '');
+  return noticePlan({ kind: alert.kind, key, main: key === MAIN_CHAT, title, preview: plain(row.preview) ?? '' }, previews);
+}
+
+export function noticePlan(event: NoticeEvent, previews = true): NoticePlan {
   const plan = said(event, previews);
   return 'key' in event ? { ...plan, threadId: event.key, open: event.key } : { ...plan, threadId: APP_THREAD };
 }

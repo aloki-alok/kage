@@ -12,7 +12,11 @@ export type { TalkAct, TalkEvent, TalkStep }
 export { readBrief, type AskBrief } from './ask-brief.ts'
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
-export { ALERT_SAYS } from './phone-alerts.ts'
+export { cardRequest } from './phone-alerts.ts'
+export { clip, emojify, KEPT } from './emoji.ts'
+export { newTitle, ownWords, plain, plainSlack, titled, titleOf } from './titles.ts'
+export { NOTE_KINDS, noteSays, noticePlan, phonePlan } from './notify-plan.ts'
+export type { Note, NoteKind, NoticeButton, NoticeEvent, NoticePlan } from './notify-plan.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 export const MAX_ATTACHMENTS = 20

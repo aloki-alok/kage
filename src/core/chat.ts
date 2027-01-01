@@ -27,13 +27,17 @@ function secretSpans(text: string, known: readonly string[]): [number, number][]
   return spans.sort((a, b) => a[0] - b[0])
 }
 
-export function maskSecrets(text: string, known: readonly string[]): string {
+export function maskKnownSecrets(text: string, known: readonly string[]): string {
   let out = '', at = 0
   for (const [from, to] of secretSpans(text, known)) {
     if (from >= at) out += `${text.slice(at, from)}[secret]`
     at = Math.max(at, to)
   }
-  return TOKEN_SHAPES.reduce((t, [re, to]) => t.replace(re, to), out + text.slice(at))
+  return out + text.slice(at)
+}
+
+export function maskSecrets(text: string, known: readonly string[]): string {
+  return TOKEN_SHAPES.reduce((t, [re, to]) => t.replace(re, to), maskKnownSecrets(text, known))
 }
 
 const cut = (s: string) => s.length > KEEP ? `${s.slice(0, KEEP)}\n(${s.length - KEEP} more characters)` : s

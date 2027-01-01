@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setPreviews, writePref } from '../prefs.ts';
 import { joinAlerts, stayJoined } from '../phone-alerts.ts';
 
 type Kept = { options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => object };
@@ -29,7 +30,7 @@ function phone(over: { permission?: string; kept?: string; refuse?: boolean; noP
 test('a phone that allows notifications gives Kage its address, and keeps the one it has', async () => {
   const fresh = phone();
   assert.equal(await joinAlerts(fresh.door), true);
-  assert.deepEqual([fresh.did, fresh.sent], [['ask new'], [{ endpoint: 'https://push.example/new' }]]);
+  assert.deepEqual([fresh.did, fresh.sent], [['ask new'], [{ endpoint: 'https://push.example/new', previews: true }]]);
   const kept = phone({ kept: 'new' });
   assert.equal(await joinAlerts(kept.door), true);
   assert.deepEqual([kept.did, kept.sent.length], [[], 1]);
@@ -81,4 +82,25 @@ test('two parts of the page that sign up at once share one sign-up, and a later 
   assert.deepEqual([did, sent.length], [['ask new'], 1]);
   assert.equal(await joinAlerts(door), true);
   assert.equal(sent.length, 2);
+});
+
+test('only a change to previews sends the choice again, even during signup', async () => {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key), setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key),
+  } });
+  Object.assign(globalThis, { document: new EventTarget() });
+  const { door, sent } = phone({ kept: 'new' });
+  const leave = stayJoined({ ...door, join: async address => {
+    const joined = await door.join(address);
+    if (sent.length === 1) setPreviews(false);
+    return joined;
+  } });
+  await new Promise(done => setImmediate(done));
+  writePref('other', 'off');
+  await new Promise(done => setImmediate(done));
+  setPreviews(true);
+  await new Promise(done => setImmediate(done));
+  leave();
+  assert.deepEqual(sent.map(item => 'previews' in item && item.previews), [true, false, true]);
 });

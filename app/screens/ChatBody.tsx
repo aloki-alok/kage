@@ -6,7 +6,7 @@ import { StepsLine } from '../design/Steps.tsx';
 import { ChatProblem, KageTurn, TurnSkeleton } from '../design/Thread.tsx';
 import { Button } from '../design/Button.tsx';
 import { askerName } from '../hub-client/details.ts';
-import type { SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
+import { clip, emojify, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { heardIn, repliedSince, sayAgain } from '../hub-client/announce.ts';
 import { firstUnseen } from '../hub-client/unseen.ts';
@@ -18,7 +18,6 @@ import type { Mark } from './useJump.ts';
 import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
-import { clip, emojify } from '../text/emoji.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
 import { startAgain } from '../design/still-press.ts';
 

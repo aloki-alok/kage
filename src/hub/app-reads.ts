@@ -1,4 +1,5 @@
 import { threadRows } from '../core/board.ts'
+import { maskKnownSecrets } from '../core/chat.ts'
 import type { Config } from '../core/config.ts'
 import { handledRows } from '../core/handled.ts'
 import { lately, waitingRows } from '../core/ledgers.ts'
@@ -111,7 +112,13 @@ function threadList({ HUB, OWNER_KEY, secrets, sessionKeys, d, store, threadMeta
 
 export function rowHands(parts: ReadParts) {
   const { ledgers, placeOf, hands } = parts
-  const waitingSoon = lately(5_000, text => waitingRows(text, placeOf)),
+  const waitingSoon = lately(5_000, text => {
+    const mask = masker({ ownerKey: parts.OWNER_KEY, secrets: parts.secrets }, parts.sessionKeys(), maskKnownSecrets)
+    return waitingRows(text, placeOf).map(row => {
+      const alertQuestion = mask(row.what)
+      return alertQuestion === row.what ? row : { ...row, alertQuestion }
+    })
+  }),
     handledSoon = lately(5_000, text => handledRows(text, placeOf, Date.now()))
   return {
     threads: () => threadList(parts),

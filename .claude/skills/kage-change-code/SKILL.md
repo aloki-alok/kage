@@ -84,7 +84,8 @@ Shared homes (update this table when you add one):
 | Who may start a task, a task line | `src/core/gate.ts` |
 | A log line, and an address, number or chat id in it | `src/runtime/log.ts` (`log`, `logRef`, `logKey`) |
 | An isolated one-shot Claude answer (a guard, a stand-in) | `src/runtime/claude-once.ts` (`claudeOnce`, `emptyRoom`) |
-| One line of text, or someone else's text quoted safely | `src/core/text.ts` (`oneLine`, `quotedLine`) |
+| One line of text, or someone else's text quoted safely | `src/core/text.ts` (`oneLine`, `quotedLine`, `clipWords`) |
+| Alert text on Mac and phone | `src/core/notify-plan.ts` (`noticePlan`) |
 | The shape a connector builds | `src/core/task.ts` (`Task`) |
 | What may go out | `src/core/outbound.ts` |
 

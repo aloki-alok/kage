@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
-import { newTitle } from '../hub-client/titles.ts';
+import { newTitle } from '../../src/core/app-contract.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { writePref } from '../host/prefs.ts';
 import { throughDoor } from '../hub-client/door.ts';
