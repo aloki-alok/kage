@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { phonePlan } from '../notify-plan.ts'
-import { phoneAlerts, type Look } from '../phone-alerts.ts'
+import { cardRequest, phoneAlerts, type Look } from '../phone-alerts.ts'
 
 const NOTHING: Look = { threads: [], waiting: [], cards: [] }
 const chat = (state: string, over: object = {}) => ({ key: 'mac:1', connector: 'mac', state, ...over })
@@ -167,12 +167,27 @@ test('one failed step is told once, also after the chat woke up and wrote nothin
 
 test('the phone names the question, command and chat, and shows the start of the reply', () => {
   const key = 'mac:fern', after = watch()
-  const asks = { waiting: [{ thread: key, when: 'noon', what: 'Plant now?' }], cards: [{ id: 'leaf', key, tool: 'Bash', title: 'RUN *Build', preview: 'RUN *Build' }] }
+  const asks = { waiting: [{ thread: key, when: 'noon', what: 'Plant now?' }], cards: [{ id: 'leaf', key, tool: 'Bash', title: 'git push origin mint', preview: 'git push origin mint' }] }
   after(1, asks)
-  assert.deepEqual(after(20, asks), ['Kage has a question: Plant now? -> mac:fern', 'Kage needs your yes: RUN *Build -> mac:fern'])
+  assert.deepEqual(after(20, asks), ['Kage has a question: Plant now? -> mac:fern', 'Kage needs your yes: run git push -> mac:fern'])
   const started = phoneAlerts(undefined, { ...NOTHING, threads: [chat('working')] }, 0).next
   const ended = (over: object) => phonePlan(phoneAlerts(started, { ...NOTHING, threads: [chat('quiet', { topic: 'Grow herbs', replyAt: 5, ...over })] }, 31000).send[0]!)
   assert.equal(ended({ failed: true }).title, 'Kage stopped: Grow herbs')
   const done = ended({ title: 'Mint', preview: 'Planted\n**mint**' })
   assert.deepEqual([done.title, done.body], ['Kage finished: Mint', 'Planted mint'])
+})
+
+test('a card alert says what a command does or which program it runs, never what was typed after it', () => {
+  const says = (preview: string, title = preview) => cardRequest({ id: 'leaf', key: 'mac:fern', tool: 'Bash', title, preview })
+  for (const [command, safe] of [
+    ['git push --force origin main', 'Run git push'], ['docker login -p fernpass', 'Run docker login'], ['/usr/bin/curl -su a:fernpass https://fern.test', 'Run curl'],
+    ['PGPASSWORD=fernpass psql garden', 'Run psql'], ['sudo -u fern systemctl restart garden', 'Run a command'], ['sudo systemctl restart garden', 'Run systemctl restart'],
+    ['TOKEN="fern pass" run job', 'Run a command'], ['redis-cli -a fernpass', 'Run redis-cli'], ['echo fernpass | docker login', 'Run echo'], ['git fernpass!', 'Run git'],
+    ['"fern pass"', 'Run a command'], ['', 'Run a command'],
+  ] as const) {
+    assert.equal(says(command), safe, command)
+    assert.equal(says(command, '  '), safe, command)
+  }
+  assert.equal(says('curl -d \'{"password":"fernpass"}\' https://fern.test', 'Sign in to the garden'), 'Sign in to the garden')
+  assert.equal(cardRequest({ id: 'leaf', key: 'mac:fern', tool: 'WebFetch', title: '', preview: 'url: https://fern.test?key=fernpass' }), 'Use WebFetch')
 })

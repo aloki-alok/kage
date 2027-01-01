@@ -124,14 +124,9 @@ test('a question in the main chat alerts once, as the main chat, so the chat on 
   assert.deepEqual(alertsBetween(before, { ...after, pinned: { ...after.pinned, muted: true } }), []);
 });
 
-test('a card for a bare command alerts with the command marked as code, so no character in it is lost', () => {
+test('a card for a bare command names the program in the alert, and not its arguments', () => {
   const card = { id: 'c2', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'rm *Build', at: 5, always: false, title: 'rm *Build' };
-  assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: 'C0TEST1:1.1', request: '`rm *Build`' }]);
-});
-
-test('a command still shows when the card has no title', () => {
-  const card = { id: 'fern', key: 'mac:fern', tool: 'Bash', preview: 'RUN *Build', at: 5, always: false, title: '  ' };
-  assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: card.key, request: '`RUN *Build`' }]);
+  assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: 'C0TEST1:1.1', request: 'Run rm' }]);
 });
 
 test('a secret in a question stays out of both alerts and the original question still accepts all inbox actions', async () => {

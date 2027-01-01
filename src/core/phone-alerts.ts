@@ -4,11 +4,19 @@ type Thread = { title?: string; topic?: string; place?: string; preview?: string
 type Card = { id: string; key: string; title?: string; tool?: string; preview?: string }
 export type Look = { threads: Thread[]; waiting: { when: string; thread: string; what?: string; alertQuestion?: string }[]; cards: Card[] }
 
+const WITH_STEPS = new Set(['git', 'gh', 'docker', 'kubectl', 'systemctl', 'npm', 'pnpm', 'yarn', 'bun', 'cargo', 'brew', 'terraform', 'kage'])
+
+function programOf(command: string) {
+  const bare = command.trim().replace(/^(?:\w+=[^\s'"\\$`(]*\s+)+/, '').replace(/^sudo\s+/, '')
+  const [path = '', step = ''] = bare.split(/\s+/), program = path.split('/').at(-1)!
+  if (!/^[\w./-]+$/.test(path) || path.startsWith('-') || !program) return 'a command'
+  return WITH_STEPS.has(program) && /^[a-z][a-z-]*$/.test(step) ? `${program} ${step}` : program
+}
+
 export function cardRequest({ tool, title: raw = '', preview = '' }: Card) {
   const title = raw.trim()
-  const detail = preview.trim()
-  if (tool === 'Bash' && detail && detail.startsWith(title)) return '`' + (title || detail) + '`'
-  return title || detail.split('\n')[0]!
+  if (tool === 'Bash' && preview.trim().startsWith(title)) return `Run ${programOf(preview)}`
+  return title || (tool ? `Use ${tool}` : '')
 }
 
 export type PhoneAlert = { open: string; ask?: string } & (

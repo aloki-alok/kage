@@ -359,6 +359,21 @@ test('a saved phone defaults to detail and another can hide it, including on ret
   assert.equal(s.sizes[2], s.sizes[0])
 })
 
+test('a phone gets the masked question, never the raw one', async t => {
+  const sent = async (row: object) => {
+    const s = setup(t)
+    s.push.join('p1', address('one'))
+    await s.later(0)
+    s.hub.waiting = [{ when: 'noon', thread: 'mac:mint', ...row }]
+    await s.later(1)
+    await s.later(20)
+    return s.sizes[0]
+  }
+  const masked = 'Is [secret] right?'
+  assert.ok(await sent({ what: masked }))
+  assert.equal(await sent({ what: 'Is fernpass-fernpass-fernpass right?', alertQuestion: masked }), await sent({ what: masked }))
+})
+
 test('even a chat key too long to fit cannot overflow a push', async t => {
   const s = setup(t)
   s.push.join('p1', address('one'))
