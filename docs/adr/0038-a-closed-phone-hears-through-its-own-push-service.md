@@ -19,6 +19,7 @@ The addresses and the signing key are in `phone-alerts.json`, mode 0600, apart f
 - The computer must be awake and online. A sleeping computer sends nothing.
 - Kage does not know if you are at the computer. A question you see there and leave for 20 seconds also reaches the phone.
 - With Kage open in front of you on the phone, the alert still shows, without sound: iPhones require that every push shows one.
+- With Kage in the background but still running on the phone, one question can alert twice: from the page at once, and from the computer 20 seconds later. The second replaces the first.
 - An alert that was answered on the computer stays on the phone until it is swiped away.
 - Tapping an alert opens the app, which still needs Tailscale to reach the computer.
 - A call cannot ring a locked phone this way. That needs a native app.
