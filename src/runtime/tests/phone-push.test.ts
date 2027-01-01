@@ -14,6 +14,7 @@ function setup(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-push-')), sent: string[] = [], urgent: string[] = [], answers: Record<string, number> = {}
   const hub = { waiting: [] as object[], cards: [] as object[], threads: [] as object[], notifications: true, asked: 0 }
   const clock = { now: 0 }, listed = new Set(['p1', 'p2'])
+  const sizes: number[] = []
   const make = () => phonePush({
     dir, now: () => clock.now, listed: id => listed.has(id),
     ask: async question => {
@@ -22,6 +23,7 @@ function setup(t: TestContext) {
     },
     post: async (endpoint, request) => {
       const name = endpoint.split('/').at(-1)!
+      sizes.push(request.body.length)
       sent.push(name)
       assert.ok(request.body.length > 100)
       urgent.push(request.headers.urgency)
@@ -30,7 +32,7 @@ function setup(t: TestContext) {
   })
   const push = make()
   async function later(seconds: number) { clock.now += seconds * 1000; await push.look() }
-  return { dir, hub, sent, urgent, answers, clock, listed, push, later, make }
+  return { dir, hub, sizes, sent, urgent, answers, clock, listed, push, later, make }
 }
 const card = { id: 'c1', key: 'mac:1' }
 
@@ -334,4 +336,35 @@ test('an address on the list that is not at a push service is never called', asy
   for (let i = 0; i < 4; i++) { s.clock.now += 15_000; await again.look() }
   assert.deepEqual(s.sent, [])
   assert.doesNotMatch(readFileSync(file, 'utf8'), /evil/)
+})
+
+test('a saved phone defaults to detail and another can hide it, including on retry', async t => {
+  const s = setup(t), second = address('two')
+  s.push.join('p1', address('one'))
+  s.push.join('p2', { ...second, previews: false })
+  const push = s.make()
+  await push.look()
+  const emoji = '👩🏽‍🌾'.repeat(2000)
+  s.hub.threads = [{ key: 'mac:mint', state: 'working' }]
+  await push.look()
+  s.hub.threads = [{ key: 'mac:mint', state: 'quiet', title: emoji, preview: emoji, replyAt: 42 }]
+  s.answers.two = 503
+  s.clock.now += 31000
+  await push.look()
+  assert.equal(s.sizes.length, 2)
+  assert.ok(s.sizes[0]! <= 4096 && s.sizes[0]! > s.sizes[1]!)
+  push.join('p2', { ...second, previews: true })
+  s.clock.now += 10000
+  await push.look()
+  assert.equal(s.sizes[2], s.sizes[0])
+})
+
+test('even a chat key too long to fit cannot overflow a push', async t => {
+  const s = setup(t)
+  s.push.join('p1', address('one'))
+  await s.later(0)
+  s.hub.waiting = [{ when: 'noon', thread: 'mac:' + '🌿'.repeat(1200), what: 'Plant mint?' }]
+  await s.later(1)
+  await s.later(20)
+  assert.ok(s.sizes[0]! <= 4096)
 })

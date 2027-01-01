@@ -17,6 +17,7 @@ const APP_FILES = [
   ...tracked('app/*.ts', 'app/*.tsx', 'app/*.html', 'desktop/ui/*.html'),
   'src/runtime/app-bridge.ts', 'src/runtime/app-run.ts', 'src/runtime/github-page.ts', 'src/hub/connect-github.ts', 'src/hub/whatsapp-link.ts', 'src/hub/connector-key.ts', 'src/hub/connect-oauth.ts',
   'src/core/app-contract.ts', 'src/core/app-options.ts', 'src/core/app-settings.ts', 'src/core/app-report.ts',
+  'src/core/notify-plan.ts', 'src/core/phone-alerts.ts',
 ]
 
 const PHONE_SENTENCES = [

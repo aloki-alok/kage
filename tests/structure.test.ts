@@ -5,9 +5,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 const root = new URL('..', import.meta.url).pathname
-const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.tsx', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
-  .filter(f => f && !/(^|\/)tests\//.test(f) && !f.startsWith('docs/'))
-const text = new Map(files.map(f => [f, readFileSync(`${root}/${f}`, 'utf8')]))
+const sources = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.tsx', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
+  .filter(f => f && !f.startsWith('docs/') && existsSync(`${root}/${f}`))
+const files = sources.filter(f => !/(^|\/)tests\//.test(f))
+const text = new Map(sources.map(f => [f, readFileSync(`${root}/${f}`, 'utf8')]))
 const code = (f: string) => text.get(f)!.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
 const scripts = execFileSync('git', ['ls-files', '*.sh', 'tests/*.ts'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !f.endsWith('.test.ts')).map(f => readFileSync(`${root}/${f}`, 'utf8'))
 const lines = (f: string) => text.get(f)!.split('\n').slice(0, -1).filter(l => !l.startsWith('import ')).length
@@ -36,6 +37,12 @@ function check(name: string, found: string[], debt: string[]) {
 test('core/ is pure: no I/O, no environment, no timers, and imports only core/ (ADR 0001)', () => {
   const io = /(from|import\(|require\()\s*['"](node:)?(fs|child_process|net|http|https|os|dgram|tls)(\/promises)?['"]|process\.env|\bset(Timeout|Interval)\(/
   check('impureCore', under('src/core').filter(f => io.test(code(f)) || importsOf(f).some(p => !p.startsWith('src/core/'))), DEBT.impureCore)
+})
+
+test('src/ and plugin/ run without app/ source, including tests', () => {
+  const server = sources.filter(f => f.startsWith('src/') || f.startsWith('plugin/'))
+  const leaks = server.flatMap(f => importsOf(f).filter(p => p.startsWith('app/')).map(p => `${f} imports ${p}`))
+  assert.deepEqual(leaks, [])
 })
 
 test('runtime/ and connectors/ never import the hub, the plugin or a root file', () => {
@@ -77,7 +84,7 @@ test('the app keeps one UI for every platform: design/ knows nothing of Kage, an
     design: ['design', 'text'],
     screens: ['design', 'screens', 'hub-client', 'host', 'text', 'contract'],
     'hub-client': ['hub-client', 'text', 'contract'],
-    text: ['text'],
+    text: ['text', 'contract'],
     host: ['host'],
   }
   const platform = /\b(Notification|EventSource|fetch|localStorage|navigator\.(clipboard|setAppBadge|serviceWorker))\b|__TAURI/
@@ -112,8 +119,7 @@ test('each folder map has a row for every file, and no row for a file that is go
 })
 
 test('an export is used outside its file: by another source file, or by its own file and a test', () => {
-  const tests = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*/tests/*.ts'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean)
-  const testText = tests.map(f => readFileSync(`${root}/${f}`, 'utf8'))
+  const testText = sources.filter(f => f.includes('/tests/')).map(f => text.get(f)!)
   const exported = (f: string) => [
     ...[...code(f).matchAll(/^export (?:async )?(?:function\*?|const|let|class|type|interface) (\w+)/gm)].map(m => m[1]!),
     ...[...code(f).matchAll(/^export (?:type )?\{([^}]*)\}/gm)].flatMap(m => m[1]!.split(',').map(x => x.trim().split(/\s+as\s+/).pop()!).filter(Boolean)),

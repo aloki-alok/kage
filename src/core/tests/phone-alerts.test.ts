@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { phonePlan } from '../notify-plan.ts'
 import { phoneAlerts, type Look } from '../phone-alerts.ts'
 
 const NOTHING: Look = { threads: [], waiting: [], cards: [] }
@@ -12,7 +13,7 @@ function watch(first: Look = NOTHING) {
     at += seconds * S
     const { next, send } = phoneAlerts(kept, { ...NOTHING, ...look }, at)
     kept = next
-    return send.map(a => `${a.title} -> ${a.open}`)
+    return send.map(a => `${phonePlan(a).title} -> ${a.open}`)
   }
 }
 
@@ -162,4 +163,16 @@ test('one failed step is told once, also after the chat woke up and wrote nothin
   assert.deepEqual(after(10, failed('watching', 20)), [])
   after(10, { threads: [chat('working', { replyAt: 60 })] })
   assert.deepEqual(after(10, failed('closed', 70)), told)
+})
+
+test('the phone names the question, command and chat, and shows the start of the reply', () => {
+  const key = 'mac:fern', after = watch()
+  const asks = { waiting: [{ thread: key, when: 'noon', what: 'Plant now?' }], cards: [{ id: 'leaf', key, tool: 'Bash', title: 'RUN *Build', preview: 'RUN *Build' }] }
+  after(1, asks)
+  assert.deepEqual(after(20, asks), ['Kage has a question: Plant now? -> mac:fern', 'Kage needs your yes: RUN *Build -> mac:fern'])
+  const started = phoneAlerts(undefined, { ...NOTHING, threads: [chat('working')] }, 0).next
+  const ended = (over: object) => phonePlan(phoneAlerts(started, { ...NOTHING, threads: [chat('quiet', { topic: 'Grow herbs', replyAt: 5, ...over })] }, 31000).send[0]!)
+  assert.equal(ended({ failed: true }).title, 'Kage stopped: Grow herbs')
+  const done = ended({ title: 'Mint', preview: 'Planted\n**mint**' })
+  assert.deepEqual([done.title, done.body], ['Kage finished: Mint', 'Planted mint'])
 })

@@ -121,3 +121,8 @@ test('a card for a bare command alerts with the command marked as code, so no ch
   const card = { id: 'c2', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'rm *Build', at: 5, always: false, title: 'rm *Build' };
   assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: 'C0TEST1:1.1', request: '`rm *Build`' }]);
 });
+
+test('a command still shows when the card has no title', () => {
+  const card = { id: 'fern', key: 'mac:fern', tool: 'Bash', preview: 'RUN *Build', at: 5, always: false, title: '  ' };
+  assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: card.key, request: '`RUN *Build`' }]);
+});

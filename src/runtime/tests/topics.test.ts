@@ -50,9 +50,11 @@ test('a session whose last step failed with nothing after it reads failed, and a
 
 test('a preview cut to length never ends in half an emoji name', () => {
   const pad = 'x'.repeat(84)
+  assert.equal(previewCut(`${pad} ready now`), `${pad} ready`)
+  assert.equal(previewCut(`${pad} done now`), `${pad} done`)
   assert.equal(previewCut(`${pad} :beetle: later`), pad)
-  assert.equal(previewCut(`${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
-  assert.equal(previewCut(`${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
+  assert.equal(previewCut(`${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle:`)
+  assert.equal(previewCut(`${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)}`)
 })
 
 test('the first look at many long chats is spread over a few looks, so it never holds the hub', () => {
