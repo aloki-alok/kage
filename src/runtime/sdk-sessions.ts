@@ -43,7 +43,7 @@ export type Session = {
   kage: Kage
   sender?: Sender
   folders?: Set<string>; past?: Set<string>
-  turn: { task: Task; mid: boolean; uuid: string; said: SDKUserMessage; read?: boolean; waits?: boolean; begun?: boolean }[]
+  turn: { task: Task; mid: boolean; uuid: string; said: SDKUserMessage; read?: boolean; waits?: boolean; late?: boolean; begun?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
   allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string

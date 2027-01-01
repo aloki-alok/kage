@@ -11,7 +11,7 @@ import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import { silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
 import { markReached, mayRerun } from '../core/rerun.ts'
-import { turnBegan } from './sdk-unread.ts'
+import { claudeWrote, turnBegan } from './sdk-unread.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 import { turnOutcome, type TurnFacts } from '../core/events.ts'
 import { answersInThread } from '../core/blocks.ts'
@@ -88,7 +88,10 @@ const tellReached = (o: Hub['o'], marked: Task[]) => { if (marked.length) o.onRe
 
 function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
-  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
+  if (m.type === 'assistant' && !m.parent_tool_use_id && !m.error) {
+    claudeWrote(s)
+    tellReached(o, markReached(s.turn, m.message.content.some(b => b.type === 'tool_use') ? 'tools' : 'claude'))
+  }
   for (const b of m.message.content) {
     if (b.type === 'tool_use') s.tools.add(b.id)
     if (b.type === 'tool_result') { s.tools.delete(b.tool_use_id); o.steps?.ended(key, b.tool_use_id) }
@@ -249,7 +252,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
 }
 
 function keepUnread({ s, full }: Live) {
-  s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false, waits: true }))
+  s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false, waits: true, late: true }))
   const leftover = s.turn.length ? lowestSender(s.turn.map(x => x.task)) : undefined
   if (leftover) s.sender = full || !s.sender ? leftover : lowest([s.sender, leftover])
 }
