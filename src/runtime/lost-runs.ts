@@ -1,7 +1,7 @@
 import { ownerLines } from '../core/messages.ts'
 import { asCounted, RERUNS } from '../core/rerun.ts'
 import type { Task } from '../core/task.ts'
-import { sourceOf } from './limit-pause.ts'
+import { answerId, sourceOf } from './limit-pause.ts'
 import { log, logKey } from './log.ts'
 import type { Store } from './store.ts'
 
@@ -22,11 +22,13 @@ type Options = {
   note?: (key: string, task: Task) => string
 }
 
-const idOf = (t: Task) => t.job ?? sourceOf(t) ?? t.id ?? `${t.meta.channel}:${t.meta.thread_ts}:${t.since}`
+const idOf = (t: Task) => answerId(t) ?? t.job ?? sourceOf(t) ?? t.id ?? `${t.meta.channel}:${t.meta.thread_ts}:${t.since}`
 
 function again(o: Options, { key, task }: Lost): Task {
   return task.scheduled && !task.reached ? task : asCounted(task, o.note?.(key, task) ?? '', 'offline')
 }
+
+export const lostTasks = (store: Pick<Store, 'load'>) => Object.values((store.load(SAVED) ?? {}) as Record<string, Lost>).filter(run => run.at !== undefined)
 
 export function lostRuns(o: Options) {
   const all = () => (o.store.load(SAVED) ?? {}) as Record<string, Lost>
@@ -52,7 +54,7 @@ export function lostRuns(o: Options) {
     tick(now: number) {
       for (const [job, run] of Object.entries(all())) {
         if (run.at === undefined || now < run.at) continue
-        if (run.task.job && !run.task.once && !o.scheduled(run.task.job)) { forget(job); continue }
+        if (run.task.job && !run.task.once && !run.task.ownerAnswer && !o.scheduled(run.task.job)) { forget(job); continue }
         if ((run.starts ?? 0) >= RERUNS) { forget(job); o.gone(run.task, true); continue }
         save({ ...all(), [job]: { ...run, touched: now, starts: (run.starts ?? 0) + 1 } })
         if (o.redeliver(run.key, again(o, run)) === 'held') { forget(job); continue }

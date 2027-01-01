@@ -1,5 +1,5 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { withoutInvisible } from '../core/gate.ts'
+import { inChannel, withoutInvisible } from '../core/gate.ts'
 import type { Task } from '../core/task.ts'
 
 export type Inbox = AsyncIterable<SDKUserMessage> & { push(m: SDKUserMessage): void; close(): void; drain(): SDKUserMessage[] }
@@ -26,5 +26,5 @@ export function channelTag(m: Task) {
   const attr = (v: string) => withoutInvisible(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
   const attrs = Object.entries({ channel: m.meta.channel, thread_ts: m.meta.thread_ts, place: m.meta.place, permalink: m.meta.permalink })
     .map(([k, v]) => `${k}="${attr(v)}"`).join(' ')
-  return `<channel source="kage" ${attrs}>\n${withoutInvisible(m.content).replace(/<(\/?)channel/gi, '&lt;$1channel')}\n</channel>`
+  return `<channel source="kage" ${attrs}>\n${inChannel(m.content)}\n</channel>`
 }

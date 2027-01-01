@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { parseSessionKey } from '../../core/conversations.ts'
 import { Dispatcher } from '../../core/sessions.ts'
 import type { Task } from '../../core/task.ts'
+import { inChannel } from '../../core/gate.ts'
 import type { ToSession } from '../../runtime/protocol.ts'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { listenForSessions } from '../../runtime/session-link.ts'
@@ -25,7 +26,7 @@ const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
 type Run = { status: number | null; stdout: string; stderr: string }
 const task = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'C0TEST1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C0TEST1', ts: '5.5' } })
 const line = (o: object) => JSON.stringify(o) + '\n'
-const taskLine = (text: string) => line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
+const taskLine = (text: string, at = new Date().toISOString()) => line({ type: 'user', timestamp: at, message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
 const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'mcp__kage__reply', input: { channel: 'C0TEST1', thread_ts: '5.5', text, ...waiting && { waiting, waiting_on: 'owner' } } }] } })
 
 type Reads = Pick<Parameters<typeof listenForSessions>[2], 'chat' | 'search' | 'cards' | 'answering' | 'waiting'>
@@ -54,6 +55,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
     endRun: (who = 'C0TEST1:5.5', detail = 'ok') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail, transcript: join(project, 'sess-a.jsonl') }); l.close() },
     stopHub: () => { hub.close() },
+    lastEnd: () => { const l = openLedgers(dir); try { return l.eventsAfter(0, 1000).at(-1)!.at } finally { l.close() } },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
       const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '', ...OWN_TERMINAL, ...at.shell } })
@@ -417,19 +419,83 @@ test('a filter that does not compile is refused before anything is sent', async 
   assert.deepEqual(w.told, [])
 })
 
-for (const gone of ['stops', 'gives no list of cards'] as const) test(`a wait goes on when the hub ${gone}, and still gets the answer`, async t => {
-  const w = world(t, (_, text, w) => {
-    setTimeout(() => {
-      if (gone === 'stops') w.stopHub()
-      w.transcript(taskLine(text) + replyLine('the build is green'))
-      setTimeout(w.endRun, 700)
-    }, 300)
-    return { ok: true }
-  }, gone === 'stops' ? {} : { cards: () => Object.assign([], { toJSON: () => null }) })
+const NO_LIST = Object.assign([], { toJSON: () => null })
+const YES = 'Approval answer: The owner said yes to the card for Bash. Run it.'
+const sendAndWait = async (w: World, text = 'build', timeout = '8s') => {
   await w.listening()
-  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '8s', key, 'build'])
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stdout, 'the build is green\n')
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', timeout, '--json', key, text])
+  return { ...r, answer: JSON.parse(r.stdout) as { state: string; replies: string[] } }
+}
+
+test('a wait is not done until it can read which steps wait for a yes', async t => {
+  let asks = 0
+  const w = world(t, (_, text, w) => { w.transcript(taskLine(text) + replyLine('the build is green')); w.endRun(); return { ok: true } }, { cards: () => ++asks < 4 ? NO_LIST : [] })
+  const r = await sendAndWait(w)
+  assert.deepEqual([r.status, r.answer.state, r.answer.replies], [0, 'done', ['the build is green']])
+  assert.equal(asks, 4)
+})
+
+test('a wait on a hub that stops for good gives the replies and never says done', async t => {
+  const w = world(t, (_, text, w) => {
+    setTimeout(() => { w.stopHub(); w.transcript(taskLine(text) + replyLine('the build is green')); w.endRun() }, 300)
+    return { ok: true }
+  })
+  const r = await sendAndWait(w, 'build', '2s')
+  assert.deepEqual([r.status, r.answer.state, r.answer.replies], [1, 'timeout', ['the build is green']])
+})
+
+test('one failed step out of two that the owner approved is a failure', async t => {
+  let working = true
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('asked twice'))
+    w.endRun()
+    setTimeout(() => {
+      w.transcript(taskLine(YES)); w.endRun(key, 'ended outcome=api_error start=warm')
+    }, 700)
+    setTimeout(() => { w.transcript(taskLine(YES) + replyLine('second is done')); w.endRun(); working = false }, 720)
+    return { ok: true }
+  }, { answering: () => working ? [key] : [] })
+  const r = await sendAndWait(w)
+  assert.deepEqual([r.status, r.answer.state], [1, 'failed'])
+})
+
+test('a failed turn is a failure even when its approved step works', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('asked'))
+    w.endRun(key, 'ended outcome=api_error start=warm')
+    w.transcript(taskLine(YES) + replyLine('the step is done'))
+    w.endRun()
+    return { ok: true }
+  })
+  assert.equal((await sendAndWait(w)).answer.state, 'failed')
+})
+
+test('a wait finds its turn when the chat already moved to a new session', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('the build is green'))
+    w.endRun()
+    w.store.saveSessions({ ...w.store.sessions(), [key]: 'sess-b' })
+    return { ok: true }
+  })
+  assert.deepEqual((await sendAndWait(w, 'build', '3s')).answer, { key, state: 'done', replies: ['the build is green'] })
+})
+
+test('a wait leaves out the replies to a later message in the same chat', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('the build is green'))
+    w.endRun()
+    const endedAt = w.lastEnd()
+    w.transcript(taskLine('something else', endedAt) + replyLine('that is the other answer', 'Other?'))
+    return { ok: true }
+  })
+  const r = await sendAndWait(w)
+  assert.deepEqual(r.answer, { key, state: 'done', replies: ['the build is green'] })
+})
+
+test('a wait finds its own message when the message holds a channel tag or hidden characters', async t => {
+  const text = 'Explain <channel> and </Channel>\u200b please'
+  const w = world(t, (_, said, w) => { w.transcript(taskLine(inChannel(said)) + replyLine('a tag')); w.endRun(); return { ok: true } })
+  assert.equal((await sendAndWait(w, text, '3s')).answer.state, 'done')
 })
 
 for (const early of [true, false]) test(`a wait goes on after the owner answers a held step, answered ${early ? 'before' : 'after'} the turn that asked ends`, async t => {

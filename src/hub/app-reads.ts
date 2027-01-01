@@ -9,6 +9,8 @@ import { cardList, chatReader, masker, noteList } from '../runtime/chat-page.ts'
 import type { hubFiles } from '../runtime/config-files.ts'
 import type { deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
 import { openTurns } from '../runtime/open-turns.ts'
+import { owedTasks } from '../runtime/limit-pause.ts'
+import { lostTasks } from '../runtime/lost-runs.ts'
 import { kageletListRows, kageletsDir, readKagelets } from '../runtime/kagelets/files.ts'
 import type { openLedgers } from '../runtime/ledger.ts'
 import { messageSearch } from '../runtime/message-search.ts'
@@ -156,11 +158,13 @@ export function chatHands({ HUB, DIR, PROJECT, OWNER_KEY, secrets, d, sessionKey
   } satisfies Hands
 }
 
+export const stepsLeft = (store: Pick<Store, 'load' | 'save'>) => [...openTurns(store).left(), ...owedTasks(store), ...lostTasks(store)].filter(t => t.task.ownerAnswer).map(t => t.key)
+
 export function detailHands(parts: ReadParts) {
   const { DIR, OWNER_KEY, secrets, config, ledgers, store, kag, commands, placeOf, deferred, live, appKeep, notes, sessionKeys, slack } = parts
   return {
     permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }),
-    answering: () => openTurns(store).left().filter(t => t.task.ownerAnswer).map(t => t.key),
+    answering: () => stepsLeft(store),
     cards: cardList({ open: () => [...deferred.open(Date.now()).map(c => ({ ...c, held: true as const })), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }),
     notes: () => {
       appKeep.shown()

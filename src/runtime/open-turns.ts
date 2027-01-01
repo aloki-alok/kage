@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Task } from '../core/task.ts'
-import { sourceOf } from './limit-pause.ts'
+import { answerId, sourceOf } from './limit-pause.ts'
 import type { Saved } from './store.ts'
 
 export type OpenTurn = { key: string; at: number; sent?: true; unread?: true; text?: string; task: Task }
@@ -9,15 +9,21 @@ const NAME = 'open-turns'
 const RERUN = 'boot-reruns'
 const RERUN_KEPT_MS = 24 * 3600_000
 export const INBOX_KEPT_MS = 7 * 86_400_000
-const NO_INBOX = /^(job|once|app):/
+const NO_INBOX = /^(job|once|app|answer):/
 
-const resumable = (t: Task) => (t.handoff || t.need || t.handover ? undefined : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
-  : sourceOf(t) ?? (t.id && t.meta.channel === 'mac' ? `app:${t.meta.thread_ts}:${t.id}` : undefined))
+const resumable = (t: Task) => (t.handoff || t.need || t.handover ? undefined : answerId(t) ?? (t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
+  : sourceOf(t) ?? (t.id && t.meta.channel === 'mac' ? `app:${t.meta.thread_ts}:${t.id}` : undefined)))
 
 export const rerunId = (row: LeftTurn) => (NO_INBOX.test(row.id) ? `${row.id}@${row.at}` : row.id)
 
+const named = ([saved, row]: [string, LeftTurn]): [string, LeftTurn] => {
+  if (!/^(app|answer):/.test(saved)) return [saved, { ...row, id: saved }]
+  const task = { ...row.task, id: saved.slice(saved.lastIndexOf(':') + 1) }, id = answerId(task) ?? saved
+  return [id, { ...row, id, task }]
+}
+
 export function openTurns(store: Saved) {
-  const read = () => Object.fromEntries(Object.entries((store.load(NAME) ?? {}) as Record<string, LeftTurn>).map(([id, row]) => [id, { ...row, id, task: id.startsWith('app:') ? { ...row.task, id: id.slice(id.lastIndexOf(':') + 1) } : row.task }]))
+  const read = () => Object.fromEntries(Object.entries((store.load(NAME) ?? {}) as Record<string, LeftTurn>).map(named))
   const put = (name: string, all: object) => store.save(name, Object.keys(all).length ? all : undefined)
   const write = (all: Record<string, LeftTurn>) => put(NAME, all)
   function note(key: string, task: Task, now: number, sent?: true) {

@@ -28,7 +28,7 @@ export function sessionHandoff(o: Sessions) {
   const handed = (t: Task) => { if (t.due && t.job) o.removeJob(t.job) }
   const accepted = (key: string, task: Task) => { if (o.tracked(key)) o.turns.opened(key, task, Date.now()) }
   function toSession(key: string, task: Task): Delivery {
-    if (o.closedTo(key, task)) return 'sent'
+    if (o.closedTo(key, task)) { o.turns.closed([task]); return 'sent' }
     if (o.limits.hold(key, Object.assign(task, { since: task.since ?? Date.now() }), Date.now())) { o.turns.closed([task]); return 'held' }
     o.noteTrust(key, task)
     const busy = o.busy(key), run = o.limits.resume(task), ready = run.resumed || run.nudged ? run : o.rotate(key, run), r = o.dispatch(key, ready)
@@ -43,7 +43,13 @@ export function sessionHandoff(o: Sessions) {
     toSession,
     accepted(key: string, task: Task) { accepted(key, task); if (o.tracked(key)) o.started(key, task, true) },
     handBack,
-    answered: (key: string, answer: Task) => handBack(key, [{ ...freshRun(answer), ownerAnswer: true, ...answer.meta.channel === 'mac' && { id: randomUUID() } }]),
+    answered(key: string, answer: Task) {
+      const step: Task = { ...freshRun(answer), ownerAnswer: true, id: randomUUID() }
+      accepted(key, step)
+      const back = handBack(key, [step])
+      o.turns.closed(back)
+      return back
+    },
     handed,
     sent(key: string, task: Task) {
       handed(task)
@@ -85,7 +91,7 @@ function replay(o: Restart, row: LeftTurn): boolean {
 
 function clockRuns(o: Restart) {
   const plain = (t: Task) => {
-    const s = t.scheduled && !t.once ? o.store.schedules().find(x => x.id === t.job) : undefined
+    const s = t.scheduled && !t.once && !t.ownerAnswer ? o.store.schedules().find(x => x.id === t.job) : undefined
     return !!s && s.recurring && runsOnClock(s, true) && !(s.appReply && o.store.jobState(s.id).appRetry)
   }
   return {
