@@ -4,7 +4,7 @@ import { RESTART_WAIT_MS } from '../core/app-contract.ts'
 
 export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
 
-const down = (unsent: boolean) => Object.assign(new Error('down'), { unsent })
+const down = (unsent: boolean, blocked = false) => Object.assign(new Error('down'), { unsent, blocked })
 const RESTARTS_WITHIN_MS = 60_000
 
 export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000, gone?: AbortSignal): Promise<T> {
@@ -23,7 +23,7 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000, g
       s.destroy()
       try { res(JSON.parse(buf.slice(0, i)) as T) } catch (badLine) { rej(badLine) }
     })
-    s.on('error', () => rej(down(!reached)))
+    s.on('error', (e: NodeJS.ErrnoException) => rej(down(!reached, e.code === 'EPERM' || e.code === 'EACCES')))
     s.on('close', () => rej(down(!reached)))
   })
 }

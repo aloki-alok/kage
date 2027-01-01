@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { OWN_TERMINAL } from './own-terminal.ts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -140,6 +140,14 @@ test('a hub that hangs up', async t => {
   assert.deepEqual(await w.run('relay list'), NOT_RUNNING)
 })
 
+test('a sandbox that blocks the connection is named, and never read as a Kage that is not running', { skip: process.getuid?.() === 0 }, async t => {
+  const w = await hub(t, { ok: true })
+  chmodSync(join(w.dir, 'router.sock'), 0)
+  const r = await w.run('tell C1:5.5 hi')
+  assert.equal(r.code, 4)
+  assert.match(r.err, /a sandbox blocks it.*outside the sandbox/)
+  assert.doesNotMatch(r.err, /kage start/)
+})
 test('a hub that stays silent', async t => {
   const w = await hub(t, 'silent')
   await Promise.all([

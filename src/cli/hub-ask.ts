@@ -1,7 +1,7 @@
 import type { AppCard } from '../core/app-contract.ts'
 import { refusedLine } from '../core/board.ts'
 import { callingAgent, whyAgent } from './calling-agent.ts'
-import { askHub, inTerminal, NO_ANSWER, notRunning } from './home.ts'
+import { askHub, inTerminal, NO_ANSWER, gone } from './home.ts'
 import { errVoice } from './voice.ts'
 
 export function die(line: string): never { console.error(line); process.exit(1) }
@@ -10,7 +10,7 @@ export function ownerSaysYes(what: string) {
   if (callingAgent()) die(`An agent cannot ${what}: the owner runs this command in their own terminal. ${whyAgent()}`)
 }
 
-export const askRunning = <R>(question: object, unanswered: (e: Error) => R) => askHub<R>(question).catch((e: Error) => e.message === 'down' ? notRunning() : unanswered(e))
+export const askRunning = <R>(question: object, unanswered: (e: Error) => R) => askHub<R>(question).catch((e: Error) => e.message === 'down' ? gone(e) : unanswered(e))
 
 export async function askOrDie<R extends { refused?: string }>(question: object, failed: string, done: (r: R) => unknown, why = (_: Error) => 'Kage did not answer'): Promise<R> {
   const r = await askRunning<R>(question, e => ({ refused: why(e) }) as R)
