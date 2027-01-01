@@ -1,8 +1,11 @@
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { sessionKey, type Conversation, type Lane } from '../src/core/conversations.ts'
 import { memoryDirs } from '../src/core/guards.ts'
 import type { Task } from '../src/core/task.ts'
+import { askSocket } from '../src/runtime/hub-client.ts'
 import { kageletsDir, writeJob } from '../src/runtime/kagelets/files.ts'
 import { openLedgers } from '../src/runtime/ledger.ts'
 import { openStore } from '../src/runtime/store.ts'
@@ -63,6 +66,17 @@ describe('what a session of the hub can do', () => {
     const run = await session('1.000002', MATE, { job: 'mate-job', scheduled: true })
     const said = await run.use('phone', { who: 'owner', reason: 'prod is down' })
     assert.match(said.text, /only the owner's own task, or a run of a job the owner made, may phone/)
+  })
+
+  test('a job in a chat an agent started asks the owner before it messages a person', async () => {
+    const key = 'mac:agent-codex-1', at = { channel: 'mac', thread_ts: 'agent-codex-1' }, ownerKey = readFileSync(join(hub.dir, 'owner.key'), 'utf8').trim()
+    const socket = <T>(question: object) => askSocket<T>(join(hub.dir, 'router.sock'), { ...question, ownerKey })
+    await hub.deliver({ connector: 'mac', chat: 'agent-codex-1', kind: 'chat' }, { ...task('1.1', MATE, { scheduled: true }), meta: { ...at, place: 'agent', permalink: '' }, origin: { channel: 'mac', ts: '' } })
+    await until(`open turn in ${key}`, 30_000, () => hub.ask<number>('open', { key }), hub.log)
+    const sending = hub.ask<Said>('use', { key, tool: 'message_people', args: { ...at, thread_ts: 'x', users: [MATE], text: 'The build is green.' } })
+    const card = await until('card', 30_000, async () => (await socket<{ rows: { id: string; key: string }[] }>({ type: 'cards' })).rows.find(c => c.key === key), hub.log)
+    await socket({ type: 'verdict', id: card.id, behavior: 'deny' })
+    assert.match((await sending).text, /The owner said no/)
   })
 
   test('a trusted teammate on the list gets the connectors a trusted person gets', async () => {

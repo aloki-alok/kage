@@ -145,10 +145,11 @@ test('what a coding agent sends with thread send never counts as typed by the ow
   assert.match(r.stderr, /belongs to the owner/)
   assert.deepEqual([w.told, w.asAgent], [[], ['codex to C0TEST1:5.5: deploy it']])
 })
-test('a coding agent cannot save a standing yes, open the relay or pick up a chat of the owner', async t => {
+test('a coding agent cannot save a standing yes, open the relay, post in a thread, or take over or delete a chat', async t => {
   const w = world(t, undefined, { shell: CODEX })
   await w.listening()
-  for (const args of [['trust', 'add', 'UTEST1', 'prod-read', 'db'], ['trust', 'revoke', 'T1'], ['relay', 'allow', 'C0TEST1:5.5']]) {
+  for (const args of [['trust', 'add', 'UTEST1', 'prod-read', 'db'], ['trust', 'revoke', 'T1'], ['relay', 'allow', 'C0TEST1:5.5'],
+    ['post', 'C0TEST1:5.5', 'hi'], ['thread', 'delete', 'C0TEST1:5.5'], ['thread', 'attach', 'C0TEST1:5.5']]) {
     const r = await w.kage(args)
     assert.equal(r.status, 1, args.join(' '))
     assert.match(r.stderr, /Codex runs this shell.*owner's own terminal/, args.join(' '))

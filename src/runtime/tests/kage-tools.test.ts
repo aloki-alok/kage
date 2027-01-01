@@ -78,7 +78,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; handedOnly?: boolean | (() => boolean); dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; shellRefusal?: (command: string) => string | undefined; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
+function setup(o: { chat?: string; tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; handedOnly?: boolean | (() => boolean); dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; shellRefusal?: (command: string) => string | undefined; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -90,6 +90,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
   const turn: Task[] = []
   const routed: string[] = []
   const t = sessionTools({
+    ...o.chat && { chat: o.chat },
     title: 'Kage', owner: () => 'UOWNER001', bot: slack.bot as any, user: slack.user as any, botDm: () => 'DBOT', dir, ledgers, send: m => { if (o.hubDown) return false; out.push(`${m.type} ${m.text}`) }, memory: { own: '/own', owner: '/owner' },
     schedules: {
       add: j => { if (o.refuseAdd) return o.refuseAdd; jobs.push({ ...j, key: 'C1:5.5', created: 0, lastFired: 0 }) },
@@ -784,13 +785,25 @@ describe("a session's Kage tools", () => {
   test('a coding agent on this computer sends nothing from the account of the owner without their yes on a card', async () => {
     const a = { channel: 'mac', thread_ts: 'agent-codex-1', users: ['UBO000001'], text: 'The build is green.' }
     for (const approves of [true, false]) {
-      const cards: string[] = [], r = setup({ approve: async (_t, d) => { cards.push(d); return approves } })
+      const cards: string[] = [], r = setup({ chat: 'mac:agent-codex-1', approve: async (_t, d) => { cards.push(d); return approves } })
       r.t.onTask({ ...r.task({ channel: 'mac', thread_ts: 'agent-codex-1', fromOwner: false }), agent: { app: 'local:codex', person: 'UOWNER001' } })
       const sent = await r.call('message_people', a)
       assert.equal(sent.isError, approves ? undefined : true, sent.text)
       assert.match(cards[0]!, /Codex[\s\S]*Sam \(UBO000001\)[\s\S]*The build is green\./)
       assert.equal(r.calls.some(c => c.startsWith('owner post')), approves, r.calls.join('\n'))
     }
+  })
+  for (const [how, heard, at] of [
+    ['a made-up thread', [{ fromOwner: false }], 'x'],
+    ['a job the agent set up', [{ fromOwner: false, scheduled: true }], 'agent-codex-1'],
+    ['the owner writing while the agent\'s turn runs', [{ fromOwner: false }, { fromOwner: true }], 'agent-codex-1'],
+  ] as const) test(`a chat an agent started sends nothing in the name of the owner with no card: ${how}`, async () => {
+    const cards: string[] = [], r = setup({ chat: 'mac:agent-codex-1', approve: async (_t, d) => { cards.push(d); return false } })
+    for (const more of heard) r.t.onTask(r.task({ channel: 'mac', thread_ts: 'agent-codex-1', ...more }))
+    const sent = await r.call('message_people', { channel: 'mac', thread_ts: at, users: ['UBO000001'], text: 'The build is green.' })
+    assert.equal(sent.isError, true, sent.text)
+    assert.match(cards[0]!, /Codex/)
+    assert.ok(!r.calls.some(c => c.startsWith('owner post')), r.calls.join('\n'))
   })
   test('the owner\'s WhatsApp task may message people after the owner\'s yes on a Slack card; a no, or no card, sends nothing', async () => {
     const a = { channel: 'whatsapp', thread_ts: '1234@c.us', users: ['UBO000001'], text: 'Hello from Alok.' }
