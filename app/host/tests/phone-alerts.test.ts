@@ -66,9 +66,9 @@ test('a computer that fails to answer does not break the page', async () => {
 
 test('a phone signs up again each time Kage comes back to the front, until the page is left', async () => {
   const { door, sent } = phone({ kept: 'new' });
-  const page = Object.assign(new EventTarget(), { hidden: false });
+  const page = Object.assign(new EventTarget(), { hidden: false, visibilityState: 'visible' });
   Object.assign(globalThis, { document: page });
-  const turn = async (hidden: boolean) => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')); await new Promise(done => setTimeout(done, 5)); return sent.length; };
+  const turn = async (hidden: boolean) => { Object.assign(page, { hidden, visibilityState: hidden ? 'hidden' : 'visible' }); page.dispatchEvent(new Event('visibilitychange')); await new Promise(done => setTimeout(done, 5)); return sent.length; };
   const leave = stayJoined(door);
   assert.deepEqual([await turn(true), await turn(false), await turn(true), await turn(false)], [1, 2, 2, 3]);
   leave();
