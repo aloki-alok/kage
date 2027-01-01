@@ -28,6 +28,11 @@ export function keepAsking(ask: (stopped: () => boolean) => Promise<number>) {
 
 export const forChat = <S extends { of?: string }>(held: S, key: string): Partial<S> => (held.of === key ? held : {});
 
-type Reading = { log: ChatLog | undefined; page: (at?: ChatCursor) => Promise<ChatRead> };
+type Reading = { log: ChatLog | undefined; page: (at?: ChatCursor) => Promise<ChatRead>; sentBefore: (opened: ChatLog) => number | undefined };
 
-export const readOn = ({ log, page }: Reading): Promise<ChatRead> => page(log && { after: log.next });
+export async function readOn({ log, page, sentBefore }: Reading): Promise<ChatRead> {
+  if (log) return page({ after: log.next });
+  const opened = await page();
+  const after = opened.kind === 'page' ? sentBefore(opened.page) : undefined;
+  return after === undefined ? opened : page({ after });
+}

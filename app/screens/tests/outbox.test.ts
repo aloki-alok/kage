@@ -312,6 +312,20 @@ test('a send made from an older view of the chat does not take a waiting message
   assert.deepEqual(seenIn(box, chat('ok')), ['ok', 'more'])
 })
 
+test('a read message is forgotten for good, and one still unread or still going out is kept', async () => {
+  const { box } = setup()
+  const loaded = (asks: Ask[]) => ({ session: 's1', asks })
+  await sentAll(box, ['first', 'second'])
+  box.forgetRead('a', loaded(chat('first')))
+  assert.deepEqual(seenIn(box, chat('first')), ['second'])
+  box.forgetRead('a', loaded(chat('first', 'second')))
+  assert.deepEqual(seenIn(box, []), [])
+  const third = sentAll(box, ['third'])
+  box.forgetRead('a', loaded(chat('third')))
+  assert.deepEqual(seenIn(box, old), ['third'])
+  await third
+})
+
 test('the place in a chat is its newest message, or its newest step when no message is loaded', () => {
   assert.equal(placeIn([{ at: 5 }, { at: 9 }], [{ at: 7, text: 'b' }, { at: 4, text: 'a' }]), 7)
   assert.equal(placeIn([{ at: 5 }, { at: 9 }], []), 9)

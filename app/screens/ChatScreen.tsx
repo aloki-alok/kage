@@ -67,15 +67,16 @@ function doing({ offline, working, tasks }: { offline: boolean; working: boolean
 
 type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; notice?: string | undefined; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
 
-function useTell(key: string, asks: readonly Ask[], asked: number, session: string | undefined, onOpen: Props['onOpen']) {
+function useTell(key: string, { log, asks, asked }: { log: ChatState['log']; asks: readonly Ask[]; asked: number }, onOpen: Props['onOpen']) {
   const out = useSyncExternalStore(outbox.watch, () => outbox.of(key)), { draft, held, problem } = out;
   const here = useRef<string | undefined>(undefined);
   useEffect(() => {
     here.current = key;
     return () => { here.current = undefined; };
   }, [key]);
+  useEffect(() => { if (log) outbox.forgetRead(key, { session: log.session, asks }); }, [key, log, out]);
   async function tell(readyMade?: string) {
-    const started = await outbox.send(key, { asks, asked, session }, readyMade);
+    const started = await outbox.send(key, { asks, asked, session: log?.session, next: log?.next }, readyMade);
     if (started && here.current === key) onOpen({ kind: 'chat', key: started.key, opening: true, title: 'Private chat', connector: 'mac', mark: started.held ? 'held' : 'queued', meta: '' });
   }
   const attach = { ...held, add: (files: File[]) => outbox.addFiles(key, files), remove: (index: number) => outbox.removeFile(key, index) };
@@ -146,7 +147,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const items = useItems(state.log?.entries, working, key === MAIN_CHAT ? notes : undefined);
   const found = useJump(key, state, items);
   const mine = entries.flatMap(e => (e.kind === 'asked' ? [{ at: e.at, text: e.text }] : []));
-  const { draft, write, sending, problem: sendProblem, out, tell, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
+  const { draft, write, sending, problem: sendProblem, out, tell, attach } = useTell(key, { log: state.log, asks: mine, asked: placeIn(entries, mine) }, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
   const phone = usePhone();
