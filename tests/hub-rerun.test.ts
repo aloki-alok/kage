@@ -56,6 +56,19 @@ function removeFromTerminal(dir: string, id: string) {
 }
 
 describe('the real hub with a fake Claude', { concurrency: true }, () => {
+  test('a follow-up accepted while every slot is busy is still answered after the hub is killed', { timeout: 150_000 }, () => withHub(oneSessionOnly, async (hub, restart, _store, dir) => {
+    const chat = await begin(hub, 'say hello')
+    await hub.said('echo: say hello', 30_000, chat)
+    await hub.act('end', { key: chat, cut: true })
+    const hog = await begin(hub, 'PLEASE-HANG')
+    await hub.said('working on it', 30_000, hog)
+    const told = await hub.act('tell', { key: chat, text: 'say are you there' })
+    assert.ok(!told.refused, JSON.stringify(told))
+    const after = await restart(() => writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, autoUpdate: false, report: { enabled: false } })))
+    await after.said('echo: say are you there', 30_000, chat)
+    assert.equal((await after.replies(chat)).filter(r => r.includes('are you there')).length, 1)
+  }))
+
   test('runs a turn again after its process dies, and resumes one a restart cut', { timeout: 150_000 }, () => withHub(() => {}, async (hub, restart, _store, dir) => {
     const died = await begin(hub, 'PLEASE-DIE BILL-5')
     await hub.said('came back', 30_000, died)
