@@ -1,7 +1,7 @@
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { useState } from 'react';
-import { TALK_DEFAULTS } from '../../src/core/app-contract.ts';
+import { HINDI_AND_ENGLISH, TALK_DEFAULTS } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
 import { Select } from '../design/Select.tsx';
@@ -109,7 +109,7 @@ export function VoiceGroup({ view, change }: Props) {
         {!throughDoor && <VoiceComputer view={view} change={change} />}
         <OnlyMeRow />
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>
-        <FormRow short label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
+        <FormRow short label="Language" description={talk.language === HINDI_AND_ENGLISH ? 'Both use the Mac voice' : talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
         <FoldRow label="More options">
           <FormRow label="Sound effects"><SoundEffects /></FormRow>
           {!throughDoor && <>
