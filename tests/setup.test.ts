@@ -111,6 +111,7 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.equal(r.code, 0, r.out)
     assert.match(r.out, /Kage is set up and connected to Slack/)
     assert.doesNotMatch(r.out, /skips Slack/)
+    assert.match(r.out, /kage slack save {2,}change the Slack tokens/)
   })
   test('s with Slack tokens already saved keeps them and says Kage is connected, not that it failed to start', async () => {
     const w = world()
