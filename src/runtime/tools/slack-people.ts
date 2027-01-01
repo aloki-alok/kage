@@ -39,10 +39,8 @@ export function messagePeopleTool(c: ToolContext): KageTool {
       if (secret) return { isError: true, text: secret }
       const layout = layoutRefusal(a.text)
       if (layout) return { isError: true, text: layout }
-      if (fromPhone || agent) {
-        const no = await peopleApproval(c, people, a, agent ?? 'WhatsApp')
-        if (no) return no
-      }
+      const no = await peopleApproval(c, people, a)
+      if (no) return no
       return postToPeople(c, people, a, asker ? { asked: asker.name } : signer ? { from: signer.name } : {})
     },
   }
@@ -58,13 +56,20 @@ function peopleRefusal(c: ToolContext, a: PeopleArgs) {
   return undefined
 }
 
-async function peopleApproval(c: ToolContext, people: string[], { text, in_thread }: PeopleArgs, source: string): Promise<Result | undefined> {
+async function peopleApproval(c: ToolContext, people: string[], { channel, text, in_thread }: PeopleArgs): Promise<Result | undefined> {
+  const source = cardSource(c, channel)
+  if (!source) return undefined
   await c.nameMentions(people.map(u => `<@${u}>`).join(' '))
   const who = people.map(u => `${c.names[u] ?? 'someone'} (${u})`).join(', ')
   return cardFor(c, source, 'message_people', `message ${who}${in_thread ? ` in the thread ${in_thread}` : ''}: ${text}`, { users: people, text, ...in_thread && { in_thread } })
 }
 
-export const cardForPhone = (c: ToolContext, tool: string, step: string, input: Record<string, unknown>) => cardFor(c, 'WhatsApp', tool, step, input)
+const cardSource = (c: ToolContext, channel: string) => starterOf(c.o.chat) ?? (channel === 'whatsapp' ? 'WhatsApp' : undefined)
+
+export async function cardFromOutside(c: ToolContext, channel: string, tool: string, step: string, input: Record<string, unknown>): Promise<Result | undefined> {
+  const source = cardSource(c, channel)
+  return source ? cardFor(c, source, tool, step, input) : undefined
+}
 
 async function cardFor(c: ToolContext, source: string, tool: string, step: string, input: Record<string, unknown>): Promise<Result | undefined> {
   if (!c.o.approve) return { isError: true, text: `refused: from ${source} this needs the owner's yes on a card, and this session cannot show one. Tell them to ask in Slack.` }
@@ -98,18 +103,17 @@ export const askedIn = (c: ToolContext, a: { channel: string; thread_ts: string 
 export async function changeRefusal(c: ToolContext, a: { channel: string; ts: string; text?: string }): Promise<Result | undefined> {
   const post = c.sentForPeople.get(`${a.channel}:${a.ts}`)
   if (!post) return undefined
-  const agent = starterOf(c.o.chat)
-  if (agent) return changeCard(c, agent, a)
+  if (starterOf(c.o.chat)) return changeCard(c, a)
   if (post.foot.asked) return undefined
   const asks = c.ownerAsks()
   if (!c.turnIsOwners() || (post.onlyOnOwnerAsk && !asks.length)) return { isError: true, text: 'refused: the owner asked for that message, so only their own task may change it' }
   if (!asks.some(t => t.meta.channel === 'whatsapp')) return undefined
-  return changeCard(c, 'WhatsApp', a)
+  return changeCard(c, a)
 }
 
-const changeCard = (c: ToolContext, source: string, a: { channel: string; ts: string; text?: string }) => a.text === undefined
-  ? cardFor(c, source, 'delete_message', `delete the message ${a.ts} in ${a.channel}`, a)
-  : cardFor(c, source, 'edit_message', `change the message ${a.ts} in ${a.channel} to: ${a.text}`, a)
+const changeCard = (c: ToolContext, a: { channel: string; ts: string; text?: string }) => a.text === undefined
+  ? cardFromOutside(c, 'whatsapp', 'delete_message', `delete the message ${a.ts} in ${a.channel}`, a)
+  : cardFromOutside(c, 'whatsapp', 'edit_message', `change the message ${a.ts} in ${a.channel} to: ${a.text}`, a)
 
 type AsOwnerArgs = { channel: string; thread_ts: string; to: string; to_thread_ts?: string; text: string }
 
@@ -130,7 +134,7 @@ export function postAsOwnerTool(c: ToolContext): KageTool {
       if (!c.ownerActs(a) || !askedIn(c, a)) return { isError: true, text: "refused: only the owner's own task may post from their account" }
       const no = asOwnerRefusal(c, a)
       if (no) return { isError: true, text: no }
-      const held = a.channel === 'whatsapp' && await cardForPhone(c, 'post_as_owner', `post as you in ${a.to}${a.to_thread_ts ? `, thread ${a.to_thread_ts}` : ''}: ${a.text}`, { to: a.to, to_thread_ts: a.to_thread_ts, text: a.text })
+      const held = await cardFromOutside(c, a.channel, 'post_as_owner', `post as you in ${a.to}${a.to_thread_ts ? `, thread ${a.to_thread_ts}` : ''}: ${a.text}`, { to: a.to, to_thread_ts: a.to_thread_ts, text: a.text })
       if (held) return held
       try {
         return await sayAsOwner(c, { channel: a.to, thread: a.to_thread_ts, text: a.text, foot: {}, onlyOnOwnerAsk: true })

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { cardFor, HAND_ACTIONS, missingFrom, saidIt, speaksForOwner, type Hand } from '../../core/app-hands.ts'
 import { APP_LOOKS, OPEN_PAGES, type AppLook } from '../../core/app-orders.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
-import { askedIn, cardForPhone } from './slack-people.ts'
+import { askedIn, cardFromOutside } from './slack-people.ts'
 
 export type AppHand = { look: (what: AppLook) => Promise<string>; act: (h: Hand) => Promise<{ text: string } | { refused: string }>; chat: (key: string) => Promise<{ title: string; archived: boolean } | undefined> }
 
@@ -21,7 +21,7 @@ async function press(c: ToolContext, app: AppHand, h: Hand): Promise<Result> {
   const chat = h.action === 'delete' ? await app.chat(h.key ?? '') : undefined
   if (h.action === 'delete' && !chat?.archived) return no(chat ? 'not done: archive that chat first, then delete it' : `not done: no chat has the key ${h.key}`)
   const card = cardFor(h, chat?.title)
-  const phone = !card && h.action !== 'window' && asks.some(t => t.meta.channel === 'whatsapp') && await cardForPhone(c, 'app_do', `${h.action} ${h.key ?? h.id ?? h.name ?? h.connector ?? ''}: ${h.text ?? ''}`, { ...h })
+  const phone = !card && h.action !== 'window' && await cardFromOutside(c, asks.some(t => t.meta.channel === 'whatsapp') ? 'whatsapp' : 'mac', 'app_do', `${h.action} ${h.key ?? h.id ?? h.name ?? h.connector ?? ''}: ${h.text ?? ''}`, { ...h })
   if (phone) return phone
   if (card) {
     if (!c.o.approve) return no(`refused: ${h.action} needs the owner's yes on a card, and this session cannot show one.`)
