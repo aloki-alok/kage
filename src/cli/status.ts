@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { askHub, DB, DIR, inTerminal, notRunning, placeNamer } from './home.ts'
+import { askHub, DB, DIR, inTerminal, notRunning, placeNamer, unlessBlocked } from './home.ts'
 import { boardAnswer, refusedLine, statusSummary } from '../core/board.ts'
 import { outputFlags, printJson } from './output.ts'
 import { startsSince } from '../core/boots.ts'
@@ -59,7 +59,7 @@ if (kagelets.length) {
 console.log(`\n${voice.dim('Watch me live:')} ${voice.command('kage top')}  ${voice.dim('Spend:')} ${voice.command('kage cost 7')}  ${voice.dim('Problems:')} ${voice.command('kage doctor')}  ${voice.dim('Connectors:')} ${voice.command('kage connector list')}`)
 
 async function printStatusJson(): Promise<never> {
-  const board = boardAnswer(await askHub<unknown>({ type: 'board' }).catch(() => undefined))
+  const board = boardAnswer(await askHub<unknown>({ type: 'board' }).catch(unlessBlocked))
   if (!board) return notRunning()
   if ('refused' in board) { console.error(refusedLine(board.refused, inTerminal)); process.exit(1) }
   const health: { rows?: object[] } = await askHub<{ rows?: object[] }>({ type: 'health' }).catch(() => ({}))

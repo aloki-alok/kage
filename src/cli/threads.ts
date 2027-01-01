@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { savedThreadsIn, threadMetaIn } from '../runtime/thread-list.ts'
 import { boardAnswer } from '../core/board.ts'
 import type { ThreadMeta } from '../core/thread-meta.ts'
-import { askHub, DB, SOCK } from './home.ts'
+import { askHub, DB, SOCK, unlessBlocked } from './home.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const out = outputFlags(process.argv.slice(2).filter(a => a !== '--all'))
@@ -12,7 +12,7 @@ if (out.args.length) { console.error('Usage: kage thread list [--all] [--json]')
 if (!existsSync(DB)) { console.error(`No ${DB} yet: start Kage first.`); process.exit(3) }
 const meta = threadMetaIn(DB)
 const saved = savedThreadsIn(DB).filter(r => everything || meta[r.key]?.archived === undefined)
-const board = existsSync(SOCK) ? boardAnswer(await askHub<unknown>({ type: 'board' }).catch(() => undefined)) : undefined
+const board = existsSync(SOCK) ? boardAnswer(await askHub<unknown>({ type: 'board' }).catch(unlessBlocked)) : undefined
 const live = new Map(board && 'live' in board ? board.live.live.map(t => [t.key, t.state]) : [])
 const tags = (m: ThreadMeta) => [m.title && `  "${m.title}"`, m.pinned && '  pinned', m.muted && '  muted', m.archived !== undefined && '  archived'].filter(Boolean).join('')
 const rows = saved.map(r => ({ key: r.key, place: r.place, state: live.get(r.key) ?? 'idle', lastSeen: r.lastSeen === null ? null : new Date(r.lastSeen).toISOString(), ...meta[r.key] }))

@@ -143,10 +143,12 @@ test('a hub that hangs up', async t => {
 test('a sandbox that blocks the connection is named, and never read as a Kage that is not running', { skip: process.getuid?.() === 0 }, async t => {
   const w = await hub(t, { ok: true })
   chmodSync(join(w.dir, 'router.sock'), 0)
-  const r = await w.run('tell C1:5.5 hi')
-  assert.equal(r.code, 4)
-  assert.match(r.err, /a sandbox blocks it.*outside the sandbox/)
-  assert.doesNotMatch(r.err, /kage start/)
+  for (const command of ['tell C1:5.5 hi', 'threads', 'status --json', 'reload']) {
+    const r = await w.run(command)
+    assert.equal(r.code, 4, `${command}: ${r.err}`)
+    assert.match(r.err, /a sandbox blocks it.*outside the sandbox/)
+    assert.doesNotMatch(r.err, /kage start/)
+  }
 })
 test('a hub that stays silent', async t => {
   const w = await hub(t, 'silent')
