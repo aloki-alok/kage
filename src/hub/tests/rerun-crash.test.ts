@@ -170,6 +170,34 @@ test('a step the owner approved in an app chat outlives the turn that asked, and
   assert.deepEqual(texts(two.sent), ['Approval answer: The owner said yes to the card for Bash.'])
 })
 
+const SAID_YES = ['Approval answer: The owner said yes to the card for Bash.', 'Approval answer: The owner said no to the card for Write.']
+const inApp: Partial<Task> = { id: 'm1', meta: { channel: 'mac', thread_ts: 'chat', place: 'app', permalink: '' }, origin: { channel: 'mac', ts: '' } }
+const ASKED = { 'a scheduled job': () => job(), 'a Slack message': () => task('6.000'), 'an app chat': () => task('', inApp) }
+
+for (const [from, asked] of Object.entries(ASKED)) test(`two steps of ${from} that the owner answered both outlive the turn that asked and a restart`, async () => {
+  const path = disk(), one = life(path)
+  one.handoff.toSession(KEY, asked())
+  for (const content of SAID_YES) one.handoff.answered(KEY, { ...asked(), content })
+  one.turns.closed([one.sent[0]!])
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(texts(two.sent), SAID_YES)
+})
+
+for (const [from, asked] of Object.entries(ASKED)) test(`two answered steps of ${from} that hit the usage limit both run after it, with a restart in between`, async () => {
+  const path = disk(), one = life(path)
+  one.store.take('slack:C0TEST1:6.000', 'slack', '6.000', NOW)
+  for (const content of SAID_YES) one.handoff.answered(KEY, { ...asked(), content })
+  const until = NOW + 60_000
+  one.limits.turn(KEY, one.sent, { kind: 'rate_limit', until }, NOW)
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(two.sent, [])
+  await two.limits.tick(until)
+  await flush()
+  assert.deepEqual(texts(two.sent), SAID_YES)
+})
+
 test('a recurring job and an app message that never reached a session run again with their own words', async () => {
   const app = task('', { content: 'typed in the app', fromOwner: true, meta: { channel: 'mac', thread_ts: 'm1', place: 'the app', permalink: '' }, origin: { channel: 'mac', ts: '' } })
   for (const unread of [job(), app]) {

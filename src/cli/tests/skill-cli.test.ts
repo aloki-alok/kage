@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -65,12 +65,15 @@ test('a folder that Kage may not write to is named, and the other agents still g
   assert.ok(existsSync(at('.agents/skills/use-kage')))
 })
 
-test('kage skill on repairs a link to a Kage folder that is gone, and bad usage exits 2', () => {
+test('a link to a folder that is gone is left and named, because it can be yours, and bad usage exits 2', () => {
   const { at, kage } = home('.claude/skills')
-  symlinkSync(at('old/agent-skills/use-kage'), at('.claude/skills/use-kage'))
-  assert.equal(kage('on').status, 0)
-  assert.equal(realpathSync(at('.claude/skills/use-kage')), SHIPPED)
-  assert.ok(lstatSync(at('.claude/skills/use-kage')).isSymbolicLink())
+  symlinkSync(at('dotfiles/agent-skills/use-kage'), at('.claude/skills/use-kage'))
+  for (const step of ['on', 'off']) {
+    const r = kage(step)
+    assert.equal(r.status, 1, step)
+    assert.match(r.stderr, /points to a folder that is gone, so I left it\. If it is not yours, delete it and run this again\./)
+    assert.equal(readlinkSync(at('.claude/skills/use-kage')), at('dotfiles/agent-skills/use-kage'))
+  }
   assert.equal(kage('maybe').status, 2)
 })
 
