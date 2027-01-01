@@ -28,9 +28,10 @@ const line = (o: object) => JSON.stringify(o) + '\n'
 const taskLine = (text: string) => line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
 const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'mcp__kage__reply', input: { channel: 'C0TEST1', thread_ts: '5.5', text, ...waiting && { waiting, waiting_on: 'owner' } } }] } })
 
+type Reads = Pick<Parameters<typeof listenForSessions>[2], 'chat' | 'search' | 'cards' | 'waiting'>
 type Told = (key: string, text: string, w: World) => { ok: true } | { refused: string }
 type World = ReturnType<typeof world>
-function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: { shell?: Record<string, string>; live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
+function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: Reads & { shell?: Record<string, string>; live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kage-thread-home-'))
   const dir = join(home, '.config', 'kage')
   const cwd = mkdtempSync(join(realpathSync(tmpdir()), 'kage-thread-cwd-'))
@@ -51,7 +52,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   const w = {
     dir, home, project, store, told: [] as string[], asAgent: [] as string[], ended: [] as string[],
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
-    endRun: (who = 'C0TEST1:5.5') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail: 'ok', transcript: join(project, 'sess-a.jsonl') }); l.close() },
+    endRun: (who = 'C0TEST1:5.5', detail = 'ok') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail, transcript: join(project, 'sess-a.jsonl') }); l.close() },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
       const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '', ...OWN_TERMINAL, ...at.shell } })
@@ -64,6 +65,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   }
   const meta = threadMeta({ store, ledgers: { text: () => '', add: () => {} }, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project, files: join(dir, 'files') }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
+    chat: at.chat, search: at.search, cards: at.cards, waiting: at.waiting,
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
     start: text => { w.told.push(`start ${text}`); store.saveSessions({ ...store.sessions(), 'mac:m1': 'sess-a' }); return { ok: true, key: 'mac:m1' } },
@@ -330,4 +332,109 @@ test('a connected app sees a CLI archive on its event stream', { timeout: 15_000
   assert.equal((await w.kage(['thread', 'archive', 'C0TEST1:7.7'])).status, 0)
   await until(() => /"key":"C0TEST1:7\.7"[^}]*"archived":\d+/.test(text))
   assert.match(text, /"key":"C0TEST1:7\.7"[^}]*"archived":\d+/)
+})
+
+const key = 'C0TEST1:5.5'
+const cards = () => [key, 'mac:fern'].map((key, i) => ({ key, id: String(i), title: i ? 'Other' : 'Allow build?', tool: 'Bash', preview: 'private', at: 1, always: false }))
+
+test('read walks chat pages, counts only messages and prints only speakers in text mode', async t => {
+  const asked = { kind: 'asked' as const, who: 'Codex', at: 1, text: 'build' }
+  const step = { kind: 'step' as const, id: 's', at: 2, tool: 'Bash', title: 'work', detail: 'masked' }
+  const reply = { kind: 'reply' as const, at: 3, text: 'ready' }
+  const w = world(t, undefined, {
+    shell: CODEX, cards,
+    waiting: () => [{ thread: key, what: 'Ship?', when: '', place: '#general', link: '' }],
+    chat: (k, cursor) => k !== key ? { refused: 'wrong chat' } : cursor && 'before' in cursor && cursor.before === 50
+      ? { session: 'sess-a', entries: [...Array(22).fill(asked), step], from: 0, next: 50 }
+      : { session: 'sess-a', entries: [reply], from: 50, next: 60 },
+  })
+  await w.listening()
+  const read = (...args: string[]) => w.kage(['thread', 'read', key, ...args])
+  const got = await read('--last', '2', '--json')
+  assert.equal(got.status, 0, got.stderr)
+  assert.deepEqual(JSON.parse(got.stdout), { key, place: '#general', state: 'working', entries: [asked, step, reply], question: 'Ship?', needsYes: ['Allow build?'] })
+  assert.equal((await read('--jq', '.entries | length')).stdout, '21\n')
+  assert.equal((await read('--last', '2')).stdout, 'Codex: build\nKage: ready\n')
+  assert.equal((await read('--last', 'bad')).status, 2)
+})
+
+test('search passes all words to the hub, labels hits and accepts empty results', async t => {
+  const hit = { key, at: 1000, text: 'green fern' }
+  const w = world(t, undefined, { shell: CODEX, search: async query => ({ hits: query === hit.text ? [hit] : [], more: false }) })
+  await w.listening()
+  const search = (...args: string[]) => w.kage(['thread', 'search', ...args])
+  const got = await search('green', 'fern', '--json')
+  assert.equal(got.status, 0, got.stderr)
+  assert.deepEqual(JSON.parse(got.stdout), [{ ...hit, place: '#general' }])
+  assert.match((await search(hit.text)).stdout, /C0TEST1:5.5.*#general.*1970.*green fern/)
+  assert.equal((await search(hit.text, '--jq', '.[0].key')).stdout, JSON.stringify(key) + '\n')
+  const none = await search('red')
+  assert.equal(none.status, 0)
+  assert.match(none.stdout, /No chat mentions .*red/)
+  assert.equal((await search('red', '--json')).stdout, '[]\n')
+})
+
+test('a session cannot read or search even with the key on disk', async t => {
+  for (const shell of [{ KAGE_THREAD: key, KAGE_SESSION: '' }, { KAGE_SESSION: 'sess-a', KAGE_THREAD: '' }]) {
+    const w = world(t, undefined, { shell })
+    await w.listening()
+    for (const verb of ['read', 'search']) assert.equal((await w.kage(['thread', verb, key])).status, 1)
+  }
+})
+
+test('start and send report sent or held and strip output flags from the message', async t => {
+  const w = world(t, () => ({ ok: true, held: true }))
+  await w.listening()
+  assert.deepEqual(JSON.parse((await w.kage(['thread', 'start', 'hi', '--json'])).stdout), { key: 'mac:m1', state: 'sent' })
+  assert.equal((await w.kage(['thread', 'start', '--jq', '.state', 'hi'])).stdout, '"sent"\n')
+  assert.deepEqual(JSON.parse((await w.kage(['thread', 'send', key, 'hi', '--json'])).stdout), { key, state: 'held' })
+  assert.deepEqual(w.told, ['start hi', 'start hi', key + ' hi'])
+})
+
+test('failed outcomes exit 1 and keep partial replies', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('started'))
+    w.endRun(key, 'ended outcome=api_error start=warm')
+    return { ok: true }
+  })
+  await w.listening()
+  const run = (...args: string[]) => w.kage(['thread', 'send', '--wait', '--timeout', '2s', key, 'build', ...args])
+  const failed = await run('--json')
+  assert.equal(failed.status, 1)
+  assert.deepEqual(JSON.parse(failed.stdout), { key, state: 'failed', replies: ['started'] })
+  assert.equal((await run('--jq', '.state')).stdout, '"failed"\n')
+  assert.equal((await run()).status, 1)
+})
+
+for (const json of [true, false]) test('a pending card waits until timeout and is named once, json ' + json, async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('started'))
+    w.endRun()
+    return { ok: true }
+  }, { cards })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '1s', key, 'build', ...json ? ['--json'] : []])
+  assert.equal(r.status, 1)
+  assert.equal(r.stderr.split('Allow build?').length, 2)
+  assert.doesNotMatch(r.stderr, /Other|private/)
+  if (json) assert.deepEqual(JSON.parse(r.stdout), { key, state: 'timeout', replies: ['started'], needsYes: ['Allow build?'] })
+  else assert.equal(r.stdout, 'started\n')
+})
+
+test('logs as JSON keeps the last lines from hub.log including unstructured output', async t => {
+  const w = world(t)
+  writeFileSync(join(w.dir, 'hub.log'), 'old\n2025-01-01T00:00:00Z [kage] ready\nplain\n')
+  const logs = await w.kage(['logs', '2', '--json'])
+  assert.deepEqual(JSON.parse(logs.stdout), [{ at: '2025-01-01T00:00:00Z', text: 'ready' }, { text: 'plain' }])
+})
+
+test('an agent receives one JSON answer and the open question before run.end', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(agentLine(text) + replyLine('Ready.') + replyLine('Ship now?', 'Ship?'))
+    return { ok: true }
+  }, { shell: CODEX })
+  await w.listening()
+  const r = await w.kage(['thread', 'start', '--wait', '--timeout', '1s', '--json', 'build'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { key: 'mac:agent-codex-m1', state: 'asks', replies: ['Ready.', 'Ship now?'], question: 'Ship?' })
 })

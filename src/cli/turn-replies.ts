@@ -1,50 +1,105 @@
 import { statSync } from 'node:fs'
-import { whoOf } from '../core/events.ts'
+import { outcomeOf, whoOf } from '../core/events.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
 import { openReadOnly } from '../runtime/sqlite.ts'
 import { newLines } from '../runtime/transcript-tail.ts'
+import { callingAgent } from './calling-agent.ts'
 import { DB, TRANSCRIPTS } from './home.ts'
+import { cardsFor } from './hub-ask.ts'
+import { printJson, type Output } from './output.ts'
 
-type Turn = { key: string; place: string; opening: string; span: string; timeoutMs: number }
+type Turn = { out: Output; key: string; place: string; opening: string; span: string; timeoutMs: number }
+type End = { transcript: string; detail: string }
 const sizeOf = (file: string) => { try { return statSync(file).size } catch { return 0 } }
 
-export function repliesFrom() {
+function turnEnds() {
   const db = openReadOnly(DB)
-  const fileOf = (key: string) => { const r = db.prepare('select claude_id from sessions where key = ?').get(key) as { claude_id?: string } | undefined; return r?.claude_id ? `${TRANSCRIPTS}/${r.claude_id}.jsonl` : '' }
   const startId = Number((db.prepare('select coalesce(max(id), 0) n from events').get() as { n: number }).n)
-  const read = new Map<string, number>()
-  const endOf = (key: string, since: string) => db.prepare("select transcript from events where id > ? and kind = 'run.end' and who = ? and at >= ? order by id limit 1").get(startId, whoOf(key), since) as { transcript: string } | undefined
-
-  function added(file: string) {
-    if (!file) return []
-    const { lines, offset } = newLines(file, read.get(file) ?? 0)
-    read.set(file, offset)
-    return lines
-  }
-
   return {
-    skipWritten(key: string) { const file = fileOf(key); if (file) read.set(file, sizeOf(file)) },
-    async print({ key, place, opening, span, timeoutMs }: Turn) {
-      let readAt: string | undefined
-      const repliesSince = (raw: string) => {
-        if (readAt) return repliesIn(raw)
-        if (userLineWith(raw, opening)) readAt = new Date(stepTime(raw) ?? Date.now()).toISOString()
-        return []
-      }
-      function step(): boolean {
-        const ended = readAt ? endOf(key, readAt) : undefined
-        const files = new Set([fileOf(key), ...ended?.transcript ? [ended.transcript] : []])
-        for (const reply of [...files].flatMap(added).flatMap(repliesSince)) {
-          console.log(reply.text)
-          if (reply.asksOwner) { console.error(`${place} waits on your answer: ${reply.asksOwner}\nAnswer with kage thread send ${key} <text>.`); return true }
-        }
-        return Boolean(ended)
-      }
-      const deadline = Date.now() + timeoutMs
-      while (!step()) {
-        if (Date.now() > deadline) { console.error(`No end of the turn within ${span}. It goes on: follow it with kage thread follow ${key}.`); process.exit(1) }
-        await new Promise(res => setTimeout(res, 500))
-      }
+    fileOf: (key: string) => { const r = db.prepare('select claude_id from sessions where key = ?').get(key) as { claude_id?: string } | undefined; return r?.claude_id ? `${TRANSCRIPTS}/${r.claude_id}.jsonl` : '' },
+    endOf: (key: string, since: string) => db.prepare("select transcript, detail from events where id > ? and kind = 'run.end' and who = ? and at >= ? order by id limit 1").get(startId, whoOf(key), since) as End | undefined,
+  }
+}
+
+function tailOf() {
+  const read = new Map<string, number>()
+  return {
+    skip: (file: string) => { if (file) read.set(file, sizeOf(file)) },
+    added(file: string) {
+      if (!file) return []
+      const { lines, offset } = newLines(file, read.get(file) ?? 0)
+      read.set(file, offset)
+      return lines
     },
+  }
+}
+
+function turnReader(key: string, opening: string, { fileOf, endOf }: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
+  let readAt: string | undefined
+  const repliesSince = (raw: string) => {
+    if (readAt) return repliesIn(raw)
+    if (userLineWith(raw, opening)) readAt = new Date(stepTime(raw) ?? Date.now()).toISOString()
+    return []
+  }
+  return () => {
+    const ended = readAt ? endOf(key, readAt) : undefined
+    const files = new Set([fileOf(key), ...ended?.transcript ? [ended.transcript] : []])
+    return { replies: [...files].flatMap(added).flatMap(repliesSince), ended: ended ?? (readAt ? endOf(key, readAt) : undefined) }
+  }
+}
+
+function failureOf(ended?: End) {
+  const outcome = ended && outcomeOf(ended.detail)
+  return outcome && outcome !== 'ok' && outcome !== 'nothing_posted' ? outcome : undefined
+}
+
+function waitingCards(key: string, place: string) {
+  const announced = new Set<string>()
+  return async () => {
+    const cards = await cardsFor(key)
+    for (const card of cards.filter(c => !announced.has(c.id))) {
+      console.error(`${place} waits for the owner to answer: ${card.title}`)
+      announced.add(card.id)
+    }
+    return cards
+  }
+}
+
+const askedLine = (key: string, place: string, question: string) => callingAgent()
+  ? `${place} waits on the owner's answer: ${question}\nThe owner answers it in the Kage app. Read the chat later with kage thread read ${key}.`
+  : `${place} waits on your answer: ${question}\nAnswer with kage thread send ${key} <text>.`
+
+async function printTurn({ out, key, place, opening, span, timeoutMs }: Turn, ends: ReturnType<typeof turnEnds>, added: (file: string) => string[]) {
+  const said: string[] = [], next = turnReader(key, opening, ends, added), cardsNow = waitingCards(key, place), deadline = Date.now() + timeoutMs
+  let question: string | undefined
+  const finish = async (state: 'done' | 'asks' | 'failed' | 'timeout', more: object = {}) => {
+    if (state === 'failed' || state === 'timeout') process.exitCode = 1
+    if (out.json) await printJson({ key, state, replies: said, question, ...more }, out.jq)
+  }
+  for (;;) {
+    const cards = await cardsNow(), { replies, ended } = next(), failure = failureOf(ended)
+    for (const reply of replies) {
+      said.push(reply.text)
+      if (!out.json) console.log(reply.text)
+      question = reply.asksOwner || question
+    }
+    if (!cards.length && (ended || question)) {
+      if (failure) console.error(`${place} failed: ${failure}.`)
+      else if (question) console.error(askedLine(key, place, question))
+      return finish(failure ? 'failed' : question ? 'asks' : 'done')
+    }
+    if (Date.now() >= deadline) {
+      console.error(`No end of the turn within ${span}. It goes on: follow it with kage thread follow ${key}.`)
+      return finish('timeout', cards.length ? { needsYes: cards.map(c => c.title) } : {})
+    }
+    await new Promise(res => setTimeout(res, Math.min(500, deadline - Date.now())))
+  }
+}
+
+export function repliesFrom() {
+  const ends = turnEnds(), { skip, added } = tailOf()
+  return {
+    skipWritten: (key: string) => skip(ends.fileOf(key)),
+    print: (turn: Turn) => printTurn(turn, ends, added),
   }
 }

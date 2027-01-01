@@ -1,10 +1,11 @@
+import type { AppCard } from '../core/app-contract.ts'
 import { refusedLine } from '../core/board.ts'
 import { callingAgent, whyAgent } from './calling-agent.ts'
 import { askHub, inTerminal, NO_ANSWER, notRunning } from './home.ts'
 import { errVoice } from './voice.ts'
 
 export function die(line: string): never { console.error(line); process.exit(1) }
-export const ownerOnly = (why: string) => { if (process.env.KAGE_CLAUDE) die(`This shell runs inside Kage: ${why}`) }
+export const ownerOnly = (why: string) => { if (!inTerminal || process.env.KAGE_CLAUDE) die(`This shell runs inside Kage: ${why}`) }
 export function ownerSaysYes(what: string) {
   if (callingAgent()) die(`An agent cannot ${what}: the owner runs this command in their own terminal. ${whyAgent()}`)
 }
@@ -23,4 +24,9 @@ export async function askForText(question: object, command: string) {
   const r = await askRunning<{ text?: string; refused?: string }>(question, silent)
   if (typeof r.refused === 'string') die(refusedLine(r.refused, inTerminal))
   return { text: r.text, older: `The hub runs older code: kage restart picks up ${command}.` }
+}
+
+export async function cardsFor(key: string) {
+  const { rows } = await askOrDie<{ rows: AppCard[]; refused?: string }>({ type: 'cards' }, 'Could not check permissions', r => Array.isArray(r.rows))
+  return rows.filter(card => card.key === key)
 }

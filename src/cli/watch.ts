@@ -5,6 +5,7 @@ import { openReadOnly } from '../runtime/sqlite.ts'
 import { slackLinkKey } from '../core/conversations.ts'
 import { stepTime, transcriptSteps, type Step } from '../core/transcript.ts'
 import { spokenStep } from '../core/voice.ts'
+import { logRow } from './log-rows.ts'
 import { voice } from './voice.ts'
 import { newLines } from '../runtime/transcript-tail.ts'
 
@@ -38,8 +39,8 @@ function hubLines(first: boolean) {
   const r = newLines(hubLog, offsets.get(hubLog)!)
   offsets.set(hubLog, r.offset)
   for (const raw of first ? r.lines.slice(-20) : r.lines) {
-    const m = /^(\S+Z) (?:\[kage\] )?(.*)$/.exec(raw)
-    print(m ? Date.parse(m[1]!) || Date.now() : Date.now(), 'Kage itself', { kind: 'says', text: m ? m[2]! : raw })
+    const { at, text } = logRow(raw)
+    print(at ? Date.parse(at) : Date.now(), 'Kage itself', { kind: 'says', text })
   }
 }
 
