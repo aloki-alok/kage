@@ -61,12 +61,10 @@ function turnReader(key: string, opening: string, { fileOf, endsOf }: ReturnType
     return mine ? repliesIn(raw) : []
   }
   return () => {
-    const lines = added(fileOf(key))
+    const files = new Set([...endsOf(key).map(e => e.transcript), fileOf(key)].filter(Boolean)), lines = [...files].flatMap(added)
     ends = endsOf(key)
     const said = lines.flatMap(repliesOf), ours = starts.map(endAfter)
-    for (const end of ours) if (end?.transcript) said.push(...added(end.transcript).flatMap(repliesOf))
-    const answered = ours.slice(1)
-    return { said, ended: ours.length > 0 && ours.every(Boolean), failure: (answered.length ? answered : ours).map(failureOf).find(Boolean) }
+    return { said, ended: ours.length > 0 && ours.every(Boolean), failure: ours.map(failureOf).find(Boolean) }
   }
 }
 
