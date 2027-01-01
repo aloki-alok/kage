@@ -458,6 +458,27 @@ test('one failed step out of two that the owner approved is a failure', async t 
   assert.deepEqual([r.status, r.answer.state], [1, 'failed'])
 })
 
+test('a failed turn is a failure even when its approved step works', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('asked'))
+    w.endRun(key, 'ended outcome=api_error start=warm')
+    w.transcript(taskLine(YES) + replyLine('the step is done'))
+    w.endRun()
+    return { ok: true }
+  })
+  assert.equal((await sendAndWait(w)).answer.state, 'failed')
+})
+
+test('a wait finds its turn when the chat already moved to a new session', async t => {
+  const w = world(t, (_, text, w) => {
+    w.transcript(taskLine(text) + replyLine('the build is green'))
+    w.endRun()
+    w.store.saveSessions({ ...w.store.sessions(), [key]: 'sess-b' })
+    return { ok: true }
+  })
+  assert.deepEqual((await sendAndWait(w, 'build', '3s')).answer, { key, state: 'done', replies: ['the build is green'] })
+})
+
 test('a wait leaves out the replies to a later message in the same chat', async t => {
   const w = world(t, (_, text, w) => {
     w.transcript(taskLine(text) + replyLine('the build is green'))

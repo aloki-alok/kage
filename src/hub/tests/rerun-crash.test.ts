@@ -12,6 +12,7 @@ import { lostMessages, lostRuns } from '../../runtime/lost-runs.ts'
 import { asCounted, listed, postedSince } from '../../core/rerun.ts'
 import { scheduler } from '../../runtime/scheduler.ts'
 import { turnEnds } from '../turn-ends.ts'
+import { stepsLeft } from '../app-reads.ts'
 import { hubInbox, recover, sessionHandoff } from '../handoff.ts'
 
 const NOW = 1_000_000
@@ -198,6 +199,72 @@ for (const [from, asked] of Object.entries(ASKED)) test(`two answered steps of $
   await two.limits.tick(until)
   await flush()
   assert.deepEqual(texts(two.sent), SAID_YES)
+})
+
+const yesTo = (asked: Task, content = SAID_YES[0]!) => ({ ...asked, content })
+const everyDay = (l: ReturnType<typeof life>) => l.store.addSchedule({ id: 'j1', key: KEY, cron: '0 9 * * *', prompt: 'check', recurring: true, fromOwner: true, created: 1, lastFired: 1 })
+
+test('a stop right after the owner answers and before a session has the answer: it still runs', async () => {
+  const path = disk()
+  dies(() => life(path, { dies: 'before-send' }).handoff.answered(KEY, yesTo(job())))
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(texts(two.sent), [SAID_YES[0]])
+})
+
+test('an answer that no session takes is handed back and not kept', () => {
+  const one = life(disk(), { delivery: 'failed' })
+  assert.equal(one.handoff.answered(KEY, yesTo(job())).length, 1)
+  assert.deepEqual(one.turns.left(), [])
+})
+
+test('an approved step that runs again after a restart does not count as the next run of its job', async () => {
+  const path = disk(), one = life(path)
+  everyDay(one)
+  one.handoff.answered(KEY, yesTo(job()))
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(texts(two.sent), [SAID_YES[0]])
+  assert.equal(two.store.schedules()[0]!.lastFired, 1)
+})
+
+test('an approved step that waits for both the limit and a retry runs once', async () => {
+  const path = disk(), one = life(path), until = NOW + 60_000
+  one.handoff.answered(KEY, yesTo(job()))
+  const step = one.sent[0]!
+  one.limits.turn(KEY, [step], { kind: 'rate_limit', until }, NOW)
+  one.limits.turn(KEY, [step], { kind: 'rate_limit', until }, NOW)
+  const two = life(path)
+  await two.boot()
+  await two.limits.tick(until)
+  assert.deepEqual(texts(two.sent), [SAID_YES[0]])
+})
+
+test('an answered step counts as left until it has run: while it runs, in a pause and before a retry, and other work never counts', () => {
+  const l = life(disk()), until = NOW + 60_000
+  l.handoff.toSession('C0TEST2:1.000', task('7.000'))
+  l.retries.add('C0TEST2:1.000', [job()], NOW)
+  assert.deepEqual(stepsLeft(l.store), [])
+  l.handoff.answered(KEY, yesTo(job()))
+  const step = l.sent.at(-1)!
+  assert.deepEqual(stepsLeft(l.store), [KEY])
+  l.turns.closed([step])
+  assert.deepEqual(stepsLeft(l.store), [])
+  l.retries.add(KEY, [step], NOW)
+  assert.deepEqual(stepsLeft(l.store), [KEY])
+  l.retries.settled([step])
+  l.limits.turn(KEY, [step], { kind: 'rate_limit', until }, NOW)
+  assert.deepEqual(stepsLeft(l.store), [KEY])
+})
+
+test('a step approved before an update, kept under its old name, runs once and is closed', async () => {
+  const path = disk(), one = life(path), old = task('', { ...inApp, ownerAnswer: true, id: 'u1', content: '' })
+  one.store.save('open-turns', { 'app:chat:u1': { key: KEY, at: NOW, sent: true, unread: true, text: SAID_YES[0], task: old }, 'once:j1': { key: KEY, at: NOW, sent: true, unread: true, text: SAID_YES[1], task: job({ once: true, ownerAnswer: true, content: '' }) } })
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(texts(two.sent), SAID_YES)
+  two.turns.closed(two.sent)
+  assert.deepEqual(two.turns.left(), [])
 })
 
 test('a recurring job and an app message that never reached a session run again with their own words', async () => {

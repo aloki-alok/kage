@@ -27,6 +27,14 @@ test('a lost run goes out again after 5 minutes, once', () => {
   assert.deepEqual(w.sent, ['C1:5.5 j1'])
 })
 
+test('a step the owner approved goes out again when its job is gone by then', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1', { ownerAnswer: true, id: 'a' }), run('j1', { ownerAnswer: true, id: 'b' }), run('j1')], 0)
+  w.jobs.clear()
+  w.lost.tick(5 * MIN)
+  assert.deepEqual(w.out.map(t => t.id), ['a', 'b'])
+})
+
 test('a run that keeps failing is tried less often, and given up after 12 hours with one notice', () => {
   const w = world()
   w.lost.add('C1:5.5', [run('j1')], 0)
