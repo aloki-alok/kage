@@ -21,7 +21,7 @@ function wakesPhones(endpoint: string): boolean {
 }
 
 const sized = (bytes: number) => z.string().refine(text => /^[\w-]+=*$/.test(text) && Buffer.from(text, 'base64url').length === bytes)
-const address = z.strictObject({ previews: z.boolean().optional(), endpoint: z.string().max(2000).refine(wakesPhones), p256dh: sized(65), auth: sized(16) })
+const address = z.strictObject({ previews: z.boolean().optional().transform(on => on === false ? false : undefined), endpoint: z.string().max(2000).refine(wakesPhones), p256dh: sized(65), auth: sized(16) })
 const joining = z.looseObject({ previews: address.shape.previews, endpoint: address.shape.endpoint, keys: z.looseObject({ p256dh: address.shape.p256dh, auth: address.shape.auth }) })
 const stored = z.strictObject({ version: z.literal(1), keys: z.strictObject({ publicKey: z.string(), privateKey: z.string() }), phones: z.record(z.string(), address.extend({ endpoint: z.string() })) })
 type Stored = z.infer<typeof stored>
@@ -30,7 +30,7 @@ const detail = z.string().optional()
 const thread = z.object({ title: detail, topic: detail, place: detail, preview: detail, key: z.string(), state: z.string(), connector: z.string().optional(), replyAt: z.number().optional(), failed: z.boolean().optional(), muted: z.boolean().optional() })
 const answers = {
   threads: z.looseObject({ rows: z.array(thread) }),
-  waiting: z.looseObject({ rows: z.array(z.object({ what: detail, when: z.string(), thread: z.string() })) }),
+  waiting: z.looseObject({ rows: z.array(z.object({ what: detail, alertQuestion: detail, when: z.string(), thread: z.string() })) }),
   cards: z.looseObject({ rows: z.array(z.object({ title: detail, tool: detail, preview: detail, id: z.string(), key: z.string() })) }),
   settings: z.looseObject({ notifications: z.boolean() }),
 }

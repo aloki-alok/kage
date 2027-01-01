@@ -57,7 +57,7 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar, befor
     return !['work', 'needs', 'queued', 'held'].includes(r.mark) && answered(prev, r);
   });
   return [
-    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: chatKey(r.key), question: r.what ?? r.title })),
+    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: chatKey(r.key), question: r.alertQuestion ?? r.what ?? r.title })),
     ...newCards.map((c): NoticeEvent => ({ kind: 'card', key: chatKey(c.key), request: cardRequest(c) })),
     ...(failed ? [{ kind: 'failed', key: main.key, main: true, title: main.title } as const] : []),
     ...(reply ? [{ kind: 'reply', key: main.key, main: true, title: main.title, preview: main.preview! } as const] : []),

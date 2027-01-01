@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert } from '../alerts.ts';
-import { MAIN_ROW, readSidebar, type SideRow, type Sidebar } from '../sidebar.ts';
+import { noticePlan, phonePlan } from '../../../src/core/app-contract.ts';
+import { inboxActOf } from '../../../src/core/inbox.ts';
+import { tsvRow } from '../../../src/core/ledgers.ts';
+import { phoneAlerts } from '../../../src/core/phone-alerts.ts';
+import { rowHands } from '../../../src/hub/app-reads.ts';
+import { ownerInbox } from '../../../src/hub/inbox.ts';
+import { requestOf, SEND } from '../answer-place.ts';
+import { MAIN_ROW, readSidebar, waitsOf, type SideRow, type Sidebar } from '../sidebar.ts';
 
 const row = (key: string, title: string, mark: SideRow['mark'], sub?: string): SideRow => ({ kind: 'chat', key, title, mark, meta: '', ...(sub && { sub }) });
 const ask = (key: string, title: string, sub: string): SideRow => ({ ...row(key, title, 'needs', sub), kind: 'needs' });
@@ -125,4 +132,37 @@ test('a card for a bare command alerts with the command marked as code, so no ch
 test('a command still shows when the card has no title', () => {
   const card = { id: 'fern', key: 'mac:fern', tool: 'Bash', preview: 'RUN *Build', at: 5, always: false, title: '  ' };
   assert.deepEqual(alertsBetween(sidebar([], []), sidebar([], []), [], [card]), [{ kind: 'card', key: card.key, request: '`RUN *Build`' }]);
+});
+
+test('a secret in a question stays out of both alerts and the original question still accepts all inbox actions', async () => {
+  const when = '2026-12-01T10:00:00.000Z', thread = 'C0TEST1:1.1', placeOf = () => '#fern';
+  for (const [what, safe] of [
+    ['Rotate postgres://app:fernpass42@db/x now?', 'Rotate postgres://[token]@db/x now?'],
+    ['Rotate fern-saved-value now?', 'Rotate [secret] now?'],
+  ] as const) {
+    const ledger = tsvRow([when, 'open', thread, '', what, '', '', '', '', 'Draft ready']);
+    const actions: string[] = [];
+    const ledgers = { text: () => ledger, add: (_name: string, cells: string[]) => actions.push(cells[0]!) };
+    const parts = { ledgers, placeOf, hands: {}, OWNER_KEY: 'fixture-owner', secrets: { test: 'fern-saved-value' }, sessionKeys: () => [thread] };
+    const rows = rowHands(parts as unknown as Parameters<typeof rowHands>[0]).waiting();
+    const before = sidebar([], []), after = readSidebar(before, { type: 'waiting', rows }, Date.parse(when));
+    const mac = noticePlan(alertsBetween(before, after)[0]!);
+    const look = { threads: [], waiting: rows, cards: [] };
+    const start = phoneAlerts(undefined, { ...look, waiting: [] }, 0).next;
+    const waiting = phoneAlerts(start, look, 1).next;
+    const phone = phonePlan(phoneAlerts(waiting, look, 20001).send[0]!);
+    for (const plan of [mac, phone]) {
+      assert.equal(plan.title, 'Kage has a question: ' + safe);
+      assert.doesNotMatch(plan.body, /fernpass42|fern-saved-value/);
+    }
+    const wait = waitsOf(after, after.needs, [])[0]!;
+    const inbox = ownerInbox({ ledgers, placeOf, store: {}, reopen: assert.fail, post: async () => {}, tell: () => ({ ok: true }) } as unknown as Parameters<typeof ownerInbox>[0]);
+    for (const choice of [{ by: 'words', text: 'Yes' }, { by: 'button', label: SEND }, { by: 'dismiss' }] as const) {
+      const act = inboxActOf(requestOf(wait, choice).fields)!;
+      const result = await inbox.actOn(act);
+      assert.ok('text' in result, JSON.stringify(result));
+      assert.equal(act.what, what);
+    }
+    assert.deepEqual(actions, ['answered', 'sent', 'expired']);
+  }
 });

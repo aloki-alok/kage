@@ -2,7 +2,7 @@ import { MAIN_CHAT } from './conversations.ts'
 
 type Thread = { title?: string; topic?: string; place?: string; preview?: string; key: string; connector?: string | undefined; state: string; replyAt?: number | undefined; failed?: boolean | undefined; muted?: boolean | undefined }
 type Card = { id: string; key: string; title?: string; tool?: string; preview?: string }
-export type Look = { threads: Thread[]; waiting: { when: string; thread: string; what?: string }[]; cards: Card[] }
+export type Look = { threads: Thread[]; waiting: { when: string; thread: string; what?: string; alertQuestion?: string }[]; cards: Card[] }
 
 export function cardRequest({ tool, title: raw = '', preview = '' }: Card) {
   const title = raw.trim()
@@ -40,7 +40,7 @@ const inTheApp = (t: Thread) => t.key === MAIN_CHAT || t.connector === 'mac' || 
 
 function openAsks({ waiting, cards }: Look) {
   return [
-    ...waiting.map(w => ({ id: `ask ${w.thread} ${w.when}`, open: chatOf(w.thread), kind: 'ask' as const, question: w.what ?? '' })),
+    ...waiting.map(w => ({ id: `ask ${w.thread} ${w.when}`, open: chatOf(w.thread), kind: 'ask' as const, question: w.alertQuestion ?? w.what ?? '' })),
     ...cards.map(c => ({ id: `card ${c.id}`, open: chatOf(c.key), kind: 'card' as const, request: cardRequest(c) })),
   ]
 }

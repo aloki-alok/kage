@@ -368,3 +368,23 @@ test('even a chat key too long to fit cannot overflow a push', async t => {
   await s.later(20)
   assert.ok(s.sizes[0]! <= 4096)
 })
+
+test('default previews keep the old phone file shape even after turning previews back on', t => {
+  const s = setup(t), phone = address('fern')
+  const saved = () => readFileSync(join(s.dir, 'phone-alerts.json'), 'utf8')
+  for (const previews of [true, false, true]) {
+    assert.equal(s.push.join('p1', { ...phone, previews }), true)
+    if (previews) assert.doesNotMatch(saved(), /"previews"/)
+    else assert.match(saved(), /"previews":false/)
+  }
+})
+
+test('saving another phone also drops an old explicit default', t => {
+  const s = setup(t), file = join(s.dir, 'phone-alerts.json')
+  s.push.join('p1', address('fern'))
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"p1":{', '"p1":{"previews":true,'))
+  s.make().join('p2', address('mint'))
+  const saved = readFileSync(file, 'utf8')
+  assert.match(saved, /"p1"/)
+  assert.doesNotMatch(saved, /"previews"/)
+})

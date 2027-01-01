@@ -11,5 +11,6 @@ export function clipWords(text: string, limit: number) {
   const last = characters.segment(text).containing(limit)!
   const kept = text.slice(0, last.index).trimEnd()
   if (kept.length < last.index || /\s/.test(text[limit]!)) return kept
-  return kept.replace(/\s+\S+$/, '') || kept
+  const words = kept.replace(/\s+\S+$/, '')
+  return limit - words.length > limit / 3 ? kept : words
 }

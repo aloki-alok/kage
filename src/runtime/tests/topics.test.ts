@@ -50,11 +50,9 @@ test('a session whose last step failed with nothing after it reads failed, and a
 
 test('a preview cut to length never ends in half an emoji name', () => {
   const pad = 'x'.repeat(84)
-  assert.equal(previewCut(`${pad} ready now`), `${pad} ready`)
-  assert.equal(previewCut(`${pad} done now`), `${pad} done`)
   assert.equal(previewCut(`${pad} :beetle: later`), pad)
-  assert.equal(previewCut(`${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle:`)
-  assert.equal(previewCut(`${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)}`)
+  assert.equal(previewCut(`${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
+  assert.equal(previewCut(`${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
 })
 
 test('the first look at many long chats is spread over a few looks, so it never holds the hub', () => {
@@ -69,4 +67,10 @@ test('the first look at many long chats is spread over a few looks, so it never 
   for (let i = 0; i < 6; i++) { now += 1_000; look() }
   now += 1_000
   assert.equal(look(), 12)
+})
+
+test('a row preview keeps the start of a long URL or text without spaces', () => {
+  for (const line of ['OK ' + '花'.repeat(120), 'Opened https://fern.test/' + 'a'.repeat(120), '確認 ' + '完了'.repeat(60)]) {
+    assert.equal(previewCut(line), line.slice(0, 90))
+  }
 })

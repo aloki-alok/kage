@@ -69,3 +69,33 @@ test('previews mask tokens, keep commands intact and stop before a partial word'
   assert.match(reply.body, /^(👩🏽‍🌾)+$/u);
   assert.ok(reply.body.length <= 120);
 });
+
+test('card alerts mask inline credentials and keep the rest of the command', () => {
+  for (const [command, safe] of [
+    ['PGPASSWORD=fernpass psql garden', 'PGPASSWORD=[secret] psql garden'],
+    ['TOKEN="fern pass" run job', 'TOKEN=[secret] run job'],
+    ['curl -u admin:fernpass https://fern.test', 'curl -u admin:[secret] https://fern.test'],
+    ["curl -u 'admin:fern pass' /check", "curl -u 'admin:[secret]' /check"],
+    ['mysql -pfernpass garden', 'mysql -p[secret] garden'],
+    ['curl -H "x-api-key: fernpass" /check', 'curl -H "x-api-key: [secret]" /check'],
+    ["curl -H 'Authorization: Basic fernpass' /check", "curl -H 'Authorization: [secret]' /check"],
+    ['curl -H "Authorization: fernpass" /check', 'curl -H "Authorization: [secret]" /check'],
+    ["sync --password 'fern pass' garden", 'sync --password [secret] garden'],
+    ['sync --password=fernpass garden', 'sync --password=[secret] garden'],
+    ['curl -H Authorization:"fern pass" /check', 'curl -H Authorization:[secret] /check'],
+    ['git log -pfile --pretty=short', 'git log -pfile --pretty=short'],
+  ] as const) {
+    const request = '`' + command + '`';
+    const plan = noticePlan({ kind: 'card', key: 'mac:fern', request });
+    assert.equal(plan.title, 'Kage needs your yes: ' + safe);
+  }
+});
+
+test('a long unbroken word keeps most of the alert and never splits an emoji', () => {
+  const body = (preview: string) => noticePlan({ kind: 'reply', key: 'dm', main: true, title: 'Kage', preview }).body;
+  for (const text of ['OK ' + '花'.repeat(150), 'Opened https://fern.test/' + 'a'.repeat(150), '確認 ' + '完了'.repeat(80)]) {
+    assert.equal(body(text), text.slice(0, 120));
+  }
+  assert.equal(body('OK ' + '👩🏽‍🌾'.repeat(40)), 'OK ' + '👩🏽‍🌾'.repeat(16));
+  assert.equal(body('a'.repeat(80) + ' ' + 'b'.repeat(50)), 'a'.repeat(80));
+});

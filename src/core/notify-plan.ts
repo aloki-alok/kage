@@ -53,10 +53,28 @@ const KIND_SAYS: Record<Note['kind'], string | undefined> = {
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+const argument = /(?:'[^']*(?:'|$)|"(?:\\.|[^"\\])*(?:"|$)|\\.|[^\s'"\\;&|])+/.source;
+const assigned = new RegExp(String.raw`(\b[\w-]*(?:password|passwd|token|secret|api[_-]?key)\s*=\s*|--(?:password|token|api-key)\s+)${argument}`, 'gi');
+const header = new RegExp(String.raw`(["'])(x-api-key|authorization):\s*.*?\1|(\b(?:x-api-key|authorization):\s*)(?:(?:basic|bearer)\s+)?${argument}`, 'gi');
+const userPassword = new RegExp(String.raw`((?:^|\s)(?:-u\s*|--user[=\s]+))(${argument})`, 'g');
+const mysqlPassword = new RegExp(String.raw`(\s-p)${argument}`, 'g');
+
+function maskCommand(text: string) {
+  const hidden = text
+    .replace(header, (_, quote: string, name: string, bare: string) => bare ? bare + '[secret]' : quote + name + ': [secret]' + quote)
+    .replace(assigned, '$1[secret]')
+    .replace(userPassword, (_, flag: string, pair: string) => {
+      const quote = /^(['"])/.exec(pair)?.[1] ?? '';
+      return flag + pair.replace(/:.*/, ':[secret]' + quote);
+    });
+  return /\b(?:mysql|mysqldump|mariadb)\b/.test(hidden) ? hidden.replace(mysqlPassword, '$1[secret]') : hidden;
+}
+
 function snippet(value: string, request = false) {
-  const line = oneLine(maskSecrets(value, []));
-  const command = request && line.startsWith('`') && line.endsWith('`');
-  const text = command ? line.slice(1, -1).trim() : plainSlack(request ? lowerFirst(line) : line);
+  const command = request && value.startsWith('`') && value.endsWith('`');
+  const raw = command ? value.slice(1, -1) : value;
+  const line = oneLine(maskSecrets(request ? maskCommand(raw) : raw, []));
+  const text = command ? line : plainSlack(request ? lowerFirst(line) : line);
   return clipWords(maskSecrets(text, []), 120);
 }
 
