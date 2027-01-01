@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url'
 import type { Reloaded } from '../core/settings.ts'
-import { askHub } from './home.ts'
+import { askHub, unlessBlocked } from './home.ts'
 
 const olderHub = (what: string) => new Error(`${what}. It may run older code: kage restart applies the file.`)
 
 export const reload = () => askHub<Reloaded>({ type: 'reload' }).catch((e: Error) => {
+  unlessBlocked(e)
   throw e.message === 'silent' ? olderHub('The hub did not answer') : new Error('Kage is not running, so the file is read at the next kage start.')
 }).then(r => {
   if (!('refused' in r) && !r.changed) throw olderHub('The hub gave no answer')

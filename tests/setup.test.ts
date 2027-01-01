@@ -14,11 +14,12 @@ function world() {
   const dir = join(root, 'code'), conf = join(root, 'conf'), bin = join(root, 'bin'), home = join(root, 'home')
   for (const d of [dir, conf, bin, home, join(dir, 'src', 'cli'), join(dir, 'src', 'core')]) mkdirSync(d, { recursive: true })
   copyFileSync(join(REPO, 'setup.sh'), join(dir, 'setup.sh'))
-  for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
+  for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts', 'skill.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
   mkdirSync(join(dir, 'src', 'runtime'), { recursive: true })
   for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'sqlite.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'claude-bin.ts', 'slack-scopes.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
   symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'))
   for (const f of readdirSync(join(REPO, 'src', 'core')).filter(f => f.endsWith('.ts'))) cpSync(join(REPO, 'src', 'core', f), join(dir, 'src', 'core', f))
+  cpSync(join(REPO, 'agent-skills'), join(dir, 'agent-skills'), { recursive: true })
   const env = join(conf, 'env')
   exe(join(dir, 'service.sh'), `#!/usr/bin/env bash
 case "$1" in
@@ -38,7 +39,7 @@ esac
     }, (e, stdout, stderr) => res({ code: e ? Number(e.code ?? 1) : 0, out: stdout + stderr }))
     p.stdin!.end(stdin)
   })
-  return { root, dir, conf, env, run }
+  return { root, dir, conf, home, env, run }
 }
 
 const ANSWERS = 'kagetest\n\nxapp-TEST xoxp-TEST xoxb-TEST\n'
@@ -66,6 +67,35 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.deepEqual(JSON.parse(readFileSync(join(w.conf, 'secrets.json'), 'utf8')).slack, { user: 'xoxp-TEST', bot: 'xoxb-TEST', signing: sig })
     assert.match(r.out, /Connected to Slack\. Tag @kagetest/)
   })
+  test('setup teaches the coding agents it finds to hand work to Kage, names them, and says how to undo it', async () => {
+    const w = world()
+    for (const d of ['.claude', '.codex']) mkdirSync(join(w.home, d))
+    const r = await w.run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Agents\s+Claude Code and Codex can hand me work/)
+    assert.match(r.out, /kage skill off/)
+    for (const at of ['.claude', '.agents']) assert.ok(existsSync(join(w.home, at, 'skills/use-kage/SKILL.md')), at)
+  })
+  test('setup goes on when a skill of the same name is yours, and says it left that one', async () => {
+    const w = world()
+    mkdirSync(join(w.home, '.claude/skills/use-kage'), { recursive: true })
+    const r = await w.run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /use-kage is not from Kage, so I left it/)
+    assert.match(r.out, /I am running/)
+  })
+  test('with no coding agent on the computer, setup says nothing about agents', async () => {
+    const r = await world().run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
+    assert.equal(r.code, 0, r.out)
+    assert.doesNotMatch(r.out, /Agents|coding agent/)
+  })
+  test('setup on a Kage that already runs teaches the agents too', async () => {
+    const w = world()
+    mkdirSync(join(w.home, '.claude'))
+    writeFileSync(join(w.conf, 'status'), `connected x pid ${process.pid} as @kage\n`)
+    const r = await w.run(['setup'], '')
+    assert.match(r.out, /Agents\s+Claude Code can hand me work/)
+  })
   test('s skips Slack: it saves the name, starts Kage and sends the person to the app', async () => {
     const w = world()
     const r = await w.run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
@@ -81,6 +111,7 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.equal(r.code, 0, r.out)
     assert.match(r.out, /Kage is set up and connected to Slack/)
     assert.doesNotMatch(r.out, /skips Slack/)
+    assert.match(r.out, /kage slack save {2,}change the Slack tokens/)
   })
   test('s with Slack tokens already saved keeps them and says Kage is connected, not that it failed to start', async () => {
     const w = world()

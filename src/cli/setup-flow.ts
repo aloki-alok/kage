@@ -72,6 +72,14 @@ async function claudeLogin() {
   needs('Not saved, so I use your login for now. kage login saves one later.')
 }
 
+function agents() {
+  const r = spawnSync('./setup.sh', ['skill', 'on', '--setup'], { cwd: ROOT, encoding: 'utf8' })
+  const taught = /^(.+) can hand me work now\./m.exec(r.stdout)?.[1]
+  for (const problem of r.stderr.split('\n').filter(Boolean)) needs(problem)
+  if (taught) done('Agents', `${taught} can hand me work. Undo: kage skill off`)
+  if (taught || r.stderr) gap()
+}
+
 async function name(): Promise<string> {
   const now = (() => { try { return readSettings(envFilePath()).config.name || 'kage' } catch { return 'kage' } })()
   for (let tries = 0; ; tries++) {
@@ -214,9 +222,10 @@ async function start(nameIs: string) {
 header()
 out(`  ${v.faint('╭')}  ${v.dim('kage setup')}`)
 if (connected(dirname(envFilePath()))) {
+  agents()
   done('Kage is set up and connected to Slack.')
-  out(`     ${v.command('kage slack save'.padEnd(13))}${v.dim('change the Slack tokens')}`)
-  out(`     ${v.command('kage doctor'.padEnd(13))}${v.dim('check on me')}`)
+  out(`     ${v.command('kage slack save'.padEnd(17))}${v.dim('change the Slack tokens')}`)
+  out(`     ${v.command('kage doctor'.padEnd(17))}${v.dim('check on me')}`)
   out(`     ${v.dim('To set it up again from scratch, run kage stop first.')}`)
   out()
   process.exit(0)
@@ -224,6 +233,7 @@ if (connected(dirname(envFilePath()))) {
 gap()
 tools(); gap()
 await claudeLogin(); gap()
+agents()
 const nameIs = await name(); gap()
 if (await slackApp(nameIs)) {
   gap()

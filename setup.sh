@@ -42,6 +42,7 @@ Run|config set|<key> <value>|Change one setting in config.json|kage config set h
 Run|config reload||Read the settings files again with no restart: who may tag Kage changes at once|kage config reload
 Run|status|[--json]|One look at the hub (version, uptime, spend, starts by cause), every session and every kagelet|kage status
 Run|logs|[lines [--json], -f or kagelet]|Follow the hub log live, with the steps of every session (tools, replies), like tail -f. A number prints that many lines and exits. With a kagelet: its last runs, newest first, with cost, ok or failed, and its report|kage logs 200
+Set up|skill|<on or off>|Teach the coding agents on this computer to hand work to Kage: puts the use-kage skill where Claude Code, Codex, Cursor, Gemini CLI and opencode look. off takes it away|kage skill on
 Set up|completion|<bash, zsh or fish>|Print the tab completion script for your shell. Add eval "$(kage completion zsh)" to ~/.zshrc, or the same for bash; for fish, kage completion fish > ~/.config/fish/completions/kage.fish|kage completion zsh
 Run|run||Run the hub in the foreground for a supervisor other than launchd or systemd (Docker: --init); output goes to kage logs|kage run
 Run|cost|[days]|What each thread spent, most first, and the models it ran on (1 day unless you say)|kage cost 7
@@ -418,6 +419,7 @@ case "${1:-}" in
   tunnel) node src/cli/tunnel.ts "${2:-on}" ;;
   app) node src/cli/app.ts "${2:-open}" ;;
   login) cmd_claude_login ;;
+  skill) node src/cli/skill.ts "${@:2}" ;;
   completion) cmd_completion "${2:-}" ;;
   post) node src/cli/post.ts "${@:2}" ;;
   away) node src/cli/away.ts "${@:2}" ;;

@@ -9,7 +9,11 @@ import { readOwnerKey } from '../runtime/owner-key.ts'
 import { errVoice } from './voice.ts'
 
 export const notRunning = (): never => { console.error(errVoice.says("I'm not running. Start me with kage start.")); process.exit(3) }
-export const unlessDead = (e: Error & { unsent?: boolean }) => e.unsent ? notRunning() : e.message
+const blockedHere = (): never => { console.error(errVoice.says("this shell may not connect to me. If a sandbox blocks it, run the same command again outside the sandbox.")); process.exit(4) }
+type Gone = Error & { unsent?: boolean; blocked?: boolean }
+export const gone = (e: Gone): never => e.blocked ? blockedHere() : notRunning()
+export const unlessBlocked = (e: Gone): undefined => { if (e.blocked) blockedHere() }
+export const unlessDead = (e: Gone) => e.unsent ? gone(e) : e.message
 export const NO_ANSWER = 'the hub gave no answer'
 export const refusal = (refused?: string) => refused === undefined ? `Not done: ${NO_ANSWER}.` : `Refused: ${refused}.`
 export const ENV_FILE = envFilePath()

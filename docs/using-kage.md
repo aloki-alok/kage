@@ -63,6 +63,23 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 | Give sessions your shell exports | Put them in `~/.config/kage/session.env` (mode 600), then `kage restart`. Sessions see only the service's environment, not your shell's. |
 | Use another supervisor (Docker, runit) | Have it run `kage run`: a non-zero exit means restart it, exit 0 means leave it down. Docker needs `--init`. |
 
+### Let your coding agents hand work to Kage
+
+`kage setup` finds Claude Code, Codex, Cursor, Gemini CLI and opencode on your computer and gives each one a skill for Kage. In a new session, tell your agent to ask Kage for something. It starts a chat in Kage, waits, and brings the answer back.
+
+If you installed Kage or an agent before this, run `kage skill on`. `kage skill off` removes the skill, and a later setup leaves it off.
+
+| | |
+|---|---|
+| What you see | The chat shows in the Kage app under the agent's name, such as Codex. |
+| What it can do | Start chats, write in chats that an agent started, and read and search all your chats. Other `kage` commands, such as schedules and settings, run as you. |
+| What waits for you | A risky command, and every message to a person from your account. You get a card in the app. |
+| What it cannot do | Write in your own chats with `kage thread`, or answer a card with `kage`. |
+
+Kage knows an agent by the variables that the agent's shell sets. This stops an honest agent from speaking as you. It does not stop a hostile program: anything that runs as you on this computer can read your files.
+
+If Codex says that a sandbox blocks the connection, let it run the command outside the sandbox when it asks.
+
 ### Give a recurring job to a kagelet
 
 A kagelet is one folder in `~/.config/kage/kagelets/`, named after it: `deploys/job.md` holds its job, and `deploys/memory/` what it learned. `kage kagelet add deploys` writes a starter job file, paused until you fill it in:
