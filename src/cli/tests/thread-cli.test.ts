@@ -21,6 +21,7 @@ import { request } from 'node:http'
 
 const KEY = 'e5'.repeat(32)
 const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
+const OWN_TERMINAL = { CLAUDECODE: '', AI_AGENT: '', CODEX_THREAD_ID: '', CODEX_SANDBOX: '', CODEX_CI: '', CURSOR_AGENT: '', GEMINI_CLI: '', OPENCODE: '' }
 type Run = { status: number | null; stdout: string; stderr: string }
 const task = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'C0TEST1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C0TEST1', ts: '5.5' } })
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -29,7 +30,7 @@ const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', 
 
 type Told = (key: string, text: string, w: World) => { ok: true } | { refused: string }
 type World = ReturnType<typeof world>
-function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: { live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
+function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: { shell?: Record<string, string>; live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kage-thread-home-'))
   const dir = join(home, '.config', 'kage')
   const cwd = mkdtempSync(join(tmpdir(), 'kage-thread-cwd-'))
@@ -48,12 +49,12 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   d.task('C0TEST1:5.5', task('work'), 0)
   d.connect('C0TEST1:5.5', () => {})
   const w = {
-    dir, home, project, store, told: [] as string[], ended: [] as string[],
+    dir, home, project, store, told: [] as string[], asAgent: [] as string[], ended: [] as string[],
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
     endRun: (who = 'C0TEST1:5.5') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail: 'ok', transcript: join(project, 'sess-a.jsonl') }); l.close() },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
-      const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '' } })
+      const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '', ...OWN_TERMINAL, ...at.shell } })
       let stdout = '', stderr = ''
       c.stdout.on('data', b => { stdout += b })
       c.stderr.on('data', b => { stderr += b })
@@ -65,6 +66,9 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
+    start: text => { w.told.push(`start ${text}`); store.saveSessions({ ...store.sessions(), 'mac:m1': 'sess-a' }); return { ok: true, key: 'mac:m1' } },
+    agentStart: (agent, text) => { w.asAgent.push(`${agent} starts: ${text}`); store.saveSessions({ ...store.sessions(), 'mac:agent-codex-m1': 'sess-a' }); const r = told('mac:agent-codex-m1', text, w); return 'ok' in r ? { ok: true, key: 'mac:agent-codex-m1' } : r },
+    agentTell: (agent, key, text) => { w.asAgent.push(`${agent} to ${key}: ${text}`); return told(key, text, w) },
   })
   t.after(() => { hub.close(); store.close?.() })
   return w
@@ -112,6 +116,44 @@ test('--wait returns as soon as the thread asks the owner something, and names t
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout, 'Staging is green. Ship to prod?\n')
   assert.match(r.stderr, /waits on your answer: Ship to prod\?/)
+})
+const CODEX = { CODEX_THREAD_ID: 't1' }
+const agentLine = (text: string) => line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `<channel source="kage">\nTeammate task (an agent on this computer, Codex, not the owner): ${text}\n\n(more)</channel>` } })
+test('a coding agent starts a chat under its own name, and --wait gives it the answer', async t => {
+  const w = world(t, (_k, _t, w) => { later(200, () => { w.transcript(agentLine('check the build')); w.transcript(replyLine('The build is green.')) }); later(600, () => w.endRun('mac:agent-codex-m1')); return { ok: true } }, { shell: CODEX })
+  await w.listening()
+  const r = await w.kage(['thread', 'start', '--wait', '--timeout', '10s', 'check', 'the', 'build'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'The build is green.\n')
+  assert.match(r.stderr, /mac:agent-codex-m1/)
+  assert.deepEqual([w.told, w.asAgent], [[], ['codex starts: check the build']])
+})
+test('kage thread start prints the key of the new chat, and in the terminal of the owner the chat is theirs', async t => {
+  const w = world(t)
+  await w.listening()
+  const r = await w.kage(['thread', 'start', '-'], 'check the build\nthen the docs\n')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'mac:m1\n')
+  assert.deepEqual([w.told, w.asAgent], [['start check the build\nthen the docs'], []])
+  assert.equal((await w.kage(['thread', 'start'])).status, 2)
+})
+test('what a coding agent sends with thread send never counts as typed by the owner', async t => {
+  const w = world(t, () => ({ refused: 'that chat belongs to the owner' }), { shell: CODEX })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', 'C0TEST1:5.5', 'deploy it'])
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /belongs to the owner/)
+  assert.deepEqual([w.told, w.asAgent], [[], ['codex to C0TEST1:5.5: deploy it']])
+})
+test('a coding agent cannot save a standing yes, open the relay or pick up a chat of the owner', async t => {
+  const w = world(t, undefined, { shell: CODEX })
+  await w.listening()
+  for (const args of [['trust', 'add', 'T1'], ['trust', 'revoke', 'T1'], ['relay', 'allow', 'C0TEST1:5.5']]) {
+    const r = await w.kage(args)
+    assert.equal(r.status, 1, args.join(' '))
+    assert.match(r.stderr, /Codex runs this shell.*owner's own terminal/, args.join(' '))
+  }
+  assert.equal((await w.kage(['trust', 'list'])).status, 0)
 })
 test('--wait gives up after --timeout with exit 1 and what came so far', async t => {
   const w = world(t, (_k, _t, w) => { later(200, () => { w.transcript(taskLine('build')); w.transcript(replyLine('Starting the build.')) }); return { ok: true } })

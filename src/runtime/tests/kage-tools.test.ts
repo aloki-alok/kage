@@ -781,6 +781,17 @@ describe("a session's Kage tools", () => {
     t.t.onTask(t.task({ channel: 'voice', thread_ts: 'voice:who', fromOwner: false }))
     assert.equal((await t.call('message_people', { channel: 'voice', thread_ts: 'voice:who', users: ['UBO000001'], text: 'hi' })).isError, true)
   })
+  test('a coding agent on this computer sends nothing from the account of the owner without their yes on a card', async () => {
+    const a = { channel: 'mac', thread_ts: 'agent-codex-1', users: ['UBO000001'], text: 'The build is green.' }
+    for (const approves of [true, false]) {
+      const cards: string[] = [], r = setup({ approve: async (_t, d) => { cards.push(d); return approves } })
+      r.t.onTask({ ...r.task({ channel: 'mac', thread_ts: 'agent-codex-1', fromOwner: false }), agent: { app: 'local:codex', person: 'UOWNER001' } })
+      const sent = await r.call('message_people', a)
+      assert.equal(sent.isError, approves ? undefined : true, sent.text)
+      assert.match(cards[0]!, /Codex[\s\S]*Sam \(UBO000001\)[\s\S]*The build is green\./)
+      assert.equal(r.calls.some(c => c.startsWith('owner post')), approves, r.calls.join('\n'))
+    }
+  })
   test('the owner\'s WhatsApp task may message people after the owner\'s yes on a Slack card; a no, or no card, sends nothing', async () => {
     const a = { channel: 'whatsapp', thread_ts: '1234@c.us', users: ['UBO000001'], text: 'Hello from Alok.' }
     const cards: string[] = []
