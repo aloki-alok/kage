@@ -58,7 +58,7 @@ function secretCommandRefusal(tool: string, input: Record<string, unknown>, envF
 }
 const CONFIG_NAMES = ['session.env', 'telemetry-id', 'kagelets', 'job-state', 'config.json*', 'crons-import.json*', 'waha', 'screen', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*',
   'app.sock', 'app.sock.taking', 'app.build', 'app.port', 'app.log', 'kage.db*', 'hub.lock', 'hub.log*', 'router.sock', 'ssm.sock', 'keys.sock', '.archive', 'updated-from', 'browser-seen', 'wa-notes', 'retro-sent', 'dream-sent', 'daily-sent', 'crash-dm-at',
-  'config-unknown-told', 'phones.json*', 'phones.on*', 'boots', 'held', 'sender', 'ledgers', 'last-seen', 'claude-token-saved*']
+  'config-unknown-told', 'phones.json*', 'phones.on*', 'boots', 'held', 'sender', 'ledgers', 'last-seen', 'talk', 'claude-token-saved*']
 const appCore = (codeDir: string) => {
   const home = /^(.*\/Application Support\/Kage)\/versions\/[^/]+$/.exec(realish(codeDir))?.[1]
   return home ? [home] : []
