@@ -27,7 +27,7 @@ async function hearAll(ask: Ask, ids: string[], words: Map<string, string>, stop
     if (stop.aborted) return
     try {
       const text = await ask.hearing.hear(await soundOf(ask, id, stop), stop)
-      if (text && !stop.aborted) words.set(id, text)
+      if (text) words.set(id, text)
     } catch (e) { log('whatsapp voice note not heard in', logRef(ask.chat), e instanceof Error ? e.name : 'unknown') }
   }
 }

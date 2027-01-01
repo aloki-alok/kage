@@ -53,7 +53,7 @@ function chat(store = new Map<string, unknown>()) {
   })
   const hookPort = port++
   const w = startWhatsApp({
-    dir, name: 'kage', owner: 'Sam', memory: join(dir, 'memory'),
+    dir, name: 'kage', owner: 'Sam', memory: join(dir, 'memory'), hearing: undefined,
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' }, whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort },
     inbox: { take: () => true, handled: () => {}, has: () => false } as never, saved: { load: name => store.get(name), save: (name, value) => { if (value === undefined) store.delete(name); else store.set(name, value) } },
     onTask: t => void tasks.push(t), notify: async t => { told.push(t); return world.telling ? world.telling() : true },

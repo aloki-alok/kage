@@ -39,7 +39,7 @@ test('one note that fails leaves the others, and a hearing that is not ready ask
   assert.equal(calls.length, 0)
 })
 
-test('a note that hangs costs the task only the time limit, and the words already heard are kept', async () => {
+test('a note that hangs costs the task only the time limit, and the words already heard are kept', { timeout: 5_000 }, async () => {
   bridge(id => ({ url: `http://localhost:3000/api/files/default/${id}.ogg` }))
   const stopped: string[] = []
   const hear = (ogg: Buffer, stop: AbortSignal) => ogg.includes('b.ogg') ? Promise.resolve('quick') : new Promise<string>(() => { stop.addEventListener('abort', () => stopped.push('a')) })

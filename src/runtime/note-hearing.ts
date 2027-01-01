@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzipSync } from 'node:zlib'
@@ -25,6 +25,8 @@ const partsFor = (languages: readonly NoteLanguage[]) => [...new Set([PROGRAM, S
 
 const DOWNLOAD_MS = 10 * 60_000
 const RETRY_MS = 10 * 60_000
+const NOTE_WORK = '.note-'
+const PART_WORK = '.part-'
 const run = promisify(execFile)
 
 async function unpacked({ name, archive }: NotePart, bytes: Buffer, work: string): Promise<Buffer> {
@@ -42,7 +44,7 @@ export function noteFiles(room: string, parts: NotePart[], get: typeof fetch = f
     if (!res.ok) throw new Error(`the download of ${part.name} answered ${res.status}`)
     const bytes = Buffer.from(await res.arrayBuffer())
     if (createHash('sha256').update(bytes).digest('hex') !== part.sha256) throw new Error(`the ${part.name} that arrived was damaged`)
-    const work = mkdtempSync(join(room, '.part-'))
+    const work = mkdtempSync(join(room, PART_WORK))
     try {
       const ready = join(work, 'ready')
       writeFileSync(ready, await unpacked(part, bytes, work), { mode: 0o600 })
@@ -62,8 +64,7 @@ export function noteFiles(room: string, parts: NotePart[], get: typeof fetch = f
 const SYSTEM_FILES = ['/usr/lib', '/System/Library', '/System/Volumes/Preboot/Cryptexes'].map(p => `(subpath ${JSON.stringify(p)})`).join(' ')
 export const walled = (room: string, program: string) => `(version 1)(deny default)(allow sysctl-read)(allow process-exec (literal ${JSON.stringify(program)}))(allow file-read* (literal "/") ${SYSTEM_FILES} (literal ${JSON.stringify(program)}) (subpath ${JSON.stringify(room)}))`
 
-const engineIn = (room: string): Engine => async (args, pcm, stop) => {
-  const program = join(room, PROGRAM.name)
+export const engineIn = (room: string, program = join(room, PROGRAM.name)): Engine => async (args, pcm, stop) => {
   const hearing = run('/usr/bin/sandbox-exec', ['-p', walled(room, program), program, ...args], { env: {}, signal: stop, killSignal: 'SIGKILL' })
   hearing.child.stdin?.on('error', () => {}).end(pcm)
   const said: unknown = JSON.parse((await hearing).stdout)
@@ -71,7 +72,7 @@ const engineIn = (room: string): Engine => async (args, pcm, stop) => {
 }
 
 const decodeIn = (room: string): Decode => async (ogg, stop) => {
-  const work = mkdtempSync(join(room, '.note-')), from = join(work, 'note.ogg'), to = join(work, 'note.wav')
+  const work = mkdtempSync(join(room, NOTE_WORK)), from = join(work, 'note.ogg'), to = join(work, 'note.wav')
   try {
     writeFileSync(from, ogg, { mode: 0o600 })
     await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', from, to], { env: {}, signal: stop, killSignal: 'SIGKILL' })
@@ -111,11 +112,21 @@ export function noteHearing(room: string, languages: readonly NoteLanguage[], { 
   return { ready, hear }
 }
 
-export function notesHeardIn(languages: readonly NoteLanguage[] | undefined, room: string) {
+function cleanRoom(room: string): string {
+  mkdirSync(room, { recursive: true, mode: 0o700 })
+  for (const name of readdirSync(room)) if (name.startsWith(NOTE_WORK) || name.startsWith(PART_WORK)) rmSync(join(room, name), { recursive: true, force: true })
+  return realpathSync(room)
+}
+
+export function notesHeardIn(languages: readonly NoteLanguage[] | undefined, room: string, get: typeof fetch = fetch) {
   if (!languages?.length) return undefined
   if (process.platform !== 'darwin' || process.arch !== 'arm64') { log('voice notes stay unheard: they need a Mac with Apple silicon'); return undefined }
-  mkdirSync(room, { recursive: true, mode: 0o700 })
-  const hearing = noteHearing(realpathSync(room), languages)
-  hearing.ready()
-  return hearing
+  try {
+    const inside = cleanRoom(room), hearing = noteHearing(inside, languages, { files: noteFiles(inside, partsFor(languages), get) })
+    hearing.ready()
+    return hearing
+  } catch (e) {
+    log('voice notes stay unheard: their folder cannot be used', e)
+    return undefined
+  }
 }

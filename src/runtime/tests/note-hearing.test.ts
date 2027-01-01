@@ -2,13 +2,13 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
-import { noteFiles, noteHearing, walled, type NotePart } from '../note-hearing.ts'
+import { engineIn, noteFiles, noteHearing, notesHeardIn, walled, type NotePart } from '../note-hearing.ts'
 
 const packed = gzipSync('model'), sha256 = createHash('sha256').update(packed).digest('hex')
 const part: NotePart = { name: 'model', url: 'http://none/model', sha256, size: 5 }
@@ -78,4 +78,26 @@ test('the program that hears strangers can read its models and nothing else, and
   await run('/usr/bin/nc', ['-z', '127.0.0.1', port])
   await assert.rejects(inside('/usr/bin/nc', '-z', '127.0.0.1', port))
   assert.equal(calls, 1)
+})
+
+test('the speech program itself runs behind the wall, with none of the tokens Kage holds', { skip: process.platform !== 'darwin' }, async t => {
+  const dir = realpathSync(room(t)), other = realpathSync(room(t)), read = engineIn(dir, '/bin/cat')
+  const answer = JSON.stringify({ text: 'heard' })
+  writeFileSync(join(dir, 'answer'), answer)
+  writeFileSync(join(other, 'answer'), answer)
+  assert.deepEqual(await read([join(dir, 'answer')], Buffer.alloc(0), calm), { text: 'heard' })
+  await assert.rejects(read([join(other, 'answer')], Buffer.alloc(0), calm), /not permitted/)
+  process.env.KAGE_TEST_TOKEN = answer
+  t.after(() => { delete process.env.KAGE_TEST_TOKEN })
+  await assert.rejects(engineIn(dir, '/usr/bin/printenv')(['KAGE_TEST_TOKEN'], Buffer.alloc(0), calm), { code: 1 })
+})
+
+test('sound left behind by a crash is gone at the next start, and a broken folder never stops Kage', { skip: process.platform !== 'darwin' || process.arch !== 'arm64' }, async t => {
+  const dir = room(t), offline = async () => { throw new Error('offline') }
+  mkdirSync(join(dir, '.note-crashed'))
+  writeFileSync(join(dir, '.note-crashed', 'note.ogg'), 'sound')
+  assert.ok(notesHeardIn(['en'], dir, offline))
+  assert.equal(existsSync(join(dir, '.note-crashed')), false)
+  writeFileSync(join(dir, 'file'), '')
+  assert.equal(notesHeardIn(['en'], join(dir, 'file', 'notes'), offline), undefined)
 })
