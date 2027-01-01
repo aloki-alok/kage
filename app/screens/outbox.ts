@@ -8,7 +8,7 @@ type Lost = { id: string; at: number; words: string };
 export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined; earlier?: readonly Pending[] | undefined; lost?: Lost | undefined };
 export type Ask = { at: number; text: string };
 type Context = { asked: number; session: string | undefined; asks?: readonly Ask[]; next?: number | undefined };
-type Loaded = { session: string | undefined; asks: readonly Ask[] };
+type Loaded = { session: string | undefined; asks: readonly Ask[]; sure?: true };
 export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
 type Ways = {
@@ -26,7 +26,7 @@ export function stillPending(sent: Pending | undefined, { session, asked }: Seen
 
 export const placeIn = (entries: readonly { at: number }[], asks: readonly Ask[]) => Math.max(0, ...(asks.length ? asks : entries).map(e => e.at));
 
-export function stillWaiting({ pending, earlier = [] }: Pick<Outgoing, 'pending' | 'earlier'>, { session, asks }: Loaded): Pending[] {
+export function stillWaiting({ pending, earlier = [] }: Pick<Outgoing, 'pending' | 'earlier'>, { session, asks, sure }: Loaded): Pending[] {
   const unread = asks.map(({ at, text }) => ({ at, lines: `\n${text}\n` }));
   return [...earlier, pending].flatMap(sent => {
     const here = stillPending(sent, { session, asked: 0 });
@@ -34,7 +34,8 @@ export function stillWaiting({ pending, earlier = [] }: Pick<Outgoing, 'pending'
     const since = unread.filter(ask => ask.at > here.askedAt), line = `\n${here.text}\n`;
     const shown = since.find(ask => ask.lines.includes(line));
     if (shown) shown.lines = shown.lines.replace(line, () => '\n');
-    return shown || since.length > (here.behind ?? 0) ? [] : [here];
+    const likelyRead = !sure && !here.held && since.length > (here.behind ?? 0);
+    return shown || likelyRead ? [] : [here];
   });
 }
 
@@ -79,7 +80,7 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   }
   function forgetRead(key: string, loaded: Loaded) {
     const { pending, earlier } = of(key);
-    if (pending && !pending.sending && !stillWaiting({ pending, earlier }, loaded).length) change(key, waitingOnly([]));
+    if (pending && !pending.sending && !stillWaiting({ pending, earlier }, { ...loaded, sure: true }).length) change(key, waitingOnly([]));
   }
   const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0 || Boolean(chat.held.later?.length));
   function unsent(key: string) {

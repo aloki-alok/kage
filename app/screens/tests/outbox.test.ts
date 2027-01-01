@@ -326,6 +326,21 @@ test('a read message is forgotten for good, and one still unread or still going 
   await third
 })
 
+test('a message held for the terminal still waits when other words are typed there', async () => {
+  const { box } = setup({ acted: { ok: true, held: true } })
+  await sentAll(box, ['mine'])
+  box.forgetRead('a', { session: 's1', asks: chat('typed in the terminal') })
+  assert.deepEqual(seenIn(box, chat('typed in the terminal')), ['mine'])
+  assert.deepEqual(seenIn(box, chat('typed in the terminal', 'mine')), [])
+})
+
+test('a message is forgotten only when the chat shows its own words, never because another one came', async () => {
+  const { box } = setup()
+  await sentAll(box, ['mine'])
+  box.forgetRead('a', { session: 's1', asks: chat('from my phone') })
+  assert.equal(box.of('a').pending?.text, 'mine')
+})
+
 test('the place in a chat is its newest message, or its newest step when no message is loaded', () => {
   assert.equal(placeIn([{ at: 5 }, { at: 9 }], [{ at: 7, text: 'b' }, { at: 4, text: 'a' }]), 7)
   assert.equal(placeIn([{ at: 5 }, { at: 9 }], []), 9)
