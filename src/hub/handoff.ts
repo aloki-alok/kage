@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { runsOnClock } from '../core/cron.ts'
@@ -42,7 +43,7 @@ export function sessionHandoff(o: Sessions) {
     toSession,
     accepted,
     handBack,
-    answered: (key: string, answer: Task) => handBack(key, [freshRun(answer)]),
+    answered: (key: string, answer: Task) => handBack(key, [{ ...freshRun(answer), ...answer.meta.channel === 'mac' && { id: randomUUID() } }]),
     handed,
     sent(key: string, task: Task) {
       handed(task)

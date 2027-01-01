@@ -158,6 +158,18 @@ test('stopped after the pause redelivered a kept run and before it forgot it: th
   assert.deepEqual(texts(second.sent), ['Scheduled run of job j1'])
 })
 
+test('a step the owner approved in an app chat outlives the turn that asked, and a stop before Claude reads it', async () => {
+  const path = disk(), one = life(path)
+  const asked = task('', { id: 'm1', meta: { channel: 'mac', thread_ts: 'chat', place: 'app', permalink: '' }, origin: { channel: 'mac', ts: '' } })
+  one.handoff.toSession('mac:chat', asked)
+  one.handoff.answered('mac:chat', { ...asked, content: 'Approval answer: The owner said yes to the card for Bash.' })
+  one.turns.closed([asked])
+  assert.equal(one.turns.left().length, 1)
+  const two = life(path)
+  await two.boot()
+  assert.deepEqual(texts(two.sent), ['Approval answer: The owner said yes to the card for Bash.'])
+})
+
 test('a recurring job and an app message that never reached a session run again with their own words', async () => {
   const app = task('', { content: 'typed in the app', fromOwner: true, meta: { channel: 'mac', thread_ts: 'm1', place: 'the app', permalink: '' }, origin: { channel: 'mac', ts: '' } })
   for (const unread of [job(), app]) {
