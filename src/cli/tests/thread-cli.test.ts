@@ -28,7 +28,7 @@ const line = (o: object) => JSON.stringify(o) + '\n'
 const taskLine = (text: string) => line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: `<channel source="kage">\nFrom the owner, typed in the terminal: ${text}\n</channel>` } })
 const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'mcp__kage__reply', input: { channel: 'C0TEST1', thread_ts: '5.5', text, ...waiting && { waiting, waiting_on: 'owner' } } }] } })
 
-type Reads = Pick<Parameters<typeof listenForSessions>[2], 'chat' | 'search' | 'cards' | 'waiting'>
+type Reads = Pick<Parameters<typeof listenForSessions>[2], 'chat' | 'search' | 'cards' | 'unfinished' | 'waiting'>
 type Told = (key: string, text: string, w: World) => { ok: true } | { refused: string }
 type World = ReturnType<typeof world>
 function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: Reads & { shell?: Record<string, string>; live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
@@ -66,7 +66,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   }
   const meta = threadMeta({ store, ledgers: { text: () => '', add: () => {} }, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project, files: join(dir, 'files') }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
-    chat: at.chat, search: at.search, cards: at.cards, waiting: at.waiting,
+    chat: at.chat, search: at.search, cards: at.cards, unfinished: at.unfinished, waiting: at.waiting,
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
     start: text => { w.told.push(`start ${text}`); store.saveSessions({ ...store.sessions(), 'mac:m1': 'sess-a' }); return { ok: true, key: 'mac:m1' } },
@@ -337,6 +337,7 @@ test('a connected app sees a CLI archive on its event stream', { timeout: 15_000
 
 const key = 'C0TEST1:5.5'
 const cards = () => [key, 'mac:fern'].map((key, i) => ({ key, id: String(i), title: i ? 'Other' : 'Allow build?', tool: 'Bash', preview: 'private', at: 1, always: false }))
+const heldCards = () => cards().map(c => ({ ...c, held: true as const }))
 
 test('read walks chat pages, counts only messages and prints only speakers in text mode', async t => {
   const asked = { kind: 'asked' as const, who: 'Codex', at: 1, text: 'build' }
@@ -432,28 +433,53 @@ for (const gone of ['stops', 'gives no list of cards'] as const) test(`a wait go
 })
 
 for (const early of [true, false]) test(`a wait goes on after the owner answers a held step, answered ${early ? 'before' : 'after'} the turn that asked ends`, async t => {
-  let open = true
+  let open = false, working = false
   const w = world(t, (_, text, w) => {
-    const answer = () => { open = false }
+    const answer = () => { open = false; working = true }
+    open = true
     w.transcript(taskLine(text) + replyLine('I asked the owner.', 'May I push?'))
     setTimeout(() => { if (early) answer(); w.endRun() }, 900)
     if (!early) setTimeout(answer, 1_800)
     setTimeout(() => w.transcript(taskLine('Approval answer: The owner said yes to the card for Bash. Run it.') + replyLine('Pushed.')), 2_600)
-    setTimeout(() => w.endRun(), 3_200)
+    setTimeout(() => { w.endRun(); working = false }, 3_200)
     return { ok: true }
-  }, { cards: () => open ? cards().map(c => ({ ...c, held: true as const })) : [] })
+  }, { cards: () => open ? heldCards() : [], unfinished: () => working ? [key] : [] })
   await w.listening()
   const r = await w.kage(['thread', 'send', '--wait', '--timeout', '8s', '--json', key, 'build'])
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(JSON.parse(r.stdout), { key, state: 'done', replies: ['I asked the owner.', 'Pushed.'] })
 })
 
-test('a failed turn is failed even with a card left open', async t => {
+test('a card from an earlier turn does not hold up a wait', async t => {
+  const w = world(t, (_, text, w) => { w.transcript(taskLine(text) + replyLine('green')); w.endRun(); return { ok: true } }, { cards: heldCards })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '3s', key, 'build'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'green\n')
+})
+
+test('a held card that runs out with no answer ends the wait', async t => {
+  let open = false
   const w = world(t, (_, text, w) => {
+    open = true
+    w.transcript(taskLine(text) + replyLine('asked'))
+    w.endRun()
+    setTimeout(() => { open = false }, 1_200)
+    return { ok: true }
+  }, { cards: () => open ? heldCards() : [] })
+  await w.listening()
+  const r = await w.kage(['thread', 'send', '--wait', '--timeout', '6s', key, 'build'])
+  assert.equal(r.status, 0, r.stderr)
+})
+
+test('a failed turn is failed even with a card left open', async t => {
+  let open = false
+  const w = world(t, (_, text, w) => {
+    open = true
     w.transcript(taskLine(text) + replyLine('started'))
     w.endRun(key, 'ended outcome=api_error start=warm')
     return { ok: true }
-  }, { cards })
+  }, { cards: () => open ? cards() : [] })
   await w.listening()
   const r = await w.kage(['thread', 'send', '--wait', '--timeout', '2s', '--json', key, 'build'])
   assert.equal(r.status, 1)
@@ -476,11 +502,13 @@ test('failed outcomes exit 1 and keep partial replies', async t => {
 })
 
 for (const json of [true, false]) test('a pending card waits until timeout and is named once, json ' + json, async t => {
+  let open = false
   const w = world(t, (_, text, w) => {
+    open = true
     w.transcript(taskLine(text) + replyLine('started'))
     w.endRun()
     return { ok: true }
-  }, { cards })
+  }, { cards: () => open ? heldCards() : [] })
   await w.listening()
   const r = await w.kage(['thread', 'send', '--wait', '--timeout', '1s', key, 'build', ...json ? ['--json'] : []])
   assert.equal(r.status, 1)

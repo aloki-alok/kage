@@ -84,14 +84,19 @@ async function turn(content: string) {
     writeFileSync(dropped, '')
     return cannotConnect()
   }
+  if (content.includes('PLEASE-TWO-CARDS')) {
+    for (const branch of ['one', 'two']) await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: `git push --force origin ${branch}` }, tool_use_id: `toolu_${randomUUID().slice(0, 12)}` })
+    await new Promise(done => setTimeout(done, 2000))
+    return reply('asked twice')
+  }
   if (content.includes('PLEASE-CARD')) {
     const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'git push --force origin main' }, tool_use_id: `toolu_${randomUUID().slice(0, 12)}` })
     return reply(`card answered ${answer.behavior}`)
   }
-  const answered = /Approval answer: The owner said (yes|no) to the card/.exec(content)
-  if (answered) {
+  const answers = [...content.matchAll(/Approval answer: The owner said (yes|no) to the card/g)].map(m => m[1])
+  if (answers.length) {
     await new Promise(done => setTimeout(done, 1500))
-    return reply(`after the owner said ${answered[1]}`)
+    return reply(`after the owner said ${answers.join(' and ')}`)
   }
   if (content.includes('PLEASE-HOLD')) await new Promise(done => setTimeout(done, 5000))
   if (content.includes('PLEASE-ASK')) return reply('Which colour, red or blue?', { waiting: 'Which colour?', waiting_on: 'owner', brief: { about: 'The colour of the test button.', now: 'Two colours fit.', pick: 'Red, because it is easier to see.' }, options: ['Red', 'Blue'] })
@@ -99,14 +104,18 @@ async function turn(content: string) {
 }
 
 let queue = Promise.resolve()
+const waitingTogether: string[] = []
 createInterface({ input: process.stdin }).on('line', line => {
   const m = JSON.parse(line) as { type: string; request_id?: string; request?: { subtype?: string }; response?: { request_id: string; response?: Reply }; message?: { content: unknown } }
   if (m.type === 'control_request') return void write({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: m.request?.subtype === 'initialize' ? { hook_on_failure_supported: true, commands: [], agents: [], models: [], account: {}, output_style: 'default', available_output_styles: [] } : {} } })
   if (m.type === 'control_response') return void waiting.get(m.response!.request_id)?.(m.response!.response ?? {})
   if (m.type !== 'user') return
-  const content = typeof m.message!.content === 'string' ? m.message!.content : JSON.stringify(m.message!.content)
-  keep('user', content)
+  const said = typeof m.message!.content === 'string' ? m.message!.content : JSON.stringify(m.message!.content)
+  keep('user', said)
+  waitingTogether.push(said)
   queue = queue.then(async () => {
+    if (!waitingTogether.length) return
+    const content = waitingTogether.splice(0).join('\n\n')
     const failed = await turn(content) === 'failed'
     write({ type: 'result', subtype: 'success', is_error: failed, result: 'done', session_id: session, uuid: randomUUID(), total_cost_usd: Number(/BILL-(\d+)/.exec(content)?.[1] ?? 0), num_turns: 1, duration_ms: 1, duration_api_ms: 1, usage: { input_tokens: 1000, output_tokens: 1 }, modelUsage: {}, permission_denials: [] })
   }).catch(e => { process.stderr.write(`fake claude: ${(e as Error).stack}\n`) })

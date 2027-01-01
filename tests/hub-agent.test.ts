@@ -57,6 +57,11 @@ test('from a Codex shell Kage answers Codex by name, sends a risky step to the o
     assert.equal(answer.state, 'done')
     assert.deepEqual(answer.replies, ['card answered deny', 'after the owner said yes'])
 
+    const both = kage(at.env, CODEX, 'thread', 'send', '--wait', '--json', '--timeout', '40s', key, 'PLEASE-TWO-CARDS')
+    const two = await until('two cards for the owner', 30_000, async () => { const rows = await hub.cards(); return rows.length === 2 && rows }, hub.log)
+    for (const c of two) assert.ok(!(await hub.act('verdict', { id: c.id, behavior: 'allow' })).refused)
+    assert.deepEqual(JSON.parse((await both).out).replies, ['asked twice', 'after the owner said yes and yes'])
+
     const own = await kage(at.env, {}, 'thread', 'start', '--wait', '--timeout', '30s', 'say from my terminal')
     assert.equal(own.status, 0, own.err)
     assert.match(own.err, /Started mac:(?!agent-)/)

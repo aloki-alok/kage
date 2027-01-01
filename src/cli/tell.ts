@@ -18,7 +18,7 @@ if (!arg || !text) { console.error(USAGE); process.exit(2) }
 
 const { key, place } = await pickThread(arg)
 const agent = callingAgent(), replies = wait ? repliesFrom() : undefined
-replies?.skipWritten(key)
+await replies?.skipWritten(key)
 const r = await askOrDie<{ ok?: true; held?: true; refused?: string }>(agent ? { type: 'agent', action: 'tell', agent, key, text } : { type: 'tell', key, text }, `Could not tell ${place}`, r => r.ok, agent ? olderHub('messages from a coding agent') : e => e.message)
 console.error(r.held ? `Told ${place}. It is open in kage thread attach, so it reads this when you quit there.` : `Told ${place}.`)
 if (replies) await replies.print({ out, key, place, span, timeoutMs, opening: agent ? openingOf(agent, text) : typedInTerminal(text.split('\n')[0]!) })
