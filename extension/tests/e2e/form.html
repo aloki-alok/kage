@@ -2,8 +2,9 @@
 <p id="out">ready</p>
 <label>Name <input id="name"></label>
 <label>City <input id="city"></label>
+<label>Note <input id="note"></label>
 <label for="team">Team</label> <select id="team"><option>Sales</option><option>Support</option></select>
 <label><input type="checkbox" id="weekly"> Weekly</label>
-<button onclick="out.textContent = [document.getElementById('name').value, city.value, team.value, weekly.checked].join(', ')">Save</button>
+<button onclick="out.textContent = [document.getElementById('name').value, city.value, note.value, team.value, weekly.checked].join(', ')">Save</button>
 <a href="form.html?again">Next page</a>
 <button onclick="this.nextElementSibling.textContent = 'Publish'">Rename</button><button onclick="out.textContent = 'the renamed button was clicked'">Draft</button>

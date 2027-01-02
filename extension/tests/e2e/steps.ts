@@ -32,7 +32,7 @@ export async function checkSteps({ call, check, base }: Kit) {
   }
   const out = async (tab: number) => (await call('read', { tabId: tab }) as Page).text.split('\n')[0]!.trim()
   const fill = (at: (name: string) => number) => [
-    { do: 'type', target: at('Name'), text: 'Asha' }, { do: 'type', target: at('City'), text: 'Pune' }, { do: 'type', target: at('Team'), text: 'Support' },
+    { do: 'type', target: at('Name'), text: 'Asha' }, { do: 'type', target: at('City'), text: 'Pune' }, { do: 'type', target: at('Note'), text: 'Call first' }, { do: 'type', target: at('Team'), text: 'Support' },
     { do: 'click', target: at('Weekly') }, { do: 'click', target: at('Save') },
   ]
   const timed = async (work: () => Promise<unknown>) => { const start = Date.now(); await work(); return Date.now() - start }
@@ -41,9 +41,9 @@ export async function checkSteps({ call, check, base }: Kit) {
   const oneByOne = await timed(async () => { for (const { do: act, ...step } of fill(one.at)) await run(`browser_${act}`, { tab: one.tab, ...step }) })
   let answer = ''
   const inOneCall = await timed(async () => { answer = (await run('browser_steps', { tab: all.tab, steps: fill(all.at) })).text })
-  check('five steps in one call fill and save a form', answer.startsWith('done: all 5 steps.') && (await out(all.tab)) === 'Asha, Pune, Support, true', `${answer} | ${await out(all.tab)}`)
-  check('the same steps one by one end the same', (await out(one.tab)) === 'Asha, Pune, Support, true', await out(one.tab))
-  check(`one call is faster than five (${inOneCall} ms, ${oneByOne} ms)`, inOneCall < oneByOne)
+  check('one call fills five fields (name, city, note, team, weekly) and saves the form', answer.startsWith('done: all 6 steps.') && (await out(all.tab)) === 'Asha, Pune, Call first, Support, true', `${answer} | ${await out(all.tab)}`)
+  check('the same steps one by one end the same', (await out(one.tab)) === 'Asha, Pune, Call first, Support, true', await out(one.tab))
+  check(`one call is faster than six (${inOneCall} ms, ${oneByOne} ms)`, inOneCall < oneByOne)
 
   const next = await open()
   const crossed = await run('browser_steps', { tab: next.tab, steps: [{ do: 'click', target: next.at('Next page') }, { do: 'type', target: next.at('Name'), text: 'lost' }] })
