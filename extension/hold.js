@@ -68,7 +68,7 @@ export async function drive(tabId, steps) {
   } finally { h.waiting.delete(opened) }
 }
 
-const QUIET_LOOK_MS = 50, NO_ANSWER_MS = 500
+const QUIET_LOOK_MS = 50, NO_ANSWER_MS = 10_000
 const ANSWERS = new Set(['Document', 'XHR', 'Fetch', 'Script'])
 export async function quiet(tabId, { total, patience }, still) {
   const h = await hold(tabId), until = h.drivenAt + total

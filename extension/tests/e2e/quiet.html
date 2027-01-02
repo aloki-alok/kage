@@ -13,5 +13,8 @@
 <label for="plan">Plan</label><select id="plan" onchange="ask()"><option>Free</option><option>Max</option></select>
 <div id="panel" hidden><button>In the panel</button></div>
 <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
+<button onclick="setTimeout(() => { const end = Date.now() + 5000; while (Date.now() < end); out.textContent = 'done after a freeze' }, 300)">Freeze</button>
+<button onclick="setTimeout(() => { out.textContent = 'Payment failed' }, 500)">Soon</button>
+<div style="position:relative;width:120px"><button>Covered</button><div style="position:absolute;inset:0;background:#fff" onclick="">a cover</div></div>
 <script>const ask = () => fetch(new URLSearchParams(location.search).get('slow')).then(r => r.text()).then(t => { out.textContent = t })
 setInterval(() => { clock.textContent = Number(clock.textContent) + 1 }, 40)</script>

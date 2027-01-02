@@ -39,6 +39,7 @@ export async function checkQuiet({ call, check, base }: Kit) {
   const run = ownerSession(call)
   await checkOneTab({ call, check, base, run, slow })
   await checkPagesThatMove({ call, check, base, run })
+  await checkOldText({ call, check, base, run })
   server.close()
 }
 
@@ -87,4 +88,20 @@ async function checkPagesThatMove({ call, check, base, run }: Kit & { run: Run }
   const both = await Promise.all([run('browser_click', { tab: shared, target: at('Now') }), two('browser_click', { tab: shared, target: at('Nothing') })])
   check('a session still gets its new text when another session acts on the same tab', /saved at once/.test(both[0].text), both[0].text)
   for (const id of [jump, ...saves, shared]) await call('close', { tabId: id })
+}
+
+async function checkOldText({ call, check, base, run }: Kit & { run: Run }) {
+  const { tabId: tab } = await call('open', { url: `${base}quiet.html` }) as { tabId: number }
+  await new Promise(r => setTimeout(r, 1000))
+  await run('browser_snapshot', { tab })
+  const at = await refsOn(call, tab)
+  const soon = { tabId: tab, ref: at('Soon'), expect: { host: '127.0.0.1', role: 'button', name: 'Soon' } }
+  await call('click', soon)
+  const covered = await run('browser_click', { tab, target: at('Covered') })
+  await new Promise(r => setTimeout(r, 3_500))
+  const { text } = await run('browser_click', { tab, target: at('Nothing') })
+  check('text that came after a refused click is not credited to a later one', covered.isError === true && !text.includes('Payment failed'), `${covered.text} | ${text}`)
+  const frozen = await run('browser_click', { tab, target: at('Freeze') })
+  check('a page that freezes for 5 seconds still reports what it says after', frozen.text.includes('done after a freeze'), frozen.text)
+  await call('close', { tabId: tab })
 }

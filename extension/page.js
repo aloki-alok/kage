@@ -111,12 +111,13 @@ globalThis.__kage ??= (() => {
   }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
-  const BUSY_NODE = 4
+  const BUSY_NODE = 4, SAME_MOMENT_MS = 3_000
   const textLines = () => (document.body?.innerText ?? '').slice(0, 300_000).split('\n').map(clean).filter(Boolean)
   let watch
   const startWatch = () => {
     watch?.observer.disconnect()
-    const w = { before: watch && !watch.answered ? watch.before : new Set(textLines()), changes: new Map() }
+    const startedAt = performance.now(), together = watch && !watch.answered && startedAt - watch.startedAt < SAME_MOMENT_MS
+    const w = { startedAt, before: together ? watch.before : new Set(textLines()), changes: new Map() }
     const ours = r => r.target === mark?.host || [...r.addedNodes].some(n => n === mark?.host)
     w.observer = new MutationObserver(records => {
       for (const r of records) if (!ours(r)) w.changes.set(r.target, { times: (w.changes.get(r.target)?.times ?? 0) + 1, at: performance.now() })
@@ -160,12 +161,12 @@ globalThis.__kage ??= (() => {
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       const d = describe(el)
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'the control changed since the owner said yes' }
-      startWatch()
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
       const r = el.getBoundingClientRect()
       const x = r.left + r.width / 2, y = r.top + r.height / 2
       const hit = document.elementFromPoint(x, y)
       if (!hit || (hit !== el && !el.contains(hit))) return { covered: true, refused: `something covers that control${coverName(hit)}, so a click would land elsewhere` }
+      startWatch()
       if (focus) {
         el.focus()
         if (typeof el.select === 'function') el.select()
