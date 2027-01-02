@@ -10,7 +10,7 @@ import { sessionTools } from '../kage-tools.ts'
 import { instantClock } from './instant-clock.ts'
 
 type Page = { url: string; doc?: number; elements: Element[]; focus?: number }
-type Setup = { yes?: boolean; words?: string; doc?: number | 'none'; onStep?: (page: Page, op: string, ref: number) => { tabId?: number } | void }
+type Setup = { yes?: boolean; looks?: false; onCard?: (page: Page) => void; words?: string; doc?: number | 'none'; onStep?: (page: Page, op: string, ref: number) => { tabId?: number } | void }
 
 const form = (): Element[] => [
   { ref: 1, role: 'textbox', name: 'Name', value: '' },
@@ -41,13 +41,17 @@ function setup(o: Setup = {}) {
   }
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser,
-    approve: async (_tool: string, line: string) => { cards.push(line); return o.yes === true }, sendJudge: async () => 'VERDICT: NOT_ASKED',
+    approve: async (_tool: string, line: string) => { cards.push(line); o.onCard?.(page); return o.yes === true }, sendJudge: async () => 'VERDICT: NOT_ASKED',
   })
   const task = { type: 'task', content: `Task from Sam: ${o.words ?? 'fill the form'}`, fromOwner: true, meta: { channel: 'C1', thread_ts: '5.5', place: '#ops' }, origin: { channel: 'C1', ts: '5.5' } } as Task
   turn.push(task)
   t.onTask(task)
   const run = (name: string, args: Record<string, unknown> = {}) => t.tools.find(x => x.name === name)!.run({ channel: 'C1', thread_ts: '5.5', tab: 3, ...args })
-  return { did, cards, page, clock, run, steps: (...steps: unknown[]) => run('browser_steps', { steps }) }
+  const steps = async (...list: unknown[]) => {
+    if (o.looks !== false) await run('browser_snapshot')
+    return run('browser_steps', { steps: list })
+  }
+  return { did, cards, page, clock, run, steps }
 }
 
 const NAME = { do: 'type', target: 1, text: 'Asha' }, CITY = { do: 'type', target: 2, text: 'Pune' }, WEEKLY = { do: 'click', target: 3 }, SAVE = { do: 'click', target: 4 }
@@ -55,7 +59,6 @@ const NAME = { do: 'type', target: 1, text: 'Asha' }, CITY = { do: 'type', targe
 describe('several browser steps in one call', () => {
   test('run in order and answer once, with everything that changed', async () => {
     const s = setup()
-    await s.run('browser_snapshot')
     const r = await s.steps(NAME, CITY, WEEKLY, SAVE)
     assert.equal(r.isError, undefined, r.text)
     assert.deepEqual(s.did, ['type 1 Asha', 'type 2 Pune', 'click 3', 'click 4'])
@@ -132,10 +135,90 @@ describe('several browser steps in one call', () => {
   })
 
   test('a page on a blocked site is refused before any step', async () => {
-    const s = setup()
+    const s = setup({ looks: false })
+    await s.run('browser_snapshot')
     s.page.url = 'https://bank.example.com/pay'
-    assert.match((await s.steps(NAME)).text, /^refused/)
+    assert.match((await s.steps(NAME)).text, /refused: that is a site the owner blocked/)
     assert.deepEqual(s.did, [])
+  })
+
+  test('nothing runs when the page was replaced after the last look, even with the same numbers and names', async () => {
+    const s = setup({ looks: false })
+    await s.run('browser_snapshot')
+    s.page.doc = 2
+    const r = await s.steps(NAME)
+    assert.deepEqual(s.did, [])
+    assert.match(r.text, /another page/)
+  })
+
+  test('nothing runs on a page this session never looked at', async () => {
+    const s = setup({ looks: false }), r = await s.steps(NAME)
+    assert.deepEqual(s.did, [])
+    assert.match(r.text, /browser_snapshot/)
+  })
+
+  test('the answer to a step counts as a look', async () => {
+    const s = setup({ looks: false })
+    await s.run('browser_click', { target: 3 })
+    assert.equal((await s.steps(NAME, CITY)).isError, undefined)
+  })
+
+  test('an app that moves to another address without loading a page stops the rest', async () => {
+    const s = setup({ onStep: (page, op) => { if (op === 'click') page.url = 'https://forms.example.com/other' } })
+    const r = await s.steps({ do: 'click', target: 6 }, SAVE)
+    assert.deepEqual(s.did, ['click 6'])
+    assert.match(r.text, /another address/)
+  })
+
+  test('a link that now opens another site is not followed', async () => {
+    const s = setup({ onStep: (page, op, ref) => { if (op === 'click' && ref === 3) page.elements[5]!.to = 'evil.example' } })
+    s.page.elements[5]!.to = 'forms.example.com'
+    const r = await s.steps(WEEKLY, { do: 'click', target: 6 })
+    assert.deepEqual(s.did, ['click 3'])
+    assert.match(r.text, /now opens evil\.example/)
+  })
+
+  test('a key after typing goes only to the field that was typed in', async () => {
+    const s = setup({ onStep: (page, op) => { if (op === 'type') page.focus = 4 } })
+    const r = await s.steps(NAME, { do: 'press', key: 'Enter' })
+    assert.deepEqual(s.did, ['type 1 Asha'])
+    assert.match(r.text, /focus/)
+    const calm = setup()
+    await calm.steps(NAME, { do: 'press', key: 'Enter' })
+    assert.deepEqual(calm.did, ['type 1 Asha', 'press Enter'])
+  })
+
+  test('a page that loads again while the card waits is not acted on', async () => {
+    const s = setup({ yes: true, onCard: page => { page.doc = 2 } })
+    const r = await s.steps({ do: 'click', target: 5 }, NAME)
+    assert.deepEqual(s.did, [])
+    assert.match(r.text, /changed while the owner decided/)
+  })
+
+  test('a single step still uses the yes when the same page loaded again while the card waited', async () => {
+    const s = setup({ yes: true, onCard: page => { page.doc = 2 } })
+    await s.run('browser_snapshot')
+    assert.equal((await s.run('browser_click', { target: 5 })).isError, undefined)
+    assert.deepEqual(s.did, ['click 5'])
+  })
+
+  test('a dialog stops the steps, before the first one and between two', async () => {
+    const box: Element = { ref: 0, role: 'dialog', name: 'Leave?' }
+    const open = (page: Page) => { page.elements = [box]; page.focus = 0; page.doc = undefined }
+    const first = setup({ looks: false })
+    await first.run('browser_snapshot')
+    open(first.page)
+    assert.match((await first.steps(NAME)).text, /dialog/)
+    const later = setup({ onStep: (page, op) => { if (op === 'click') open(page) } })
+    assert.match((await later.steps(WEEKLY, NAME)).text, /a dialog is open/)
+    assert.deepEqual([first.did, later.did], [[], ['click 3']])
+  })
+
+  test('after a click it waits for the page to settle before the next step', async () => {
+    let s: ReturnType<typeof setup>, clickedAt = 0, typedAt = 0
+    s = setup({ onStep: (_page, op) => { if (op === 'click') clickedAt = s.clock.now(); else typedAt = s.clock.now() } })
+    await s.steps(WEEKLY, NAME)
+    assert.ok(typedAt - clickedAt >= 500, String(typedAt - clickedAt))
   })
 
   test('an extension too old to name its page cannot run several steps', async () => {

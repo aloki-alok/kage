@@ -1,7 +1,8 @@
-import { controlLine, elementsResult, type Snapshot } from './browser-act.ts'
+import { controlLine, elementsResult, type Element, type Snapshot } from './browser-act.ts'
 import { blockedSite } from './browser.ts'
 
-export type KnownPage = { address: string; controls: string[] }
+export type KnownPage = { address: string; doc?: number; elements: Element[]; controls: string[] }
+export const addressOf = (url: string) => url.split('#')[0] ?? ''
 
 const MOST_CHARS = 4_000
 const LONG_SHARE = 0.6
@@ -11,7 +12,7 @@ const sizeOf = (lines: string[]) => lines.reduce((sum, line) => sum + line.lengt
 const targetOf = (line: string) => /^\[\d+\]/.exec(line)?.[0]
 
 export function knownPage(page: Snapshot, block: string[]): KnownPage | undefined {
-  return blockedSite(page.url, block) ? undefined : { address: page.url.split('#')[0] ?? '', controls: page.elements.map(controlLine) }
+  return blockedSite(page.url, block) ? undefined : { address: addressOf(page.url), doc: page.doc, elements: page.elements, controls: page.elements.map(controlLine) }
 }
 
 function changedLines(known: KnownPage, now: KnownPage): string[] {

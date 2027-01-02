@@ -27,6 +27,7 @@ export async function checkSteps({ call, check, base }: Kit) {
     const { tabId: tab } = await call('open', { url: `${base}form.html` }) as { tabId: number }
     await new Promise(r => setTimeout(r, 1000))
     const page = await call('snapshot', { tabId: tab }) as Snapshot
+    await run('browser_snapshot', { tab })
     return { tab, page, at: (name: string) => page.elements.find(e => e.name === name)!.ref }
   }
   const out = async (tab: number) => (await call('read', { tabId: tab }) as Page).text.split('\n')[0]!.trim()
