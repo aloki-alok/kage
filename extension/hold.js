@@ -56,24 +56,40 @@ export async function stepStarts(tabId) {
   return h
 }
 
-export async function drive(tabId, steps) {
-  const h = await stepStarts(tabId)
+function boxWatch(h) {
   let opened
-  const boxed = new Promise(done => { opened = done; h.waiting.add(done) })
+  const boxed = new Promise(done => { opened = () => done('box'); h.waiting.add(opened) })
+  return { boxed, end: () => h.waiting.delete(opened) }
+}
+
+export async function drive(tabId, steps) {
+  const h = await stepStarts(tabId), { boxed, end } = boxWatch(h)
   try {
     for (const [method, params] of steps) {
       const step = send(Number(tabId), method, params)
-      if (await Promise.race([step.then(() => 'sent'), boxed]) === 'box') return void logged('a step under a dialog', step)
+      if (await Promise.race([step.then(() => 'sent'), boxed]) !== 'box') continue
+      void logged('a step under a dialog', step)
+      if (params.type === 'mousePressed') throw new Error('a dialog opened halfway through the click, so the click did not finish: take a snapshot to see the dialog')
+      return
     }
-  } finally { h.waiting.delete(opened) }
+  } finally { end() }
+}
+
+export async function unlessBox(tabId, work) {
+  const h = await stepStarts(tabId), { boxed, end } = boxWatch(h)
+  try {
+    const step = work(), first = await Promise.race([step, boxed])
+    if (first === 'box') void logged('a step under a dialog', step)
+    return first
+  } finally { end() }
 }
 
 const QUIET_LOOK_MS = 50, NO_ANSWER_MS = 10_000
 const ANSWERS = new Set(['Document', 'XHR', 'Fetch', 'Script'])
 export async function quiet(tabId, { total, patience }, still) {
   const h = await hold(tabId), until = h.drivenAt + total
-  let opened, left
-  const boxed = new Promise(done => { opened = () => done('box'); h.waiting.add(opened) })
+  const { boxed, end } = boxWatch(h)
+  let left
   const gone = new Promise(done => { left = () => done({ left: true }); h.leaving.add(left) })
   try {
     for (;;) {
@@ -88,7 +104,7 @@ export async function quiet(tabId, { total, patience }, still) {
       if (!h.loading.size && (page.changed || h.asked || waited)) return { said: page.said }
       await new Promise(r => setTimeout(r, QUIET_LOOK_MS))
     }
-  } finally { h.waiting.delete(opened); h.leaving.delete(left) }
+  } finally { end(); h.leaving.delete(left) }
 }
 
 export async function answerBox(tabId, accept, box) {
@@ -117,7 +133,7 @@ chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
   if (method === 'Page.javascriptDialogOpening') {
     h.box = { kind: params.type, message: params.message }
     if (params.type === 'beforeunload') h.pulledAt = Date.now()
-    for (const tell of h.waiting) tell('box')
+    for (const tell of h.waiting) tell()
   }
   if (method === 'Page.javascriptDialogClosed') h.box = undefined
 })

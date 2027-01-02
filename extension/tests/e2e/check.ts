@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { checkBehindTheOwner } from './behind.ts'
 import { checkQuiet } from './quiet.ts'
+import { checkSolid } from './solid.ts'
 import { checkSteps } from './steps.ts'
 import { connectBrowser } from '../../../src/connectors/browser.ts'
 import { elementsResult, type Snapshot } from '../../../src/core/browser-act.ts'
@@ -78,6 +79,7 @@ check("Kage's next tab opens in the same window", (await b.call('tabs', {}) as T
 await checkBehindTheOwner({ call: b.call, check, base: new URL('.', t.url).href, owners: t.id })
 await checkQuiet({ call: b.call, check, base: new URL('.', t.url).href })
 await checkSteps({ call: b.call, check, base: new URL('.', t.url).href })
+await checkSolid({ call: b.call, check, base: new URL('.', t.url).href })
 
 const frozen = await b.call('open', { url: t.url.replace('page.html', 'freeze.html') }) as { tabId: number }
 await new Promise(r => setTimeout(r, 1000))

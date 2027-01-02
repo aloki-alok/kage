@@ -60,6 +60,8 @@ function flush(l: Link) {
   release(l, 200, JSON.stringify({ ...cmd, ms: Math.max(1, until - l.now()) }))
 }
 
+const ACTS = new Set(['click', 'type', 'press', 'navigate', 'open', 'close'])
+
 const connected = (l: Link) => !!l.waiter || l.now() - l.lastPoll < l.staleMs
 
 function call(l: Link, op: string, args: unknown): Promise<unknown> {
@@ -68,10 +70,9 @@ function call(l: Link, op: string, args: unknown): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       l.pending.delete(id)
-      l.sent.delete(id)
-      const i = l.queue.findIndex(c => c.id === id)
+      const taken = l.sent.delete(id), i = l.queue.findIndex(c => c.id === id)
       if (i >= 0) l.queue.splice(i, 1)
-      reject(new Error(`the Chrome extension did not answer in ${Math.round(l.callMs / 1000)} s`))
+      reject(new Error(`the Chrome extension did not answer in ${Math.round(l.callMs / 1000)} s${taken && ACTS.has(op) ? ', so this step may have happened: look at the page before you repeat it' : ''}`))
     }, l.callMs)
     l.pending.set(id, { resolve, reject, timer })
     l.queue.push({ id, op, args, until: l.now() + l.callMs })

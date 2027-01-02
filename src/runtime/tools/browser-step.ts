@@ -52,11 +52,11 @@ export async function settled(kit: Kit, { tab, before, loads, leaving }: Done, p
   return page ? { page, moving, said } : loadedPage({ look, before, clock: browser.clock, leaving })
 }
 
-export async function pageAfter(kit: Kit, args: Args, done: Done): Promise<string> {
+export async function pageAfter(kit: Kit, args: Args, done: Done, heard: string[] = []): Promise<string> {
   const { browser, pages } = kit, key = tabKeyOf(args, done.tab)
   const after = await settled(kit, done)
   if (!after) { pages.delete(key); return 'The page could not be read yet: take a new snapshot to see it.' }
-  const answer = actAnswer({ ...after, block: browser.block, known: pages.get(key) })
+  const answer = actAnswer({ ...after, said: [...new Set([...heard, ...after.said ?? []])], block: browser.block, known: pages.get(key) })
   remember(pages, key, answer.known)
   return answer.text
 }
@@ -71,7 +71,12 @@ function offPlan(act: Act, now: Seen, { doc, url, control, focus }: Planned): st
   return now.el.to === control.to ? undefined : `that link now opens ${now.el.to ?? 'no site'}`
 }
 
-async function actOnTab({ c, browser, sends, typedIn }: Kit, act: Act, args: Args, planned?: Planned): Promise<Done | Refusal> {
+function unseenPage(known: KnownPage | undefined, now: Seen): string | undefined {
+  if (now.doc === undefined || known?.doc === now.doc) return undefined
+  return known ? 'the tab is now on another page than the one you last saw: take a new snapshot' : 'you have not seen that page yet: take a snapshot first'
+}
+
+async function actOnTab({ c, browser, sends, typedIn, pages }: Kit, act: Act, args: Args, planned?: Planned): Promise<Done | Refusal> {
   const step = TOOL_OF[act.action], tabId = args.tab
   const look = async () => act.action === 'open' ? { url: act.url } as Seen : await browser.call('describe', { tabId, ref: 'ref' in act ? act.ref : 0 }) as Seen
   const target = (v: Seen) => act.action === 'press' ? v.focused : v.el
@@ -80,7 +85,7 @@ async function actOnTab({ c, browser, sends, typedIn }: Kit, act: Act, args: Arg
     seen(c, step, 'refused: a blocked site')
     return { isError: true, text: 'refused: that is a site the owner blocked, or not a web page' }
   }
-  const moved = planned && offPlan(act, now, planned)
+  const moved = planned ? offPlan(act, now, planned) : 'ref' in act ? unseenPage(pages.get(tabKeyOf(args, tabId)), now) : undefined
   if (moved) { seen(c, step, 'refused: the page changed'); return { isError: true, text: moved } }
   if ('ref' in act && !now.el) return { isError: true, text: 'that control is no longer on the page: take a new snapshot' }
   const tabKey = tabKeyOf(args, tabId)
@@ -97,7 +102,7 @@ async function actOnTab({ c, browser, sends, typedIn }: Kit, act: Act, args: Arg
     if (sending) sends.went(sending)
   }
   const t = target(now)
-  const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), ...planned && { doc: planned.doc }, role: t?.role, name: t?.name, ...t && fromThePageItself(t) && { ref: t.ref } }
+  const expect = act.action === 'open' || act.action === 'navigate' ? undefined : { host: hostOf(now.url), ...now.doc !== undefined && { doc: now.doc }, role: t?.role, name: t?.name, ...act.action === 'press' && { submits: t?.submits ?? '' }, ...t && fromThePageItself(t) && { ref: t.ref } }
   const r = await browser.call(act.action, { ...act, tabId, expect }) as { tabId?: number }
   if (act.action === 'type') typedIn.set(tabKey, [...drafts, { field: t?.name || 'a field', text: isSecret(t) || await masked(look) ? '(hidden)' : act.text }].slice(-20))
   else if ((major || sending) && !(t && fromThePageItself(t))) typedIn.delete(tabKey)
@@ -126,7 +131,7 @@ async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, ta
     return { isError: true, text: 'the owner said no, so nothing was done. Ask them what to do instead.' }
   }
   if (act.action === 'open') return undefined
-  const same = (a?: Element, b?: Element) => a?.role === b?.role && a?.name === b?.name
+  const same = (a?: Element, b?: Element) => a?.role === b?.role && a?.name === b?.name && a?.submits === b?.submits
   const after = await look()
   if (hostOf(after.url) !== hostOf(now.url) || blockedSite(after.url, browser.block) || !same(target(after), target(now)) || offPlan(after)) {
     seen(c, step, 'refused: the page changed')
