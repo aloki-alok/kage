@@ -26,6 +26,34 @@ const DEBT = {
   rootImports: [] as string[],
   longFiles: {} as Record<string, number>,
   unusedExports: [] as string[],
+  oneHarnessOnly: [
+    'evals/harness.ts',
+    'evals/live/session.ts',
+    'src/cli/attach.ts',
+    'src/cli/doctor/session.ts',
+    'src/cli/setup-flow.ts',
+    'src/connectors/email.ts',
+    'src/connectors/slack/afk.ts',
+    'src/connectors/slack/follow.ts',
+    'src/connectors/slack/heard.ts',
+    'src/connectors/whatsapp.ts',
+    'src/hub/google-start.ts',
+    'src/hub/kagelets.ts',
+    'src/hub/morning-edit.ts',
+    'src/hub/sdk-setup.ts',
+    'src/runtime/app-run.ts',
+    'src/runtime/claude-bin.ts',
+    'src/runtime/claude-login.ts',
+    'src/runtime/claude-once.ts',
+    'src/runtime/owner-limits.ts',
+    'src/runtime/sdk-inbox.ts',
+    'src/runtime/sdk-permissions.ts',
+    'src/runtime/sdk-sessions.ts',
+    'src/runtime/sdk-stream.ts',
+    'src/runtime/talk/brain.ts',
+    'src/runtime/tools/ask-judge.ts',
+    'src/runtime/tools/browser-send.ts',
+  ] as string[],
 }
 
 function check(name: string, found: string[], debt: string[]) {
@@ -37,6 +65,11 @@ function check(name: string, found: string[], debt: string[]) {
 test('core/ is pure: no I/O, no environment, no timers, and imports only core/ (ADR 0001)', () => {
   const io = /(from|import\(|require\()\s*['"](node:)?(fs|child_process|net|http|https|os|dgram|tls)(\/promises)?['"]|process\.env|\bset(Timeout|Interval)\(/
   check('impureCore', under('src/core').filter(f => io.test(code(f)) || importsOf(f).some(p => !p.startsWith('src/core/'))), DEBT.impureCore)
+})
+
+test('Kage runs on any harness and any model, so no new file calls one vendor directly (ADR 0039)', () => {
+  const tied = files.filter(f => packagesOf(f).some(p => p.startsWith('@anthropic-ai/')) || /\bclaude(?:Once|Bin)\b/.test(code(f)))
+  check('oneHarnessOnly', tied, DEBT.oneHarnessOnly)
 })
 
 test('src/ and plugin/ run without app/ source, including tests', () => {

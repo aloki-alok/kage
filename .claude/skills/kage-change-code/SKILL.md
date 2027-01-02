@@ -25,6 +25,7 @@ Read the ADRs in `docs/adr/` that match what you touch. Do not copy their text i
 | any new file, a file near 300 lines, an export, or a move between folders | 0014 |
 | a runner (`src/runtime/sdk-sessions.ts`, `src/runtime/tmux-panes.ts`, `plugin/server.ts`), or what a Claude Code frame means | 0021 |
 | a stand-in that speaks as the owner (AFK, WhatsApp, the Meta bot) | 0022 |
+| anything that starts a model, calls a vendor's SDK or command, or adds a tool | 0039 |
 
 Done when you can name each binding ADR and the line of your change that obeys it. If a change breaks an ADR, stop and write a new ADR first. Do not bend the rule in code.
 
