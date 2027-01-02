@@ -59,6 +59,7 @@ const TOOLS = {
   browser_type: { card: false, ownerOnly: true },
   browser_press_key: { card: false, ownerOnly: true },
   browser_navigate: { card: false, ownerOnly: true },
+  browser_steps: { card: false, ownerOnly: true },
   computer_look: { card: false, ownerOnly: true },
   computer_act: { card: false, ownerOnly: true },
   computer_record: { card: false, ownerOnly: true },

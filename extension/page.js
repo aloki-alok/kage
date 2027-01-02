@@ -2,6 +2,7 @@ globalThis.__kage ??= (() => {
   const byRef = new Map()
   const refOf = new WeakMap()
   let next = 1
+  const doc = performance.timeOrigin
   const CORE = 'a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=combobox], [role=textbox], [role=searchbox], [contenteditable=""], [contenteditable=true]'
   const SEL = `${CORE}, [role=row], [role=gridcell], [role=listitem], [role=treeitem], [role=menuitemradio], [role=menuitemcheckbox], [tabindex="0"]`
   const pointer = el => getComputedStyle(el).cursor === 'pointer'
@@ -121,14 +122,15 @@ globalThis.__kage ??= (() => {
         }
         elements.push(describe(el))
       }
-      return { title: document.title, url: location.href, elements }
+      return { title: document.title, url: location.href, doc, elements }
     },
     describe(ref) {
       const el = find(ref), f = focusedEl()
-      return { url: location.href, el: el ? describe(el) : undefined, focused: f ? describe(f) : undefined }
+      return { url: location.href, doc, el: el ? describe(el) : undefined, focused: f ? describe(f) : undefined }
     },
     prepare(ref, focus, expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
+      if (expect?.doc && expect.doc !== doc) return { refused: 'the tab is now on another page: take a new snapshot' }
       const el = find(ref)
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       const d = describe(el)
@@ -161,6 +163,7 @@ globalThis.__kage ??= (() => {
     },
     keyTarget(expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
+      if (expect?.doc && expect.doc !== doc) return { refused: 'the tab is now on another page: take a new snapshot' }
       const f = focusedEl(), d = f ? describe(f) : undefined
       if (!d) return { refused: 'no named control has focus, so it is not clear where the key would land: click the field first' }
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'focus moved since the owner said yes' }

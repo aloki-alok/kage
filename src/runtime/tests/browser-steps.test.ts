@@ -1,0 +1,147 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Task } from '../../core/task.ts'
+import type { Element } from '../../core/browser-act.ts'
+import { openLedgers } from '../ledger.ts'
+import { sessionTools } from '../kage-tools.ts'
+import { instantClock } from './instant-clock.ts'
+
+type Page = { url: string; doc?: number; elements: Element[]; focus?: number }
+type Setup = { yes?: boolean; words?: string; doc?: number | 'none'; onStep?: (page: Page, op: string, ref: number) => { tabId?: number } | void }
+
+const form = (): Element[] => [
+  { ref: 1, role: 'textbox', name: 'Name', value: '' },
+  { ref: 2, role: 'textbox', name: 'City', value: '' },
+  { ref: 3, role: 'checkbox', name: 'Weekly', value: 'not checked' },
+  { ref: 4, role: 'button', name: 'Save' },
+  { ref: 5, role: 'button', name: 'Delete project' },
+  { ref: 6, role: 'link', name: 'Next page' },
+]
+
+function setup(o: Setup = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-browser-steps-')), turn: Task[] = [], did: string[] = [], cards: string[] = []
+  const page: Page = { url: 'https://forms.example.com/new', doc: o.doc === 'none' ? undefined : o.doc ?? 1, elements: form() }
+  const clock = instantClock()
+  const at = (ref: unknown) => page.elements.find(e => e.ref === ref)
+  const browser = {
+    block: ['bank.example.com'], clock,
+    call: async (op: string, args: Record<string, unknown>) => {
+      if (op === 'describe') return structuredClone({ url: page.url, doc: page.doc, el: at(args.ref), focused: at(page.focus) })
+      if (op === 'snapshot') return structuredClone({ title: 'Form', url: page.url, doc: page.doc, elements: page.elements })
+      if (op === 'crop' || op === 'screenshot') throw new Error('no picture')
+      const ref = Number(args.ref ?? page.focus), el = at(ref)
+      did.push(`${op} ${op === 'type' ? `${ref} ${args.text}` : op === 'press' ? args.key : ref}`)
+      if (op === 'type') { el!.value = String(args.text); page.focus = ref }
+      if (op === 'click' && el!.role === 'checkbox') el!.value = 'checked'
+      return o.onStep?.(page, op, ref) ?? {}
+    },
+  }
+  const t = sessionTools({
+    title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, browser,
+    approve: async (_tool: string, line: string) => { cards.push(line); return o.yes === true }, sendJudge: async () => 'VERDICT: NOT_ASKED',
+  })
+  const task = { type: 'task', content: `Task from Sam: ${o.words ?? 'fill the form'}`, fromOwner: true, meta: { channel: 'C1', thread_ts: '5.5', place: '#ops' }, origin: { channel: 'C1', ts: '5.5' } } as Task
+  turn.push(task)
+  t.onTask(task)
+  const run = (name: string, args: Record<string, unknown> = {}) => t.tools.find(x => x.name === name)!.run({ channel: 'C1', thread_ts: '5.5', tab: 3, ...args })
+  return { did, cards, page, clock, run, steps: (...steps: unknown[]) => run('browser_steps', { steps }) }
+}
+
+const NAME = { do: 'type', target: 1, text: 'Asha' }, CITY = { do: 'type', target: 2, text: 'Pune' }, WEEKLY = { do: 'click', target: 3 }, SAVE = { do: 'click', target: 4 }
+
+describe('several browser steps in one call', () => {
+  test('run in order and answer once, with everything that changed', async () => {
+    const s = setup()
+    await s.run('browser_snapshot')
+    const r = await s.steps(NAME, CITY, WEEKLY, SAVE)
+    assert.equal(r.isError, undefined, r.text)
+    assert.deepEqual(s.did, ['type 1 Asha', 'type 2 Pune', 'click 3', 'click 4'])
+    assert.match(r.text, /^done: all 4 steps\./)
+    for (const line of ['[1] textbox "Name" = "Asha"', '[2] textbox "City" = "Pune"', '[3] checkbox "Weekly" = "checked"']) assert.ok(r.text.includes(line), r.text)
+  })
+
+  test('typing into the next field does not wait for the page to settle', async () => {
+    const one = setup(), all = setup()
+    await one.steps(NAME)
+    await all.steps(NAME, { ...NAME, text: 'B' }, { ...NAME, text: 'C' }, CITY)
+    assert.equal(all.clock.now(), one.clock.now())
+  })
+
+  test('a step that cannot be undone still waits on its card, and a no stops the rest', async () => {
+    const s = setup({ yes: false })
+    const r = await s.steps(NAME, { do: 'click', target: 5 }, SAVE)
+    assert.equal(r.isError, true)
+    assert.equal(s.cards.length, 1)
+    assert.match(s.cards[0]!, /click button "Delete project", after it typed Name = "Asha"/)
+    assert.deepEqual(s.did, ['type 1 Asha'])
+    assert.match(r.text, /^stopped at step 2 of 3 .*the owner said no/)
+    assert.match(r.text, /\[1\] textbox "Name" = "Asha"/)
+  })
+
+  test('the owner saying yes to that card lets the rest go on', async () => {
+    const s = setup({ yes: true })
+    assert.equal((await s.steps(NAME, { do: 'click', target: 5 }, CITY)).isError, undefined)
+    assert.deepEqual(s.did, ['type 1 Asha', 'click 5', 'type 2 Pune'])
+  })
+
+  test('a send the task did not ask for waits on its card', async () => {
+    const s = setup({ yes: false })
+    s.page.elements[3] = { ref: 4, role: 'button', name: 'Send' }
+    await s.steps(NAME, SAVE)
+    assert.equal(s.cards.length, 1)
+    assert.deepEqual(s.did, ['type 1 Asha'])
+  })
+
+  test('a new page stops the rest, even when its controls carry the same numbers and names', async () => {
+    const s = setup({ onStep: (page, op) => { if (op === 'click') page.doc = 2 } })
+    const r = await s.steps(NAME, { do: 'click', target: 6 }, CITY)
+    assert.deepEqual(s.did, ['type 1 Asha', 'click 6'])
+    assert.match(r.text, /^stopped at step 3 of 3 .*another page/)
+  })
+
+  test('the last step may open a new page', async () => {
+    const s = setup({ onStep: (page, op) => { if (op === 'click') page.doc = 2 } })
+    assert.equal((await s.steps(NAME, { do: 'click', target: 6 })).isError, undefined)
+  })
+
+  test('a control that changed its name during the steps is not touched', async () => {
+    const s = setup({ onStep: (page, op) => { if (op === 'click') page.elements[3]!.name = 'Publish' } })
+    const r = await s.steps(WEEKLY, SAVE)
+    assert.deepEqual(s.did, ['click 3'])
+    assert.match(r.text, /now reads "Publish"/)
+  })
+
+  test('a step that opened another tab stops the rest and shows that tab', async () => {
+    const s = setup({ onStep: (_page, op) => op === 'click' ? { tabId: 12 } : undefined })
+    const r = await s.steps({ do: 'click', target: 6 }, NAME)
+    assert.deepEqual(s.did, ['click 6'])
+    assert.match(r.text, /tab 12/)
+  })
+
+  test('nothing runs when one of the steps is wrong', async () => {
+    for (const wrong of [{ do: 'click' }, { do: 'type', target: 1 }, { do: 'press', key: 'F5' }, { do: 'navigate', url: 'https://a.example' }, { do: 'click', target: 99 }]) {
+      const s = setup(), r = await s.steps(NAME, wrong)
+      assert.equal(r.isError, true, JSON.stringify(wrong))
+      assert.match(r.text, /step 2/)
+      assert.deepEqual(s.did, [])
+    }
+    assert.equal((await setup().steps()).isError, true)
+  })
+
+  test('a page on a blocked site is refused before any step', async () => {
+    const s = setup()
+    s.page.url = 'https://bank.example.com/pay'
+    assert.match((await s.steps(NAME)).text, /^refused/)
+    assert.deepEqual(s.did, [])
+  })
+
+  test('an extension too old to name its page cannot run several steps', async () => {
+    const s = setup({ doc: 'none' }), r = await s.steps(NAME, CITY)
+    assert.equal(r.isError, true)
+    assert.match(r.text, /reload the Kage extension/)
+    assert.deepEqual(s.did, [])
+  })
+})
