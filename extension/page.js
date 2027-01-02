@@ -2,6 +2,7 @@ globalThis.__kage ??= (() => {
   const byRef = new Map()
   const refOf = new WeakMap()
   let next = 1
+  const doc = performance.timeOrigin
   const CORE = 'a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=switch], [role=combobox], [role=textbox], [role=searchbox], [contenteditable=""], [contenteditable=true]'
   const SEL = `${CORE}, [role=row], [role=gridcell], [role=listitem], [role=treeitem], [role=menuitemradio], [role=menuitemcheckbox], [tabindex="0"]`
   const pointer = el => getComputedStyle(el).cursor === 'pointer'
@@ -110,7 +111,33 @@ globalThis.__kage ??= (() => {
   }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
+  const BUSY_NODE = 4, SAME_MOMENT_MS = 3_000
+  const textLines = () => (document.body?.innerText ?? '').slice(0, 300_000).split('\n').map(clean).filter(Boolean)
+  let watch
+  const startWatch = () => {
+    watch?.observer.disconnect()
+    const startedAt = performance.now(), together = watch && !watch.answered && startedAt - watch.startedAt < SAME_MOMENT_MS
+    const w = { startedAt, before: together ? watch.before : new Set(textLines()), changes: new Map() }
+    const ours = r => r.target === mark?.host || [...r.addedNodes].some(n => n === mark?.host)
+    w.observer = new MutationObserver(records => {
+      for (const r of records) if (!ours(r)) w.changes.set(r.target, { times: (w.changes.get(r.target)?.times ?? 0) + 1, at: performance.now() })
+    })
+    w.observer.observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'open', 'aria-expanded', 'aria-hidden', 'aria-selected', 'aria-checked'] })
+    watch = w
+  }
+  const lastChange = w => [...w.changes.values()].reduce((last, c) => c.times <= BUSY_NODE ? Math.max(last, c.at) : last, 0)
+  const moving = () => document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !a.effect.target?.closest?.('kage-mark'))
+
   return {
+    async still(most, still) {
+      const until = performance.now() + most
+      if (!watch) return { left: true }
+      while (performance.now() < until && (performance.now() - lastChange(watch) < still || moving())) await new Promise(r => setTimeout(r, 25))
+      const w = watch
+      w.answered = true
+      const said = [...new Set(textLines())].filter(line => !w.before.has(line))
+      return { changed: lastChange(w) > 0, said: said.slice(0, 20).map(line => line.slice(0, 300)) }
+    },
     snapshot() {
       const elements = []
       for (const el of document.querySelectorAll('*')) {
@@ -121,14 +148,15 @@ globalThis.__kage ??= (() => {
         }
         elements.push(describe(el))
       }
-      return { title: document.title, url: location.href, elements }
+      return { title: document.title, url: location.href, doc, elements }
     },
     describe(ref) {
       const el = find(ref), f = focusedEl()
-      return { url: location.href, el: el ? describe(el) : undefined, focused: f ? describe(f) : undefined }
+      return { url: location.href, doc, el: el ? describe(el) : undefined, focused: f ? describe(f) : undefined }
     },
     prepare(ref, focus, expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
+      if (expect?.doc && expect.doc !== doc) return { refused: 'the tab is now on another page: take a new snapshot' }
       const el = find(ref)
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       const d = describe(el)
@@ -138,6 +166,7 @@ globalThis.__kage ??= (() => {
       const x = r.left + r.width / 2, y = r.top + r.height / 2
       const hit = document.elementFromPoint(x, y)
       if (!hit || (hit !== el && !el.contains(hit))) return { covered: true, refused: `something covers that control${coverName(hit)}, so a click would land elsewhere` }
+      startWatch()
       if (focus) {
         el.focus()
         if (typeof el.select === 'function') el.select()
@@ -161,9 +190,11 @@ globalThis.__kage ??= (() => {
     },
     keyTarget(expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
+      if (expect?.doc && expect.doc !== doc) return { refused: 'the tab is now on another page: take a new snapshot' }
       const f = focusedEl(), d = f ? describe(f) : undefined
       if (!d) return { refused: 'no named control has focus, so it is not clear where the key would land: click the field first' }
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'focus moved since the owner said yes' }
+      startWatch()
       const r = f.getBoundingClientRect()
       showMark(r.left + r.width / 2, r.top + r.height / 2)
       return { url: location.href }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kage",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "description": "Lets your own Kage read your tabs and act in them, in the background, and it asks you before a step that cannot be undone.",
   "permissions": ["tabs", "scripting", "storage", "alarms", "nativeMessaging", "debugger", "tabGroups", "webNavigation"],
   "host_permissions": ["<all_urls>"],

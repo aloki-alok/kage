@@ -41,4 +41,6 @@ The card names the real site and the control's current page label, with a pictur
 
 Kage checks the site and selected control again after approval. A change to either cancels the action.
 
+Kage can fill a form in one go: several clicks, typed values and keys in one call. Each step still passes the same checks and can still wait for your yes. The rest stop when the tab moves to another page, a control changes its name, or you say no.
+
 Run `kage connector on browser` to set it up: it opens Chrome's Extensions page and prints each click. See [the settings reference](../settings.md) for browser policy.

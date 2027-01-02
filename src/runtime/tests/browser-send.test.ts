@@ -27,6 +27,7 @@ function setup(o: { words?: string | false; verdict?: string | Error; approve?: 
       if (op === 'type') typed = true
       if (op === 'crop' || op === 'screenshot') throw new Error('no picture')
       if (op === 'snapshot') return { title: 'general - Chat', url: o.movedTo ?? 'https://chat.example.com/room', elements: [{ ref: 9, role: 'textbox', name: 'To', value: 'FIELDVALUE' }], ...o.page?.(looks++) }
+      if (op === 'quiet') return {}
       done.push(op)
       return {}
     },
