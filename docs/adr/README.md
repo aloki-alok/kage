@@ -45,3 +45,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0035](0035-the-mac-app-installs-the-core-outside-itself.md) | The Mac app installs the core outside itself, and never beside a terminal install | Accepted |
 | [0037](0037-one-rule-decides-what-runs-again.md) | One rule decides what runs again after a run is cut | Accepted |
 | [0038](0038-a-closed-phone-hears-through-its-own-push-service.md) | A closed phone hears of what waits through its own push service | Accepted |
+| [0039](0039-kage-runs-on-any-harness-and-any-model.md) | Kage runs on any harness and any model, and the safety stays in Kage | Accepted, being built |
