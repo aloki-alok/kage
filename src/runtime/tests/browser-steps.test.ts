@@ -10,7 +10,7 @@ import { sessionTools } from '../kage-tools.ts'
 import { instantClock } from './instant-clock.ts'
 
 type Page = { url: string; doc?: number; elements: Element[]; focus?: number }
-type Setup = { yes?: boolean; looks?: false; onCard?: (page: Page) => void; words?: string; doc?: number | 'none'; onStep?: (page: Page, op: string, ref: number) => { tabId?: number } | void }
+type Setup = { noQuiet?: true; yes?: boolean; looks?: false; onCard?: (page: Page) => void; words?: string; doc?: number | 'none'; onStep?: (page: Page, op: string, ref: number) => { tabId?: number } | void }
 
 const form = (): Element[] => [
   { ref: 1, role: 'textbox', name: 'Name', value: '' },
@@ -25,12 +25,14 @@ function setup(o: Setup = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-browser-steps-')), turn: Task[] = [], did: string[] = [], waited: number[] = [], cards: string[] = []
   const page: Page = { url: 'https://forms.example.com/new', doc: o.doc === 'none' ? undefined : o.doc ?? 1, elements: form() }
   const at = (ref: unknown) => page.elements.find(e => e.ref === ref)
+  const looks = { n: 0 }
   const browser = {
     block: ['bank.example.com'], clock: instantClock(),
     call: async (op: string, args: Record<string, unknown>) => {
       if (op === 'describe') return structuredClone({ url: page.url, doc: page.doc, el: at(args.ref), focused: at(page.focus) })
+      if (op === 'snapshot') looks.n++
       if (op === 'snapshot') return structuredClone({ title: 'Form', url: page.url, doc: page.doc, elements: page.elements })
-      if (op === 'quiet') { waited.push(Number(args.patience)); return {} }
+      if (op === 'quiet') { waited.push(Number(args.patience)); if (o.noQuiet) throw new Error('unknown op quiet'); return {} }
       if (op === 'crop' || op === 'screenshot') throw new Error('no picture')
       const ref = Number(args.ref ?? page.focus), el = at(ref)
       did.push(`${op} ${op === 'type' ? `${ref} ${args.text}` : op === 'press' ? args.key : ref}`)
@@ -51,7 +53,7 @@ function setup(o: Setup = {}) {
     if (o.looks !== false) await run('browser_snapshot')
     return run('browser_steps', { steps: list })
   }
-  return { did, cards, page, waited, run, steps }
+  return { did, cards, page, waited, looks, run, steps }
 }
 
 const NAME = { do: 'type', target: 1, text: 'Asha' }, CITY = { do: 'type', target: 2, text: 'Pune' }, WEEKLY = { do: 'click', target: 3 }, SAVE = { do: 'click', target: 4 }
@@ -186,6 +188,62 @@ describe('several browser steps in one call', () => {
     const calm = setup()
     await calm.steps(NAME, { do: 'press', key: 'Enter' })
     assert.deepEqual(calm.did, ['type 1 Asha', 'press Enter'])
+  })
+
+  test('a key press lands only on a control the session saw', async () => {
+    const s = setup({ looks: false })
+    await s.run('browser_snapshot')
+    s.page.elements.push({ ref: 7, role: 'link', name: 'Join now' })
+    s.page.focus = 7
+    const r = await s.steps({ do: 'press', key: 'Enter' })
+    assert.deepEqual(s.did, [])
+    assert.match(r.text, /focus is on a control you have not seen/)
+    const known = setup({ looks: false })
+    known.page.focus = 6
+    await known.run('browser_snapshot')
+    await known.steps({ do: 'press', key: 'Enter' })
+    assert.deepEqual(known.did, ['press Enter'])
+  })
+
+  test('an app that keeps its place after the # stops the steps when that place changes', async () => {
+    const s = setup({ looks: false })
+    s.page.url = 'https://forms.example.com/new#/record/1'
+    await s.run('browser_snapshot')
+    s.page.url = 'https://forms.example.com/new#/record/2'
+    const r = await s.steps(SAVE)
+    assert.deepEqual(s.did, [])
+    assert.match(r.text, /another address/)
+  })
+
+  test('a control the last answer left out cannot be used until a snapshot shows it', async () => {
+    const s = setup({ looks: false, onStep: (page, op, ref) => { if (op === 'click' && ref === 6) { page.url = 'https://forms.example.com/list'; page.elements = Array.from({ length: 200 }, (_, i) => ({ ref: i + 1, role: 'button', name: `Open the row with number ${i + 1}` })) } } })
+    assert.match((await s.run('browser_click', { target: 6 })).text, /more lines not shown/)
+    const r = await s.steps({ do: 'click', target: 199 })
+    assert.match(r.text, /\[199\] was not shown to you/)
+    await s.steps({ do: 'click', target: 2 })
+    await s.run('browser_snapshot')
+    await s.steps({ do: 'click', target: 199 })
+    assert.deepEqual(s.did, ['click 6', 'click 2', 'click 199'])
+  })
+
+  test('a button gets more time than a checkbox before the next step, because it may open another page', async () => {
+    const box = setup(), button = setup(), picked = setup()
+    picked.page.elements[1] = { ref: 2, role: 'combobox', name: 'City', dropdown: true }
+    await box.steps(WEEKLY, NAME)
+    await button.steps(SAVE, NAME)
+    await picked.steps(CITY, NAME)
+    assert.ok(button.waited[0]! > box.waited[0]!, `${button.waited} ${box.waited}`)
+    assert.deepEqual([button.waited.length, picked.waited.length], [2, 2])
+  })
+
+  test('an extension that cannot tell when a page is quiet still gets a wait between steps', async () => {
+    const s = setup({ noQuiet: true, looks: false })
+    await s.run('browser_snapshot')
+    const before = s.looks.n
+    assert.equal((await s.steps(SAVE)).isError, undefined)
+    const one = s.looks.n - before
+    await s.steps(SAVE, NAME)
+    assert.equal(s.looks.n - before - one, 2 * one)
   })
 
   test('a page that loads again while the card waits is not acted on', async () => {

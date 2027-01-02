@@ -1,6 +1,6 @@
 import { blockedSite } from '../../core/browser.ts'
 import { fromThePageItself, actCard, majorAct, parseAct, type Act, type Element, type Snapshot } from '../../core/browser-act.ts'
-import { actAnswer, addressOf, type KnownPage } from '../../core/browser-change.ts'
+import { actAnswer, type KnownPage } from '../../core/browser-change.ts'
 import { isSecret, sendAct, type Draft } from '../../core/browser-send.ts'
 import type { Result, ToolContext } from '../kage-tools.ts'
 import type { z } from 'zod'
@@ -15,7 +15,7 @@ type Typed = Map<string, Draft[]>
 type Args = Record<string, unknown>
 type Refusal = { isError: true; text: string }
 export type Done = { tab: unknown; opened?: number; before?: Snapshot; loads: boolean; leaving?: string }
-type Planned = { doc: number; address: string; control?: Element; focus?: number }
+type Planned = { doc: number; url: string; control?: Element; focus: (on: Element) => string | undefined }
 
 const TOOL_OF: Record<Act['action'], string> = { click: 'browser_click', type: 'browser_type', press: 'browser_press_key', navigate: 'browser_navigate', open: 'browser_tabs new' }
 
@@ -38,15 +38,16 @@ export async function takeStep(kit: Kit, act: Act, args: Args, planned?: Planned
 const snapshotOf = async (browser: Browser, tab: unknown) => await browser.call('snapshot', { tabId: tab }) as Snapshot
 
 const MOST_MS = 3_000
-export const PATIENCE_MS = { last: 1_000, between: 150 }
+const FULL = { patience: 1_000, still: 600 }
+export const SHORT = { patience: 150, still: 150 }
 type Quiet = { left?: boolean; moving?: boolean; said?: string[] }
 
-export const quiet = async ({ browser }: Kit, tab: unknown, patience: number): Promise<Quiet> =>
-  await browser.call('quiet', { tabId: tab, most: MOST_MS, patience }).catch(() => ({ left: true })) as Quiet
+const quiet = async ({ browser }: Kit, tab: unknown, pace: typeof FULL): Promise<Quiet> =>
+  await browser.call('quiet', { tabId: tab, most: MOST_MS, ...pace }).catch(() => ({ left: true })) as Quiet
 
-async function settled(kit: Kit, { tab, before, loads, leaving }: Done): Promise<Omit<Parameters<typeof actAnswer>[0], 'block'> | undefined> {
+export async function settled(kit: Kit, { tab, before, loads, leaving }: Done, pace = FULL): Promise<Omit<Parameters<typeof actAnswer>[0], 'block'> | undefined> {
   const { browser } = kit, look = () => snapshotOf(browser, tab)
-  const { left, moving, said } = loads ? { left: true } as Quiet : await quiet(kit, tab, PATIENCE_MS.last)
+  const { left, moving, said } = loads ? { left: true } as Quiet : await quiet(kit, tab, pace)
   const page = left ? undefined : await look().catch(unreadPage)
   return page ? { page, moving, said } : loadedPage({ look, before, clock: browser.clock, leaving })
 }
@@ -60,11 +61,11 @@ export async function pageAfter(kit: Kit, args: Args, done: Done): Promise<strin
   return answer.text
 }
 
-function offPlan(act: Act, now: Seen, { doc, address, control, focus }: Planned): string | undefined {
+function offPlan(act: Act, now: Seen, { doc, url, control, focus }: Planned): string | undefined {
   if (now.focused && fromThePageItself(now.focused)) return 'a dialog is open on the page'
   if (now.doc !== doc) return 'the tab is now on another page'
-  if (addressOf(now.url) !== address) return 'the tab is now at another address'
-  if (act.action === 'press') return focus === undefined || now.focused?.ref === focus ? undefined : `the focus left [${focus}], so the key would land elsewhere`
+  if (now.url !== url) return 'the tab is now at another address'
+  if (act.action === 'press') return now.focused && focus(now.focused)
   if (!now.el) return 'that control is no longer on the page'
   if (now.el.role !== control?.role || now.el.name !== control.name) return `that control now reads ${JSON.stringify(now.el.name.slice(0, 200))}`
   return now.el.to === control.to ? undefined : `that link now opens ${now.el.to ?? 'no site'}`

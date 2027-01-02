@@ -1,8 +1,8 @@
-import { controlLine, elementsResult, type Element, type Snapshot } from './browser-act.ts'
+import { controlLine, elementsResult, MAX_ELEMENTS, type Element, type Snapshot } from './browser-act.ts'
 import { blockedSite } from './browser.ts'
 
-export type KnownPage = { address: string; doc?: number; elements: Element[]; controls: string[] }
-export const addressOf = (url: string) => url.split('#')[0] ?? ''
+export type KnownPage = { url: string; doc?: number; elements: Element[]; controls: string[]; shown: Set<string> }
+const addressOf = (url: string) => url.split('#')[0] ?? ''
 
 const MOST_CHARS = 4_000
 const LONG_SHARE = 0.6
@@ -13,8 +13,10 @@ const sizeOf = (lines: string[]) => lines.reduce((sum, line) => sum + line.lengt
 const targetOf = (line: string) => /^\[\d+\]/.exec(line)?.[0]
 
 export function knownPage(page: Snapshot, block: string[]): KnownPage | undefined {
-  return blockedSite(page.url, block) ? undefined : { address: addressOf(page.url), doc: page.doc, elements: page.elements, controls: page.elements.map(controlLine) }
+  return blockedSite(page.url, block) ? undefined : { url: page.url, doc: page.doc, elements: page.elements, controls: page.elements.map(controlLine), shown: new Set(page.elements.slice(0, MAX_ELEMENTS).map(controlLine)) }
 }
+
+export const wasShown = (known: KnownPage, control: Element | undefined) => !!control && known.shown.has(controlLine(control))
 
 function changedLines(known: KnownPage, now: KnownPage): string[] {
   const had = new Set(known.controls), targets = new Set(now.controls.map(targetOf))
@@ -31,14 +33,14 @@ type Seen = { page: Snapshot; block: string[]; known?: KnownPage; moving?: boole
 export function actAnswer({ page, block, known, moving, said = [] }: Seen): { text: string; known?: KnownPage } {
   const now = knownPage(page, block)
   if (!now) return { text: 'The tab is now on a site the owner blocked, or not on a web page, so its controls are not shown.' }
-  const changes = known?.address === now.address ? changedLines(known, now) : []
-  const same = known?.address === now.address && known.controls.join('\n') === now.controls.join('\n')
+  const old = known && addressOf(known.url) === addressOf(now.url) ? known : undefined
+  const changes = old ? changedLines(old, now) : []
   const news = newText(said, now)
-  if (same) return { text: [news.length ? 'No control changed.' : SAME, ...news, ...moving ? [MOVING] : []].join('\n'), known: now }
-  const onlyChanges = changes.length > 0 && !!known && keptOrder(known, now) && sizeOf(changes) < LONG_SHARE * sizeOf(now.controls)
+  if (old && old.controls.join('\n') === now.controls.join('\n')) return { text: [news.length ? 'No control changed.' : SAME, ...news, ...moving ? [MOVING] : []].join('\n'), known: { ...now, shown: old.shown } }
+  const onlyChanges = changes.length > 0 && !!old && keptOrder(old, now) && sizeOf(changes) < LONG_SHARE * sizeOf(now.controls)
   const [heading = ''] = elementsResult({ ...page, elements: [] }, block).split('\n')
   const { shown, missing } = wholeLines(onlyChanges ? changes : now.controls)
-  return { known: now, text: [
+  return { known: { ...now, shown: new Set([...old?.shown ?? [], ...shown]) }, text: [
     onlyChanges ? `Only what changed since this session last saw the tab; browser_snapshot lists the whole page. ${heading}` : heading,
     ...shown,
     ...missing ? [`(${missing} more ${missing === 1 ? 'line' : 'lines'} not shown: browser_snapshot lists more)`] : [],

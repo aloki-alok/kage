@@ -10,7 +10,7 @@ import { openLedgers } from '../../../src/runtime/ledger.ts'
 type Call = (op: string, args: unknown) => Promise<unknown>
 type Kit = { call: Call; check: (what: string, ok: boolean, got?: string) => void; base: string }
 
-function ownerSession(call: Call) {
+export function ownerSession(call: Call) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-e2e-steps-')), origin = { channel: 'C1', ts: '1.1' }
   const task = { type: 'task', content: 'Task from Sam: fill the form', fromOwner: true, meta: { channel: 'C1', thread_ts: '1.1', place: '#ops' }, origin } as Task
   const session = sessionTools({

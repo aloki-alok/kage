@@ -111,7 +111,7 @@ globalThis.__kage ??= (() => {
   }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
-  const STILL_MS = 150, BUSY_NODE = 4
+  const BUSY_NODE = 4
   const textLines = () => (document.body?.innerText ?? '').slice(0, 300_000).split('\n').map(clean).filter(Boolean)
   let watch
   const startWatch = () => {
@@ -128,10 +128,10 @@ globalThis.__kage ??= (() => {
   const moving = () => document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !a.effect.target?.closest?.('kage-mark'))
 
   return {
-    async still(most) {
+    async still(most, still) {
       const w = watch, until = performance.now() + most
       if (!w) return { left: true }
-      while (performance.now() < until && (performance.now() - lastChange(w) < STILL_MS || moving())) await new Promise(r => setTimeout(r, 25))
+      while (performance.now() < until && (performance.now() - lastChange(w) < still || moving())) await new Promise(r => setTimeout(r, 25))
       const said = [...new Set(textLines())].filter(line => !w.before.has(line))
       return { changed: lastChange(w) > 0, said: said.slice(0, 20).map(line => line.slice(0, 300)) }
     },

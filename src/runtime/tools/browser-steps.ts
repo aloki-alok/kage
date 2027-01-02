@@ -1,7 +1,7 @@
-import { fromThePageItself, parseAct, type Act } from '../../core/browser-act.ts'
-import type { KnownPage } from '../../core/browser-change.ts'
+import { fromThePageItself, parseAct, type Act, type Element } from '../../core/browser-act.ts'
+import { wasShown, type KnownPage } from '../../core/browser-change.ts'
 import type { Result } from '../kage-tools.ts'
-import { pageAfter, PATIENCE_MS, quiet, tabKeyOf, takeStep, type Done, type Kit } from './browser-step.ts'
+import { pageAfter, settled, SHORT, tabKeyOf, takeStep, type Done, type Kit } from './browser-step.ts'
 
 type Step = Exclude<Act, { url: string }>
 
@@ -16,11 +16,12 @@ function parseStep(raw: unknown): Step | { error: string } {
 
 function plan(raw: unknown, known: KnownPage): { steps: Step[] } | { error: string } {
   if (!Array.isArray(raw) || !raw.length) return { error: 'browser_steps needs steps' }
-  const on = new Set(known.elements.map(e => e.ref)), steps: Step[] = []
+  const on = new Map(known.elements.map(e => [e.ref, e])), steps: Step[] = []
   for (const [i, one] of raw.entries()) {
     const step = parseStep(one)
     if ('error' in step) return { error: `nothing was done. step ${i + 1}: ${step.error}` }
     if ('ref' in step && !on.has(step.ref)) return { error: `nothing was done. step ${i + 1}: [${step.ref}] was not on the page when you last saw it: take a new snapshot` }
+    if ('ref' in step && !wasShown(known, on.get(step.ref))) return { error: `nothing was done. step ${i + 1}: [${step.ref}] was not shown to you: take a new snapshot` }
     steps.push(step)
   }
   return { steps }
@@ -36,18 +37,29 @@ export async function runSteps(kit: Kit, args: Record<string, unknown>): Promise
   return 'error' in planned ? wrong(planned.error) : runPlan(kit, args, planned.steps, { ...known, doc: known.doc })
 }
 
-async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], { doc, address, elements }: KnownPage & { doc: number }): Promise<Result> {
+const TOGGLES = new Set(['checkbox', 'radio', 'switch'])
+const mayOpenAPage = (step: Step, control?: Element) => step.action === 'press' ? step.key === 'Enter' : step.action === 'click' && !TOGGLES.has(control?.role ?? '')
+
+async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], known: KnownPage & { doc: number }): Promise<Result> {
   let last: Done = { tab: args.tab, loads: false }
-  const controls = new Map(elements.map(e => [e.ref, e]))
+  const controls = new Map(known.elements.map(e => [e.ref, e]))
+  const sawIt = (on: Element) => {
+    const e = controls.get(on.ref)
+    return wasShown(known, e) && e?.role === on.role && e.name === on.name && e.to === on.to
+  }
+  const focusAfter = (previous?: Step) => (on: Element) => {
+    if (previous?.action === 'type') return on.ref === previous.ref ? undefined : `the focus left [${previous.ref}], so the key would land elsewhere`
+    return sawIt(on) ? undefined : 'the focus is on a control you have not seen'
+  }
   const stopped = async (i: number, why: string) => wrong(`stopped at step ${i + 1} of ${steps.length} (${nameOf(steps[i]!)}), with ${i} done: ${why}\n${await pageAfter(kit, args, last)}`)
   for (const [i, step] of steps.entries()) {
-    const control = 'ref' in step ? controls.get(step.ref) : undefined, previous = steps[i - 1]
-    const done = await takeStep(kit, step, args, { doc, address, control, focus: previous?.action === 'type' ? previous.ref : undefined })
+    const control = 'ref' in step ? controls.get(step.ref) : undefined
+    const done = await takeStep(kit, step, args, { doc: known.doc, url: known.url, control, focus: focusAfter(steps[i - 1]) })
     if ('isError' in done) return stopped(i, done.text)
     last = done
     if (i === steps.length - 1) break
     if (done.opened) return stopped(i + 1, `the step before it opened tab ${done.opened}, shown here`)
-    if (step.action !== 'type' || control?.dropdown) await quiet(kit, args.tab, PATIENCE_MS.between)
+    if (step.action !== 'type' || control?.dropdown) await settled(kit, done, mayOpenAPage(step, control) ? undefined : SHORT)
   }
   return { text: `done: all ${steps.length} steps.${last.opened ? ` The last one opened tab ${last.opened}.` : ''} ${await pageAfter(kit, args, last)}` }
 }

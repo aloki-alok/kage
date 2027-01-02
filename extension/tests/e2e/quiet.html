@@ -5,5 +5,11 @@
 <button onclick="fetch(new URLSearchParams(location.search).get('slow')).then(r => r.text()).then(t => out.textContent = t)">Server</button>
 <button onclick="panel.hidden = false; panel.animate([{ opacity: 0 }, { opacity: 1 }], 400)">Fade</button>
 <button onclick="">Nothing</button>
+<button onclick="out.textContent = 'Saving...'; setTimeout(() => ask(), 300)">Late</button>
+<button onclick="setTimeout(() => { location.href = 'form.html' }, 400)">Away</button>
+<button onclick="location.hash = '/record/2'">Record</button>
+<label for="plan">Plan</label><select id="plan" onchange="ask()"><option>Free</option><option>Max</option></select>
 <div id="panel" hidden><button>In the panel</button></div>
-<script>setInterval(() => { clock.textContent = Number(clock.textContent) + 1 }, 40)</script>
+<label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
+<script>const ask = () => fetch(new URLSearchParams(location.search).get('slow')).then(r => r.text()).then(t => { out.textContent = t })
+setInterval(() => { clock.textContent = Number(clock.textContent) + 1 }, 40)</script>

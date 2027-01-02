@@ -25,7 +25,7 @@ const stopped = async () => Date.now() - (await chrome.storage.session.get({ sto
 export async function hold(tabId) {
   const id = Number(tabId)
   if (await stopped()) throw new Error("the owner pressed Cancel on Chrome's debugging bar to stop Kage: do nothing more in the browser, and ask them before you go on")
-  const h = held.get(id) ?? { ready: attach(id), waiting: new Set(), loading: new Set() }
+  const h = held.get(id) ?? { ready: attach(id), waiting: new Set(), loading: new Set(), drivenAt: Date.now() }
   held.set(id, h)
   keepFor(id, h)
   try { await h.ready } catch (e) { clearTimeout(h.timer); held.delete(id); throw e }
@@ -47,12 +47,17 @@ function letGo(id) {
 
 export const boxOn = tabId => held.get(Number(tabId))?.box
 
-export async function drive(tabId, steps) {
+export async function stepStarts(tabId) {
   const h = await hold(tabId)
   h.child = undefined
   h.drivenAt = Date.now()
   h.loading.clear()
   h.asked = false
+  return h
+}
+
+export async function drive(tabId, steps) {
+  const h = await stepStarts(tabId)
   let opened
   const boxed = new Promise(done => { opened = done; h.waiting.add(done) })
   try {
@@ -87,6 +92,7 @@ export async function quiet(tabId, { most, patience }, still) {
 export async function answerBox(tabId, accept, box) {
   const h = await hold(tabId)
   if (h.box !== box) throw new Error('another dialog opened since the last look')
+  await stepStarts(tabId)
   await send(Number(tabId), 'Page.handleJavaScriptDialog', { accept })
 }
 

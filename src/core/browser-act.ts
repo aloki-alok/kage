@@ -3,7 +3,7 @@ import { blockedSite } from './browser.ts'
 export type Element = { ref: number; role: string; name: string; value?: string; to?: string; dropdown?: boolean }
 export type Snapshot = { title: string; url: string; doc?: number; elements: Element[] }
 
-const MAX_ELEMENTS = 300
+export const MAX_ELEMENTS = 300
 const q = (s: string) => JSON.stringify(s.slice(0, 200))
 
 export const controlLine = (e: Element) => `[${e.ref}] ${e.role.replace(/\W/g, '') || 'element'} ${q(e.name)}${e.value !== undefined ? ` = ${q(e.value)}` : ''}${e.to ? ` -> ${e.to.replace(/[^\w.-]/g, '')}` : ''}`
