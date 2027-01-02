@@ -13,6 +13,7 @@ const OPENS_A_BOX = /^(reply|comment|add (a )?(comment|reply))$/i
 const SEARCH_LIKE = /^(search|find|filter|look ?up|address|url|go to|jump to|to\b|cc\b|bcc\b|recipients?|username|email address|sign in)/i
 const FORM_FIELD = /^(enter )?(your )?(email|e-mail|phone( number)?|mobile( number)?|(full |first |last |user )?name|code|city|subject|title|rename|quick (open|search)|type to search|new folder name|where to\??)\s*[*:?]?$/i
 const PRESSABLE = /^(button|link|menuitem|element)$/
+const UNNAMED = /^(submit)?$/i
 const TEXT_BOX = /^(textbox|combobox|element)$/
 const VALUE_CUT = 500
 export const FIELDS = /^(textbox|combobox|searchbox|element)$/
@@ -38,6 +39,8 @@ export function sendAct(a: Act, el?: Element, drafts: Draft[] = []): boolean {
   const enter = a.action === 'press' && a.key === 'Enter'
   if (!el || (a.action !== 'click' && !enter)) return false
   if (fromThePageItself(el)) return false
+  const wroteMessage = drafts.some(d => isMessageBox(d.field, d.text))
+  if (enter && el.submits !== undefined && (says(el.submits, STARTS) || (wroteMessage && UNNAMED.test(plainName(el.submits))))) return true
   if (enter && el.role !== 'searchbox' && TEXT_BOX.test(el.role)) {
     if (says(el.name, WHOLE)) return true
     if (!el.value && !drafts.length) return false
@@ -45,8 +48,7 @@ export function sendAct(a: Act, el?: Element, drafts: Draft[] = []): boolean {
   }
   if (!PRESSABLE.test(el.role)) return false
   if (says(el.name, el.role === 'link' || el.role === 'element' ? WHOLE : STARTS)) return true
-  const last = drafts.at(-1)
-  return el.role === 'button' && !!last && isMessageBox(last.field, last.text) && /^(submit)?$/i.test(plainName(el.name))
+  return el.role === 'button' && wroteMessage && UNNAMED.test(plainName(el.name))
 }
 
 export function onlyOpensABox(el: Element, drafts: Draft[], fields: Element[]) {

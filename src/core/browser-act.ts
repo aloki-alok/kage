@@ -1,6 +1,6 @@
 import { blockedSite } from './browser.ts'
 
-export type Element = { ref: number; role: string; name: string; value?: string; to?: string; dropdown?: boolean }
+export type Element = { ref: number; role: string; name: string; value?: string; to?: string; dropdown?: boolean; submits?: string }
 export type Snapshot = { title: string; url: string; doc?: number; elements: Element[] }
 
 export const MAX_ELEMENTS = 300
@@ -100,8 +100,10 @@ export function majorAct(a: Act, el?: Element, ctx: { typed?: string[] } = {}): 
   const label = plainName(el?.name ?? '')
   if (el && fromThePageItself(el)) return el.role === 'notice' ? undefined : `it answers yes to the page's question "${label}"`
   const typed = ctx.typed ?? []
-  const why = (cannotUndo(label) && !NAMES_A_PLACE.test(label)) || lookAlike(label) || label.includes('(styled text') ? label : typed.find(cannotUndo)
-  if (why === undefined) return undefined
+  const risky = (l: string) => (cannotUndo(l) && !NAMES_A_PLACE.test(l)) || lookAlike(l) || l.includes('(styled text')
   const after = typed.length ? `, after typing ${typed.join('; ')}` : ''
+  const pressed = a.action === 'press' ? plainName(el?.submits ?? '') : ''
+  if (el?.role === 'searchbox' ? cannotUndoLabel(pressed) : risky(pressed)) return `Enter in "${label}" presses "${pressed}"${after}`
+  if (!risky(label) && !typed.some(cannotUndo)) return undefined
   return a.action === 'click' ? `it clicks "${label}"${after}` : `Enter in "${label}" may confirm it${after}`
 }

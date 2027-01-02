@@ -53,6 +53,7 @@ async function checkOneTab({ call, check, base, run, slow }: Kit & { run: Run; s
   const fresh = await call('open', { url: `${base}quiet.html?slow=${encodeURIComponent(slow)}` }) as { tabId: number }
   await new Promise(r => setTimeout(r, 1000))
   const at = await refsOn(call, fresh.tabId)
+  await run('browser_snapshot', { tab: fresh.tabId })
   const first = Date.now()
   await run('browser_type', { tab: fresh.tabId, target: at('Size'), text: 'Large' })
   const firstMs = Date.now() - first, start = Date.now()

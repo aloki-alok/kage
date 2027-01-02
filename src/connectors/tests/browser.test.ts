@@ -129,3 +129,23 @@ test('only ok: true counts as success; any other ok is the error it carries', as
   await result({ id: cmd.id, ok: 'yes', data: 'forged', error: 'it broke' })
   await answer
 })
+
+test('a step that reached Chrome and got no answer may have happened, and one that never left did not', async t => {
+  const { b, next } = await hub({ callMs: 60, pollMs: 5000, staleMs: 5000 })
+  t.after(() => b.close())
+  const poll = next()
+  while (!b.connected()) await new Promise(r => setTimeout(r, 5))
+  const taken = b.call('click', { tabId: 1 }).catch(String), waiting = b.call('click', { tabId: 1 }).catch(String)
+  await (await poll).json()
+  assert.match(await taken as string, /may have happened/)
+  assert.doesNotMatch(await waiting as string, /may have happened/)
+})
+
+test('the extension runs a step once, also when the hub sends it again after Chrome restarted, and looks as often as asked', async () => {
+  const { firstTime } = await import(new URL('../../../extension/once.js', import.meta.url).href) as { firstTime: (store: unknown, cmd: { id: string; op: string }) => Promise<boolean> }
+  const kept: Record<string, unknown> = {}
+  const store = { get: async (d: object) => ({ ...d, ...structuredClone(kept) }), set: async (v: object) => void Object.assign(kept, structuredClone(v)) }
+  const asked = async (id: string, op: string) => firstTime(store, { id, op })
+  assert.deepEqual([await asked('a', 'press'), await asked('a', 'press'), await asked('b', 'press')], [true, false, true])
+  assert.deepEqual([await asked('c', 'snapshot'), await asked('c', 'snapshot')], [true, true])
+})

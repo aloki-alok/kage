@@ -109,6 +109,15 @@ globalThis.__kage ??= (() => {
     const label = cover && (cover.getAttribute('aria-label') || clean(cover.innerText)).slice(0, 80)
     return label ? ` (${cover.matches(CORE) ? 'a control' : 'a dialog'} the page labels ${JSON.stringify(label)})` : ''
   }
+  const turnedOff = el => el.matches(':disabled') || !!el.closest('[aria-disabled="true"]')
+  const readOnly = el => el.readOnly === true || el.getAttribute('aria-readonly') === 'true'
+  const OWN_ENTER = new Set(['BUTTON', 'TEXTAREA', 'SELECT', 'A', 'SUMMARY']), SUBMITS = new Set(['submit', 'image'])
+  const enterSubmits = el => {
+    if (!el.form || OWN_ENTER.has(el.tagName) || INPUT_ROLE[el.type] === 'button') return undefined
+    const first = [...document.querySelectorAll('button, input')].find(b => b.form === el.form && SUBMITS.has(b.type))
+    return first && !first.disabled ? name(first) : undefined
+  }
+  const describeFocused = el => { const submits = enterSubmits(el); return { ...describe(el), ...submits !== undefined && { submits } } }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
   const BUSY_NODE = 4, SAME_MOMENT_MS = 3_000
@@ -152,7 +161,7 @@ globalThis.__kage ??= (() => {
     },
     describe(ref) {
       const el = find(ref), f = focusedEl()
-      return { url: location.href, doc, el: el ? describe(el) : undefined, focused: f ? describe(f) : undefined }
+      return { url: location.href, doc, el: el ? describe(el) : undefined, focused: f ? describeFocused(f) : undefined }
     },
     prepare(ref, focus, expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
@@ -161,14 +170,18 @@ globalThis.__kage ??= (() => {
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       const d = describe(el)
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'the control changed since the owner said yes' }
+      if (turnedOff(el)) return { mayPass: true, refused: 'that control is turned off on the page' }
+      if (focus && readOnly(el)) return { refused: 'that field is read-only on the page' }
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
       const r = el.getBoundingClientRect()
       const x = r.left + r.width / 2, y = r.top + r.height / 2
       const hit = document.elementFromPoint(x, y)
-      if (!hit || (hit !== el && !el.contains(hit))) return { covered: true, refused: `something covers that control${coverName(hit)}, so a click would land elsewhere` }
+      if (!hit || (hit !== el && !el.contains(hit))) return { mayPass: true, refused: `something covers that control${coverName(hit)}, so a click would land elsewhere` }
       startWatch()
       if (focus) {
         el.focus()
+        const on = document.activeElement
+        if (on !== el && !el.contains(on)) return { refused: 'that control did not take the focus, so the text would land elsewhere' }
         if (typeof el.select === 'function') el.select()
         else if (el.isContentEditable) { const range = document.createRange(); range.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range) }
       }
@@ -191,9 +204,10 @@ globalThis.__kage ??= (() => {
     keyTarget(expect) {
       if (expect && location.hostname !== expect.host) return { refused: 'the tab moved to another site' }
       if (expect?.doc && expect.doc !== doc) return { refused: 'the tab is now on another page: take a new snapshot' }
-      const f = focusedEl(), d = f ? describe(f) : undefined
+      const f = focusedEl(), d = f ? describeFocused(f) : undefined
       if (!d) return { refused: 'no named control has focus, so it is not clear where the key would land: click the field first' }
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'focus moved since the owner said yes' }
+      if (expect?.submits !== undefined && expect.submits !== (d.submits ?? '')) return { refused: 'the button that Enter presses changed' }
       startWatch()
       const r = f.getBoundingClientRect()
       showMark(r.left + r.width / 2, r.top + r.height / 2)

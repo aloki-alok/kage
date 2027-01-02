@@ -1,5 +1,6 @@
 
-import { answerBox, boxOn, childOf, drive, hold, keep, logged, mine, picture, quiet, stepStarts, whenTabOpensAnother } from './hold.js'
+import { answerBox, boxOn, childOf, drive, hold, keep, logged, mine, picture, quiet, unlessBox, whenTabOpensAnother } from './hold.js'
+import { firstTime, MAY_HAVE_HAPPENED, unfinished } from './once.js'
 
 const MAX_TEXT = 300_000
 
@@ -43,8 +44,8 @@ const ops = {
     void driving()
     const at = await aimed(tabId, [ref, true, expect], gone)
     if (at.dropdown) {
-      await stepStarts(tabId)
-      return { url: ready(await inPage(tabId, 'pick', [ref, String(text)])).url }
+      const picked = await unlessBox(tabId, () => inPage(tabId, 'pick', [ref, String(text)]))
+      return { url: picked === 'box' ? at.url : ready(picked).url }
     }
     await drive(tabId, [['Input.insertText', { text: String(text) }]])
     return { url: at.url }
@@ -112,7 +113,7 @@ async function aimed(tabId, args, gone) {
   for (let tries = 1; ; tries++) {
     const at = await inPage(tabId, 'prepare', args)
     tooLate(gone)
-    if (!at?.covered || tries === COVER_TRIES) return ready(at)
+    if (!at?.mayPass || tries === COVER_TRIES) return ready(at)
     await sleep(COVER_WAIT_MS)
   }
 }
@@ -165,6 +166,14 @@ async function driving() {
   setTimeout(() => { if (Date.now() >= drivingUntil) { const s = last; last = ''; void setState(s) } }, 5100)
 }
 
+async function answerTo(cmd) {
+  try {
+    if (!Object.hasOwn(ops, cmd.op)) throw new Error(`unknown command ${cmd.op}`)
+    if (!await firstTime(chrome.storage.local, cmd)) throw new Error(`Chrome lost the answer, so ${MAY_HAVE_HAPPENED}`)
+    return { id: cmd.id, ok: true, data: await withDeadline(gone => ops[cmd.op](cmd.args ?? {}, gone), cmd) }
+  } catch (e) { return { id: cmd.id, ok: false, error: String(e?.message ?? e) } }
+}
+
 let polling = false
 async function loop() {
   if (polling) return
@@ -181,21 +190,18 @@ async function loop() {
       await setState('connected')
       if (r.status === 204) continue
       const cmd = await r.json()
-      let body
-      try {
-        if (!Object.hasOwn(ops, cmd.op)) throw new Error(`unknown command ${cmd.op}`)
-        body = { id: cmd.id, ok: true, data: await withDeadline(gone => ops[cmd.op](cmd.args ?? {}, gone), cmd.ms) }
-      } catch (e) { body = { id: cmd.id, ok: false, error: String(e?.message ?? e) } }
+      const body = await answerTo(cmd)
       await fetch(`${hub}/browser/result`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
     }
   } finally { polling = false }
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-function withDeadline(work, ms) {
+function withDeadline(work, cmd) {
+  const { ms } = cmd
   let late = false, timer
   const running = work(() => late)
   if (!(ms > 0)) return running
-  const deadline = new Promise((_, no) => { timer = setTimeout(() => { late = true; no(new Error(`it did not finish in ${Math.round(ms / 1000)} s`)) }, ms) })
+  const deadline = new Promise((_, no) => { timer = setTimeout(() => { late = true; no(new Error(unfinished(cmd, Math.round(ms / 1000)))) }, ms) })
   return Promise.race([running, deadline]).finally(() => clearTimeout(timer))
 }
 const tooLate = gone => { if (gone()) throw new Error('the hub gave up on this action, so it was not done') }

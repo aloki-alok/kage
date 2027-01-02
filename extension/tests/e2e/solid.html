@@ -1,0 +1,10 @@
+<!doctype html><title>Solid</title>
+<p id="out">ready</p>
+<section id="taken"><label>Message <input oninput="coupon.disabled = true"></label><label>Coupon <input id="coupon"></label></section>
+<section id="slow"><label>Title <input oninput="store.disabled = true; setTimeout(() => store.disabled = false, 500)"></label><button id="store" onclick="out.textContent = 'stored'">Store</button></section>
+<section id="shut"><button aria-disabled="true" onclick="out.textContent = 'the shut button ran'">Shut</button><label>Fixed <input readonly value="kept"></label></section>
+<form id="leave" onsubmit="event.preventDefault(); out.textContent = 'account deleted'"><label>Email <input></label><label><input type="checkbox"> Sure</label><button>Delete account</button></form>
+<section id="mail"><label>Write a message <textarea></textarea></label><label>Subject <input></label><button id="icon" style="width:30px;height:30px" onclick="out.textContent = 'sent'"></button></section>
+<section id="ask"><button onmousedown="confirm('Go on?')" onclick="out.textContent = 'went on'">Ask first</button></section>
+<section id="late"><button onclick="note.textContent = 'that member was not added'">Add member</button><button onclick="out.textContent = 'continued'">Continue</button><p id="note"></p></section>
+<section id="plan"><label for="tier">Tier</label> <select id="tier" onchange="alert('Tier changed')"><option>Free</option><option>Pro</option></select></section>

@@ -42,6 +42,7 @@ const mayOpenAPage = (step: Step, control?: Element) => step.action === 'press' 
 
 async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], known: KnownPage & { doc: number }): Promise<Result> {
   let last: Done = { tab: args.tab, loads: false }
+  const heard: string[] = []
   const controls = new Map(known.elements.map(e => [e.ref, e]))
   const sawIt = (on: Element) => {
     const e = controls.get(on.ref)
@@ -51,7 +52,7 @@ async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], k
     if (previous?.action === 'type') return on.ref === previous.ref ? undefined : `the focus left [${previous.ref}], so the key would land elsewhere`
     return sawIt(on) ? undefined : 'the focus is on a control you have not seen'
   }
-  const stopped = async (i: number, why: string) => wrong(`stopped at step ${i + 1} of ${steps.length} (${nameOf(steps[i]!)}), with ${i} done: ${why}\n${await pageAfter(kit, args, last)}`)
+  const stopped = async (i: number, why: string) => wrong(`stopped at step ${i + 1} of ${steps.length} (${nameOf(steps[i]!)}), with ${i} done: ${why}\n${await pageAfter(kit, args, last, heard)}`)
   for (const [i, step] of steps.entries()) {
     const control = 'ref' in step ? controls.get(step.ref) : undefined
     const done = await takeStep(kit, step, args, { doc: known.doc, url: known.url, control, focus: focusAfter(steps[i - 1]) })
@@ -59,7 +60,7 @@ async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], k
     last = done
     if (i === steps.length - 1) break
     if (done.opened) return stopped(i + 1, `the step before it opened tab ${done.opened}, shown here`)
-    if (step.action !== 'type' || control?.dropdown) await settled(kit, done, mayOpenAPage(step, control) ? undefined : SHORT)
+    if (step.action !== 'type' || control?.dropdown) heard.push(...(await settled(kit, done, mayOpenAPage(step, control) ? undefined : SHORT))?.said ?? [])
   }
-  return { text: `done: all ${steps.length} steps.${last.opened ? ` The last one opened tab ${last.opened}.` : ''} ${await pageAfter(kit, args, last)}` }
+  return { text: `done: all ${steps.length} steps.${last.opened ? ` The last one opened tab ${last.opened}.` : ''} ${await pageAfter(kit, args, last, heard)}` }
 }

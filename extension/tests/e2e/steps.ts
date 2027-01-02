@@ -15,7 +15,7 @@ export function ownerSession(call: Call) {
   const task = { type: 'task', content: 'Task from Sam: fill the form', fromOwner: true, meta: { channel: 'C1', thread_ts: '1.1', place: '#ops' }, origin } as Task
   const session = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: {} as never, user: {} as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => true,
-    memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => [task], browser: { block: [], call },
+    memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => [task], browser: { block: [], call }, sendJudge: async () => 'VERDICT: NOT_ASKED',
   })
   session.onTask(task)
   return (name: string, args: Record<string, unknown>) => session.tools.find(t => t.name === name)!.run({ channel: 'C1', thread_ts: '1.1', ...args })

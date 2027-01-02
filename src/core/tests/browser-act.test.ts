@@ -154,3 +154,13 @@ test('a plain notice from the page is closed with no card, and a page control th
   assert.ok(majorAct(enter, { ref: 4, role: 'notice', name: 'Delete account' }))
   assert.ok(majorAct({ action: 'click', ref: 4 }, { ref: 4, role: 'notice', name: 'Delete account' }))
 })
+
+test('Enter is judged by the button it presses, not only by the field it is typed in', () => {
+  const enter = { action: 'press', key: 'Enter' } as const, email = { ref: 1, role: 'textbox', name: 'Email' }
+  assert.match(majorAct(enter, { ...email, submits: 'Delete account' })!, /^Enter in "Email" presses "Delete account"/)
+  assert.equal(majorAct(enter, { ...email, submits: 'Save' }), undefined)
+  assert.equal(majorAct({ action: 'press', key: 'Tab' }, { ...email, submits: 'Delete account' }), undefined)
+  assert.match(majorAct(enter, { ...email, submits: 'Save (styled text: check the picture)' })!, /styled text/)
+  assert.equal(majorAct(enter, { ...email, role: 'searchbox', submits: 'Go (styled text: check the picture)' }), undefined)
+  assert.match(majorAct(enter, { ...email, role: 'searchbox', submits: 'Delete all' })!, /Delete all/)
+})

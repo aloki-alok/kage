@@ -86,3 +86,14 @@ test('a password or recovery phrase is secret in the common languages too', () =
     assert.equal(isSecret(el(n, 'textbox', 'x')), true, n)
   for (const n of ['Phrase of the day', 'Nombre', 'Message']) assert.equal(isSecret(el(n, 'textbox', 'x')), false, n)
 })
+
+test('Enter that presses a send button is a send, and so is a button with no name after a message was typed', () => {
+  const field = (submits?: string) => ({ ...el('Email', 'textbox', 'asha@example.com'), ...submits !== undefined && { submits } })
+  const message = { field: 'Write a message', text: 'I quit' }, subject = { field: 'Subject', text: 'Today' }
+  assert.equal(sendAct(enter, field('Send invite')), true)
+  assert.equal(sendAct(enter, field('Save')), false)
+  assert.equal(sendAct(enter, field(''), [message, subject]), true)
+  assert.equal(sendAct(enter, field(''), [subject]), false)
+  assert.equal(sendAct(click, el(''), [message, subject]), true)
+  assert.equal(sendAct(click, el(''), [subject]), false)
+})
