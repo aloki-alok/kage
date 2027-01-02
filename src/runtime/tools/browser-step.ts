@@ -5,17 +5,17 @@ import { isSecret, sendAct, type Draft } from '../../core/browser-send.ts'
 import type { Result, ToolContext } from '../kage-tools.ts'
 import type { z } from 'zod'
 import type { sendMemory } from './browser-send.ts'
-import { settledPage } from './browser-settle.ts'
+import { loadedPage } from './browser-settle.ts'
 
 type Browser = NonNullable<ToolContext['o']['browser']>
 export type Kit = { c: ToolContext; browser: Browser; typedIn: Typed; sends: ReturnType<typeof sendMemory>; pages: Map<string, KnownPage>; where: { channel: z.ZodString; thread_ts: z.ZodString } }
 type Seen = { url: string; doc?: number; el?: Element; focused?: Element }
-type Look = { now: Seen; offPlan: (v: Seen) => boolean; look: () => Promise<Seen>; reread: () => Promise<void>; target: (v: Seen) => Element | undefined }
+type Look = { now: Seen; offPlan: (v: Seen) => boolean; look: () => Promise<Seen>; target: (v: Seen) => Element | undefined }
 type Typed = Map<string, Draft[]>
 type Args = Record<string, unknown>
 type Refusal = { isError: true; text: string }
 export type Done = { tab: unknown; opened?: number; before?: Snapshot; loads: boolean; leaving?: string }
-type Planned = { doc: number; address: string; control?: Element; focus?: number; waits: boolean }
+type Planned = { doc: number; address: string; control?: Element; focus?: number }
 
 const TOOL_OF: Record<Act['action'], string> = { click: 'browser_click', type: 'browser_type', press: 'browser_press_key', navigate: 'browser_navigate', open: 'browser_tabs new' }
 
@@ -37,8 +37,19 @@ export async function takeStep(kit: Kit, act: Act, args: Args, planned?: Planned
 
 const snapshotOf = async (browser: Browser, tab: unknown) => await browser.call('snapshot', { tabId: tab }) as Snapshot
 
-export const settled = ({ browser }: Kit, { tab, before, loads, leaving }: Done) =>
-  settledPage({ look: () => snapshotOf(browser, tab), before, clock: browser.clock, loads, leaving })
+const MOST_MS = 3_000
+export const PATIENCE_MS = { last: 1_000, between: 150 }
+type Quiet = { left?: boolean; moving?: boolean; said?: string[] }
+
+export const quiet = async ({ browser }: Kit, tab: unknown, patience: number): Promise<Quiet> =>
+  await browser.call('quiet', { tabId: tab, most: MOST_MS, patience }).catch(() => ({ left: true })) as Quiet
+
+async function settled(kit: Kit, { tab, before, loads, leaving }: Done): Promise<Omit<Parameters<typeof actAnswer>[0], 'block'> | undefined> {
+  const { browser } = kit, look = () => snapshotOf(browser, tab)
+  const { left, moving, said } = loads ? { left: true } as Quiet : await quiet(kit, tab, PATIENCE_MS.last)
+  const page = left ? undefined : await look().catch(unreadPage)
+  return page ? { page, moving, said } : loadedPage({ look, before, clock: browser.clock, leaving })
+}
 
 export async function pageAfter(kit: Kit, args: Args, done: Done): Promise<string> {
   const { browser, pages } = kit, key = tabKeyOf(args, done.tab)
@@ -71,18 +82,16 @@ async function actOnTab({ c, browser, sends, typedIn }: Kit, act: Act, args: Arg
   const moved = planned && offPlan(act, now, planned)
   if (moved) { seen(c, step, 'refused: the page changed'); return { isError: true, text: moved } }
   if ('ref' in act && !now.el) return { isError: true, text: 'that control is no longer on the page: take a new snapshot' }
-  let before: Snapshot | undefined
   const tabKey = tabKeyOf(args, tabId)
   const drafts = typedIn.get(tabKey) ?? []
   const typed = drafts.slice(-5).map(d => `${d.field} = "${d.text.slice(0, 80)}"`)
   const major = majorAct(act, target(now), { typed })
-  const sending = !major && sendAct(act, target(now), drafts) ? { url: now.url, control: target(now), key: tabKey, drafts, snapshot: async () => before = await snapshotOf(browser, tabId) } : undefined
-  const reread = async () => { before = act.action === 'open' || planned?.waits === false ? undefined : await snapshotOf(browser, tabId).catch(unreadPage) }
-  if (!sending) await reread()
+  const sending = !major && sendAct(act, target(now), drafts) ? { url: now.url, control: target(now), key: tabKey, drafts, snapshot: () => snapshotOf(browser, tabId) } : undefined
+  const before = act.action === 'navigate' ? await snapshotOf(browser, tabId).catch(unreadPage) : undefined
   const why = major ?? (sending && !await sends.asked(sending) ? `"${target(now)?.name}" sends or posts, and your task did not clearly ask for that` : undefined)
   if (why && !c.o.approve) return { isError: true, text: `refused: ${why}, which needs the owner's yes, and this session cannot ask them` }
   if (why) {
-    const no = await ownerYes({ c, browser }, act, tabId, typed, { now, look, reread, target, offPlan: v => !!planned && !!offPlan(act, v, planned) })
+    const no = await ownerYes({ c, browser }, act, tabId, typed, { now, look, target, offPlan: v => !!planned && !!offPlan(act, v, planned) })
     if (no) return no
     if (sending) sends.went(sending)
   }
@@ -107,7 +116,7 @@ export function remember(pages: Map<string, KnownPage>, key: string, page: Known
 
 const masked = async (look: () => Promise<Seen>) => (await look().catch(() => ({ el: { value: '(filled)' } }))).el?.value === '(filled)'
 
-async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, reread, target, offPlan }: Look): Promise<Refusal | undefined> {
+async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, tabId: unknown, typed: string[], { now, look, target, offPlan }: Look): Promise<Refusal | undefined> {
   const step = TOOL_OF[act.action]
   const pictured = act.action === 'open' || await sendPicture({ c, browser }, act, tabId)
   const line = actCard(act, { url: now.url, el: target(now) }) + (typed.length ? `, after it typed ${typed.join('; ')}` : '') + (pictured ? '' : ' (no picture, so check the tab yourself before you say yes)')
@@ -117,7 +126,6 @@ async function ownerYes({ c, browser }: Pick<Kit, 'c' | 'browser'>, act: Act, ta
   }
   if (act.action === 'open') return undefined
   const same = (a?: Element, b?: Element) => a?.role === b?.role && a?.name === b?.name
-  await reread()
   const after = await look()
   if (hostOf(after.url) !== hostOf(now.url) || blockedSite(after.url, browser.block) || !same(target(after), target(now)) || offPlan(after)) {
     seen(c, step, 'refused: the page changed')

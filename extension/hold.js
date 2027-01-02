@@ -14,6 +14,7 @@ async function attach(id) {
   try {
     await send(id, 'Emulation.setFocusEmulationEnabled', { enabled: true })
     await send(id, 'Page.enable')
+    await send(id, 'Network.enable')
   } catch (e) {
     if (!again) await logged('a half-made hold was not undone', chrome.debugger.detach({ tabId: id }))
     throw again ?? e
@@ -24,7 +25,7 @@ const stopped = async () => Date.now() - (await chrome.storage.session.get({ sto
 export async function hold(tabId) {
   const id = Number(tabId)
   if (await stopped()) throw new Error("the owner pressed Cancel on Chrome's debugging bar to stop Kage: do nothing more in the browser, and ask them before you go on")
-  const h = held.get(id) ?? { ready: attach(id), waiting: new Set() }
+  const h = held.get(id) ?? { ready: attach(id), waiting: new Set(), loading: new Set() }
   held.set(id, h)
   keepFor(id, h)
   try { await h.ready } catch (e) { clearTimeout(h.timer); held.delete(id); throw e }
@@ -50,12 +51,35 @@ export async function drive(tabId, steps) {
   const h = await hold(tabId)
   h.child = undefined
   h.drivenAt = Date.now()
+  h.loading.clear()
+  h.asked = false
   let opened
   const boxed = new Promise(done => { opened = done; h.waiting.add(done) })
   try {
     for (const [method, params] of steps) {
       const step = send(Number(tabId), method, params)
       if (await Promise.race([step.then(() => 'sent'), boxed]) === 'box') return void logged('a step under a dialog', step)
+    }
+  } finally { h.waiting.delete(opened) }
+}
+
+const QUIET_LOOK_MS = 50
+const ANSWERS = new Set(['Document', 'XHR', 'Fetch', 'Script'])
+export async function quiet(tabId, { most, patience }, still) {
+  const h = await hold(tabId), until = h.drivenAt + most
+  let opened
+  const boxed = new Promise(done => { opened = () => done('box'); h.waiting.add(opened) })
+  try {
+    for (;;) {
+      if (h.box) return { said: [] }
+      const left = Math.max(0, until - Date.now())
+      const page = await Promise.race([still(left).catch(() => ({ left: true })), boxed])
+      if (page === 'box') return { said: [] }
+      if (!page || page.left) return { left: true }
+      if (Date.now() >= until) return { said: page.said, moving: true }
+      const waited = Date.now() - h.drivenAt >= patience
+      if (!h.loading.size && (page.changed || h.asked || waited)) return { said: page.said }
+      await new Promise(r => setTimeout(r, QUIET_LOOK_MS))
     }
   } finally { h.waiting.delete(opened) }
 }
@@ -79,6 +103,8 @@ export async function picture(tabId, clip) {
 chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
   const h = held.get(tabId)
   if (!h) return
+  if (method === 'Network.requestWillBeSent' && ANSWERS.has(params.type)) { h.loading.add(params.requestId); h.asked = true }
+  if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') h.loading.delete(params.requestId)
   if (method === 'Page.javascriptDialogOpening') {
     h.box = { kind: params.type, message: params.message }
     if (params.type === 'beforeunload') h.pulledAt = Date.now()

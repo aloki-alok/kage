@@ -1,7 +1,7 @@
 import { fromThePageItself, parseAct, type Act } from '../../core/browser-act.ts'
 import type { KnownPage } from '../../core/browser-change.ts'
 import type { Result } from '../kage-tools.ts'
-import { pageAfter, settled, tabKeyOf, takeStep, type Done, type Kit } from './browser-step.ts'
+import { pageAfter, PATIENCE_MS, quiet, tabKeyOf, takeStep, type Done, type Kit } from './browser-step.ts'
 
 type Step = Exclude<Act, { url: string }>
 
@@ -42,13 +42,12 @@ async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], {
   const stopped = async (i: number, why: string) => wrong(`stopped at step ${i + 1} of ${steps.length} (${nameOf(steps[i]!)}), with ${i} done: ${why}\n${await pageAfter(kit, args, last)}`)
   for (const [i, step] of steps.entries()) {
     const control = 'ref' in step ? controls.get(step.ref) : undefined, previous = steps[i - 1]
-    const isLast = i === steps.length - 1, waits = isLast || step.action !== 'type' || !!control?.dropdown
-    const done = await takeStep(kit, step, args, { doc, address, control, focus: previous?.action === 'type' ? previous.ref : undefined, waits })
+    const done = await takeStep(kit, step, args, { doc, address, control, focus: previous?.action === 'type' ? previous.ref : undefined })
     if ('isError' in done) return stopped(i, done.text)
     last = done
-    if (isLast) break
+    if (i === steps.length - 1) break
     if (done.opened) return stopped(i + 1, `the step before it opened tab ${done.opened}, shown here`)
-    if (waits) await settled(kit, done)
+    if (step.action !== 'type' || control?.dropdown) await quiet(kit, args.tab, PATIENCE_MS.between)
   }
   return { text: `done: all ${steps.length} steps.${last.opened ? ` The last one opened tab ${last.opened}.` : ''} ${await pageAfter(kit, args, last)}` }
 }

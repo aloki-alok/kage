@@ -111,7 +111,30 @@ globalThis.__kage ??= (() => {
   }
   const focusedEl = () => { const a = document.activeElement; return a && a !== document.body && a.matches?.(SEL) ? a : undefined }
 
+  const STILL_MS = 150, BUSY_NODE = 4
+  const textLines = () => (document.body?.innerText ?? '').slice(0, 300_000).split('\n').map(clean).filter(Boolean)
+  let watch
+  const startWatch = () => {
+    watch?.observer.disconnect()
+    const w = { before: new Set(textLines()), changes: new Map() }
+    const ours = r => r.target === mark?.host || [...r.addedNodes].some(n => n === mark?.host)
+    w.observer = new MutationObserver(records => {
+      for (const r of records) if (!ours(r)) w.changes.set(r.target, { times: (w.changes.get(r.target)?.times ?? 0) + 1, at: performance.now() })
+    })
+    w.observer.observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'open', 'aria-expanded', 'aria-hidden', 'aria-selected', 'aria-checked'] })
+    watch = w
+  }
+  const lastChange = w => [...w.changes.values()].reduce((last, c) => c.times <= BUSY_NODE ? Math.max(last, c.at) : last, 0)
+  const moving = () => document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !a.effect.target?.closest?.('kage-mark'))
+
   return {
+    async still(most) {
+      const w = watch, until = performance.now() + most
+      if (!w) return { left: true }
+      while (performance.now() < until && (performance.now() - lastChange(w) < STILL_MS || moving())) await new Promise(r => setTimeout(r, 25))
+      const said = [...new Set(textLines())].filter(line => !w.before.has(line))
+      return { changed: lastChange(w) > 0, said: said.slice(0, 20).map(line => line.slice(0, 300)) }
+    },
     snapshot() {
       const elements = []
       for (const el of document.querySelectorAll('*')) {
@@ -135,6 +158,7 @@ globalThis.__kage ??= (() => {
       if (!el) return { refused: 'that control is no longer on the page: take a new snapshot' }
       const d = describe(el)
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'the control changed since the owner said yes' }
+      startWatch()
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
       const r = el.getBoundingClientRect()
       const x = r.left + r.width / 2, y = r.top + r.height / 2
@@ -167,6 +191,7 @@ globalThis.__kage ??= (() => {
       const f = focusedEl(), d = f ? describe(f) : undefined
       if (!d) return { refused: 'no named control has focus, so it is not clear where the key would land: click the field first' }
       if (expect && (d.role !== expect.role || d.name !== expect.name)) return { refused: 'focus moved since the owner said yes' }
+      startWatch()
       const r = f.getBoundingClientRect()
       showMark(r.left + r.width / 2, r.top + r.height / 2)
       return { url: location.href }

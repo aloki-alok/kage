@@ -2664,7 +2664,7 @@ describe("acting in the owner's browser", () => {
       if (op === 'describe') return { url, el: args.ref === 2 ? { ref: 2, role: o.role?.() ?? 'button', name: o.label?.() ?? 'Delete draft' } : undefined, focused: { ref: 4, role: 'textbox', name: o.focused ?? 'Search' } }
       if (op === 'screenshot' || op === 'crop') return { url, png: PNG }
       if (op === 'tabs') return [{ id: 3, windowId: 1, active: true, title: 'Compose', url }]
-      o.acted?.push(args)
+      if (op !== 'quiet') o.acted?.push(args)
       return { url }
     },
   })

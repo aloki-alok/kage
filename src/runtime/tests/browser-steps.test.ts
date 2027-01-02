@@ -22,15 +22,15 @@ const form = (): Element[] => [
 ]
 
 function setup(o: Setup = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-browser-steps-')), turn: Task[] = [], did: string[] = [], cards: string[] = []
+  const dir = mkdtempSync(join(tmpdir(), 'kage-browser-steps-')), turn: Task[] = [], did: string[] = [], waited: number[] = [], cards: string[] = []
   const page: Page = { url: 'https://forms.example.com/new', doc: o.doc === 'none' ? undefined : o.doc ?? 1, elements: form() }
-  const clock = instantClock()
   const at = (ref: unknown) => page.elements.find(e => e.ref === ref)
   const browser = {
-    block: ['bank.example.com'], clock,
+    block: ['bank.example.com'], clock: instantClock(),
     call: async (op: string, args: Record<string, unknown>) => {
       if (op === 'describe') return structuredClone({ url: page.url, doc: page.doc, el: at(args.ref), focused: at(page.focus) })
       if (op === 'snapshot') return structuredClone({ title: 'Form', url: page.url, doc: page.doc, elements: page.elements })
+      if (op === 'quiet') { waited.push(Number(args.patience)); return {} }
       if (op === 'crop' || op === 'screenshot') throw new Error('no picture')
       const ref = Number(args.ref ?? page.focus), el = at(ref)
       did.push(`${op} ${op === 'type' ? `${ref} ${args.text}` : op === 'press' ? args.key : ref}`)
@@ -51,7 +51,7 @@ function setup(o: Setup = {}) {
     if (o.looks !== false) await run('browser_snapshot')
     return run('browser_steps', { steps: list })
   }
-  return { did, cards, page, clock, run, steps }
+  return { did, cards, page, waited, run, steps }
 }
 
 const NAME = { do: 'type', target: 1, text: 'Asha' }, CITY = { do: 'type', target: 2, text: 'Pune' }, WEEKLY = { do: 'click', target: 3 }, SAVE = { do: 'click', target: 4 }
@@ -66,11 +66,11 @@ describe('several browser steps in one call', () => {
     for (const line of ['[1] textbox "Name" = "Asha"', '[2] textbox "City" = "Pune"', '[3] checkbox "Weekly" = "checked"']) assert.ok(r.text.includes(line), r.text)
   })
 
-  test('typing into the next field does not wait for the page to settle', async () => {
-    const one = setup(), all = setup()
-    await one.steps(NAME)
-    await all.steps(NAME, { ...NAME, text: 'B' }, { ...NAME, text: 'C' }, CITY)
-    assert.equal(all.clock.now(), one.clock.now())
+  test('it waits for the page after a click, and not between two typed fields', async () => {
+    const typed = setup(), clicked = setup()
+    await typed.steps(NAME, CITY)
+    await clicked.steps(WEEKLY, NAME)
+    assert.deepEqual([typed.waited.length, clicked.waited.length], [1, 2])
   })
 
   test('a step that cannot be undone still waits on its card, and a no stops the rest', async () => {
@@ -212,13 +212,6 @@ describe('several browser steps in one call', () => {
     const later = setup({ onStep: (page, op) => { if (op === 'click') open(page) } })
     assert.match((await later.steps(WEEKLY, NAME)).text, /a dialog is open/)
     assert.deepEqual([first.did, later.did], [[], ['click 3']])
-  })
-
-  test('after a click it waits for the page to settle before the next step', async () => {
-    let s: ReturnType<typeof setup>, clickedAt = 0, typedAt = 0
-    s = setup({ onStep: (_page, op) => { if (op === 'click') clickedAt = s.clock.now(); else typedAt = s.clock.now() } })
-    await s.steps(WEEKLY, NAME)
-    assert.ok(typedAt - clickedAt >= 500, String(typedAt - clickedAt))
   })
 
   test('an extension too old to name its page cannot run several steps', async () => {

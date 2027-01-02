@@ -1,0 +1,9 @@
+<!doctype html><title>Quiet</title>
+<p id="out">ready</p><p id="clock">0</p>
+<button onclick="out.textContent = 'saved at once'">Now</button>
+<button onclick="setTimeout(() => out.textContent = 'saved by a timer', 600)">Timer</button>
+<button onclick="fetch(new URLSearchParams(location.search).get('slow')).then(r => r.text()).then(t => out.textContent = t)">Server</button>
+<button onclick="panel.hidden = false; panel.animate([{ opacity: 0 }, { opacity: 1 }], 400)">Fade</button>
+<button onclick="">Nothing</button>
+<div id="panel" hidden><button>In the panel</button></div>
+<script>setInterval(() => { clock.textContent = Number(clock.textContent) + 1 }, 40)</script>
