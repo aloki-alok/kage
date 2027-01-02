@@ -68,7 +68,7 @@ test('core/ is pure: no I/O, no environment, no timers, and imports only core/ (
 })
 
 test('Kage runs on any harness and any model, so no new file calls one vendor directly (ADR 0039)', () => {
-  const tied = files.filter(f => packagesOf(f).some(p => p.startsWith('@anthropic-ai/')) || /\bclaude(?:Once|Bin)\b/.test(code(f)))
+  const tied = files.filter(f => packagesOf(f).some(p => p.startsWith('@anthropic-ai/')) || /\bclaude(?:Once|Bin)\b|['"`]claude['"`]\s*,\s*\[/.test(code(f)))
   check('oneHarnessOnly', tied, DEBT.oneHarnessOnly)
 })
 

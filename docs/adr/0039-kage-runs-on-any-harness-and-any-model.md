@@ -33,5 +33,5 @@ Every task still runs on the Claude Agent SDK, and 26 files call Claude directly
 
 ## How it is checked
 
-- `tests/structure.test.ts` fails when a file that is not on the list imports the vendor's SDK or calls `claudeOnce` or `claudeBin`. It also fails when a file on the list no longer does, so the list cannot keep old names.
+- `tests/structure.test.ts` fails when a file that is not on the list imports the vendor's SDK, calls `claudeOnce` or `claudeBin`, or starts the `claude` command. It also fails when a file on the list no longer does, so the list cannot keep old names.
 - #1138 runs the same five jobs on three models from different providers.
