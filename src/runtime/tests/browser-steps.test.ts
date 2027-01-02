@@ -233,7 +233,7 @@ describe('several browser steps in one call', () => {
     await button.steps(SAVE, NAME)
     await picked.steps(CITY, NAME)
     assert.ok(button.waited[0]! > box.waited[0]!, `${button.waited} ${box.waited}`)
-    assert.deepEqual([button.waited.length, picked.waited.length], [2, 2])
+    assert.ok(picked.waited[0]! > box.waited[0]!, `${picked.waited} ${box.waited}`)
   })
 
   test('an extension that cannot tell when a page is quiet still gets a wait between steps', async () => {

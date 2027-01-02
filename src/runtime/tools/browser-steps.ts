@@ -38,7 +38,7 @@ export async function runSteps(kit: Kit, args: Record<string, unknown>): Promise
 }
 
 const TOGGLES = new Set(['checkbox', 'radio', 'switch'])
-const mayOpenAPage = (step: Step, control?: Element) => step.action === 'press' ? step.key === 'Enter' : step.action === 'click' && !TOGGLES.has(control?.role ?? '')
+const mayOpenAPage = (step: Step, control?: Element) => step.action === 'press' ? step.key === 'Enter' : step.action === 'type' ? !!control?.dropdown : !TOGGLES.has(control?.role ?? '')
 
 async function runPlan(kit: Kit, args: Record<string, unknown>, steps: Step[], known: KnownPage & { doc: number }): Promise<Result> {
   let last: Done = { tab: args.tab, loads: false }

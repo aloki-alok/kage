@@ -36,10 +36,23 @@ export async function checkQuiet({ call, check, base }: Kit) {
   check(`a save that starts after a pause and then asks a server is reported (${paused.ms} ms)`, says(paused, 'saved by the server'), JSON.stringify(paused))
   await call('close', { tabId })
 
+  const run = ownerSession(call)
+  await checkOneTab({ call, check, base, run, slow })
+  await checkPagesThatMove({ call, check, base, run })
+  server.close()
+}
+
+type Run = ReturnType<typeof ownerSession>
+async function refsOn(call: Call, tabId: number) {
+  const { elements } = await call('snapshot', { tabId }) as Snapshot
+  return (name: string) => elements.find(e => e.name === name)!.ref
+}
+
+async function checkOneTab({ call, check, base, run, slow }: Kit & { run: Run; slow: string }) {
   const fresh = await call('open', { url: `${base}quiet.html?slow=${encodeURIComponent(slow)}` }) as { tabId: number }
   await new Promise(r => setTimeout(r, 1000))
-  const all = (await call('snapshot', { tabId: fresh.tabId }) as Snapshot).elements, at = (name: string) => all.find(e => e.name === name)!.ref
-  const run = ownerSession(call), first = Date.now()
+  const at = await refsOn(call, fresh.tabId)
+  const first = Date.now()
   await run('browser_type', { tab: fresh.tabId, target: at('Size'), text: 'Large' })
   const firstMs = Date.now() - first, start = Date.now()
   check(`a dropdown pick that changes nothing else answers soon (${firstMs} ms)`, firstMs < 2_000)
@@ -50,5 +63,28 @@ export async function checkQuiet({ call, check, base }: Kit) {
   const away = await run('browser_steps', { tab: fresh.tabId, steps: [{ do: 'click', target: at('Away') }, { do: 'click', target: at('Now') }] })
   check('a button that opens another page a moment later stops the steps', away.isError === true && /another page/.test(away.text), away.text)
   await call('close', { tabId: fresh.tabId })
-  server.close()
+}
+
+async function checkPagesThatMove({ call, check, base, run }: Kit & { run: Run }) {
+  const go = async () => {
+    const { tabId: id } = await call('open', { url: `${base}quiet.html` }) as { tabId: number }
+    await new Promise(r => setTimeout(r, 1000))
+    await run('browser_snapshot', { tab: id })
+    return id
+  }
+  const [jump, ...saves] = await Promise.all([go(), go(), go(), go()]), at = await refsOn(call, jump)
+  const jumped = await run('browser_steps', { tab: jump, steps: [{ do: 'type', target: at('Jump'), text: 'There' }, { do: 'click', target: at('Now') }] })
+  check('a dropdown that opens another page a moment later stops the steps', jumped.isError === true && /another page/.test(jumped.text), jumped.text)
+  const times: number[] = []
+  for (const id of saves) {
+    const from = Date.now(), { text } = await run('browser_click', { tab: id, target: at('Save and go') })
+    times.push(/"City"/.test(text) ? Date.now() - from : Infinity)
+  }
+  check(`a page that says it saves and then opens the next one answers with the next one (${times.join(', ')} ms)`, times.every(ms => ms < 5_000))
+  const shared = await go()
+  const two = ownerSession(call)
+  await two('browser_snapshot', { tab: shared })
+  const both = await Promise.all([run('browser_click', { tab: shared, target: at('Now') }), two('browser_click', { tab: shared, target: at('Nothing') })])
+  check('a session still gets its new text when another session acts on the same tab', /saved at once/.test(both[0].text), both[0].text)
+  for (const id of [jump, ...saves, shared]) await call('close', { tabId: id })
 }

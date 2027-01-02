@@ -19,7 +19,7 @@ const ops = {
     return { ...p, text: p.text.slice(0, MAX_TEXT) }
   },
   async screenshot({ tabId }) { return picture(tabId) },
-  async quiet({ tabId, most, patience, still }) { return quiet(tabId, { most, patience }, left => inPage(tabId, 'still', [left, still])) },
+  async quiet({ tabId, most, patience, still }) { return quiet(tabId, { total: most, patience }, left => inPage(tabId, 'still', [left, still])) },
   async snapshot({ tabId }) {
     await holdMine(tabId)
     const box = boxOn(tabId), page = box ? await chrome.tabs.get(Number(tabId)) : undefined

@@ -25,7 +25,7 @@ const stopped = async () => Date.now() - (await chrome.storage.session.get({ sto
 export async function hold(tabId) {
   const id = Number(tabId)
   if (await stopped()) throw new Error("the owner pressed Cancel on Chrome's debugging bar to stop Kage: do nothing more in the browser, and ask them before you go on")
-  const h = held.get(id) ?? { ready: attach(id), waiting: new Set(), loading: new Set(), drivenAt: Date.now() }
+  const h = held.get(id) ?? { ready: attach(id), waiting: new Set(), leaving: new Set(), loading: new Set(), drivenAt: Date.now() }
   held.set(id, h)
   keepFor(id, h)
   try { await h.ready } catch (e) { clearTimeout(h.timer); held.delete(id); throw e }
@@ -68,17 +68,19 @@ export async function drive(tabId, steps) {
   } finally { h.waiting.delete(opened) }
 }
 
-const QUIET_LOOK_MS = 50
+const QUIET_LOOK_MS = 50, NO_ANSWER_MS = 500
 const ANSWERS = new Set(['Document', 'XHR', 'Fetch', 'Script'])
-export async function quiet(tabId, { most, patience }, still) {
-  const h = await hold(tabId), until = h.drivenAt + most
-  let opened
+export async function quiet(tabId, { total, patience }, still) {
+  const h = await hold(tabId), until = h.drivenAt + total
+  let opened, left
   const boxed = new Promise(done => { opened = () => done('box'); h.waiting.add(opened) })
+  const gone = new Promise(done => { left = () => done({ left: true }); h.leaving.add(left) })
   try {
     for (;;) {
       if (h.box) return { said: [] }
-      const left = Math.max(0, until - Date.now())
-      const page = await Promise.race([still(left).catch(() => ({ left: true })), boxed])
+      const most = Math.max(0, until - Date.now())
+      const silent = new Promise(done => { setTimeout(() => done({ left: true }), most + NO_ANSWER_MS) })
+      const page = await Promise.race([still(most).catch(() => ({ left: true })), boxed, gone, silent])
       if (page === 'box') return { said: [] }
       if (!page || page.left) return { left: true }
       if (Date.now() >= until) return { said: page.said, moving: true }
@@ -86,7 +88,7 @@ export async function quiet(tabId, { most, patience }, still) {
       if (!h.loading.size && (page.changed || h.asked || waited)) return { said: page.said }
       await new Promise(r => setTimeout(r, QUIET_LOOK_MS))
     }
-  } finally { h.waiting.delete(opened) }
+  } finally { h.waiting.delete(opened); h.leaving.delete(left) }
 }
 
 export async function answerBox(tabId, accept, box) {
@@ -111,6 +113,7 @@ chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
   if (!h) return
   if (method === 'Network.requestWillBeSent' && ANSWERS.has(params.type)) { h.loading.add(params.requestId); h.asked = true }
   if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') h.loading.delete(params.requestId)
+  if (method === 'Page.frameNavigated' && !params.frame.parentId) for (const tell of h.leaving) tell()
   if (method === 'Page.javascriptDialogOpening') {
     h.box = { kind: params.type, message: params.message }
     if (params.type === 'beforeunload') h.pulledAt = Date.now()

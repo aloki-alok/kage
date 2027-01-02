@@ -116,7 +116,7 @@ globalThis.__kage ??= (() => {
   let watch
   const startWatch = () => {
     watch?.observer.disconnect()
-    const w = { before: new Set(textLines()), changes: new Map() }
+    const w = { before: watch && !watch.answered ? watch.before : new Set(textLines()), changes: new Map() }
     const ours = r => r.target === mark?.host || [...r.addedNodes].some(n => n === mark?.host)
     w.observer = new MutationObserver(records => {
       for (const r of records) if (!ours(r)) w.changes.set(r.target, { times: (w.changes.get(r.target)?.times ?? 0) + 1, at: performance.now() })
@@ -129,9 +129,11 @@ globalThis.__kage ??= (() => {
 
   return {
     async still(most, still) {
-      const w = watch, until = performance.now() + most
-      if (!w) return { left: true }
-      while (performance.now() < until && (performance.now() - lastChange(w) < still || moving())) await new Promise(r => setTimeout(r, 25))
+      const until = performance.now() + most
+      if (!watch) return { left: true }
+      while (performance.now() < until && (performance.now() - lastChange(watch) < still || moving())) await new Promise(r => setTimeout(r, 25))
+      const w = watch
+      w.answered = true
       const said = [...new Set(textLines())].filter(line => !w.before.has(line))
       return { changed: lastChange(w) > 0, said: said.slice(0, 20).map(line => line.slice(0, 300)) }
     },
